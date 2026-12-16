@@ -158,22 +158,22 @@ the test record and takes each frame's force from it.
   time base: the offset between them is given by the user, or found from
   one event visible to both (the first frame of movement against the
   start of the force rise), and written into the file with how it was
-  found. `frame_force_join` = `time`. Not offered when the record has no
-  timestamps (an imported machine export, TenSense test record section
-  4): the choice is shown, disabled, with that reason.
+  found. `frame_force_join` = `time`. Not offered when the record keeps no
+  time at all (a machine export with no time column, or a record from
+  before TenSense kept one): the choice is shown, disabled, with that
+  reason.
 
 Other testing machines are reached two ways: through TenSense, which
 already imports machine exports into a test record, and later by
 readers of their own export files beside TenSense's. The file SurView
 writes does not change either way.
 
-⚑ A gap found on TenSense's side (its test record spec, section 4): an
-imported machine export keeps the machine's own time column only in the
-verbatim copy under `source/`; the record's time columns are left empty.
-So joining by time is not possible for imported tests today, though the
-time exists. Proposed for TenSense: carry it as a channel time,
-`t_source_s`, stated as the machine's clock and not vouched for by
-TenSense.
+For an imported machine export, the machine's own time column is carried
+in the record as `t_source_s` beside every channel (TenSense test record
+spec, section 12, added 2026-12-16 for exactly this join), so joining by
+time works for those tests too. It is the machine's clock, never one
+TenSense vouches for, and its zero is the machine's: the offset to the
+camera's clock is found as above.
 
 **B. Typed in SurView.** A force per frame, entered by the user, for a
 test with no record SurView can read. `frame_force_source` = `typed`.
