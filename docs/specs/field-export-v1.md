@@ -1,0 +1,267 @@
+# SurView field exports, version 1
+
+**Status: DRAFT, for David's review (2026-12-16).** Not yet built on
+either side.
+
+A measured field leaves SurView as a file and nothing else (tenet 6).
+Version 1 makes that file complete enough for GridForge to set a
+CalculiX prediction beside it, point for point, on like terms: the
+comparison GridForge's survey calls the reason it was first thought of
+(GridForge `docs/survey/README.md`, item 10; its ROADMAP Phase 5).
+ParaView, FreeCAD FEM and anything else that reads VTK gain the same.
+
+**Aim (David, 2026-12-16):** TenSense, SurView and GridForge are to be
+flexible, adaptable and robust, and work in many different set-ups:
+different cameras, testing machines, DIC tools and ways of working. For
+this file that means three rules, applied throughout:
+
+- **Open to any producer.** GridForge reads what a file declares
+  (`format_version` and the values of section 2), never whether SurView
+  wrote it. Any DIC tool, or a script converting another tool's output,
+  that writes these values gets the same comparison.
+- **Every addition optional, every absence handled.** A file missing a
+  value still compares as far as it can, and says what it could not do
+  and why. No value is required unless the comparison is meaningless
+  without it.
+- **More than one way in.** Where a fact can come from several places
+  (a force, a time, a landmark's position), each route is offered and
+  the file records which one was taken.
+
+Everything here is **additive** to what SurView writes today: no array is
+renamed, removed or changed in meaning. A reader of today's files keeps
+working.
+
+## 1. What is written today (call it version 0, at `ee69db0`)
+
+`Export Results (.vtu)`, `core/FieldExport.cpp`: one image pair as a VTK
+unstructured grid.
+
+- **Points** at the measured points, in reference-image pixels: x right,
+  y DOWN, origin at the top-left pixel centre, z = 0. **Quad cells**
+  where all four corners were attempted (`core/FieldMesh.h`).
+- **Point arrays**: `displacement` (u, v, w; px, same frame, w always 0),
+  `displacement_magnitude`, `zncc`, `solved` (0/1),
+  `recovered_on_second_pass`, `displacement_noise_floor` (sigma, px),
+  `match_conditioning` (beta), `subset_clipped_share`, `measured_share`,
+  and, only when strain was fitted, `strain_exx`, `strain_eyy`,
+  `strain_exy`. Anything not measured is not-a-number, never zero.
+- **Field data**: one string array per statement (`producer`, `engine`,
+  `coordinate_frame`, `reference_image` and its `_sha256`, the same for
+  the target, `correlation`, `region_of_interest`, `strain`,
+  `spatial_resolution`, `reliability`, `masking`, `session_alignment`,
+  `result`). Each is a sentence for a person.
+
+Three gaps stop a program from comparing against it: the settings a
+comparison must reproduce exist only inside sentences; nothing gives a
+physical length; and only one frame can be exported, with no load or
+time on it.
+
+## 2. Values a program can read
+
+Beside each sentence, the same facts as typed field-data arrays, one
+value each. The sentences stay: they are for people, these are for
+programs, and a test checks that the two agree.
+
+| Field-data array | Type | Value |
+|---|---|---|
+| `format_version` | int | `1` |
+| `coordinates` | string | `reference_px_y_down`: the frame of section 1, unchanged |
+| `subset_radius_px` | int | the correlation subset's half-width |
+| `grid_step_px` | int | spacing of the measured points |
+| `strain_measure` | string | `cauchy` or `green_lagrange` (absent when strain was not fitted) |
+| `strain_shear` | string | `tensor`: `strain_exy` = ½(∂u/∂y + ∂v/∂x), plus the quadratic terms under `green_lagrange` |
+| `strain_fit` | string | `plane` for SurView: see below. Another producer names its own method (e.g. `quadratic`, `gaussian_weighted`) |
+| `strain_fit_radius_px` | float | the subregion radius |
+| `strain_fit_min_points` | int | fewest neighbours a fit accepts |
+| `strain_fit_zncc_floor` | float | neighbours correlating below this are left out (0.9 today) |
+| `mm_per_px` | float | **only when a scale was given** (section 3) |
+| `scale_source` | string | how `mm_per_px` was found, and where on the image |
+| `frame` | int | one-based, as the project tree numbers it |
+| `frame_time_s` | float | only when a time is known for the frame; `frame_time_source` says from where (section 4) |
+| `frame_force_N` | float | only when a force is known for the frame (section 5) |
+| `frame_force_source` | string | `test_record` or `typed`, with `frame_force_N`; and for `test_record`, `frame_force_join` (`sha256` or `time`) and `frame_force_record` (the record and its SHA-256) |
+
+**The strain fit, stated exactly**, so a reader can reproduce it (it is
+the engine's `Strain`, `oc_strain.cpp`, read 2026-12-16): at each point,
+take the neighbours within `strain_fit_radius_px` whose zncc is at least
+the floor; fit u and v separately as planes, a + b(x - x0) + c(y - y0),
+by unweighted least squares; the gradients are the planes' slopes. A
+neighbourhood of rank below 3 gives no strain. ⚑ When fewer than
+`strain_fit_min_points` lie inside the radius, the engine quietly falls
+back to the nearest points however far away they are, so that point's
+strain is averaged over more ground than the stated radius. Version 1
+therefore adds a point array `strain_fit_reach_px`: the distance to the
+farthest neighbour the fit actually used, not-a-number where there was
+no fit. This needs the fork's `Strain` to report it (a small fork
+change).
+
+## 3. A physical scale, when there is one
+
+Coordinates and displacements stay in pixels in every version: the
+record is kept as it was measured (tenet 10), and the conversion is the
+reader's, with its factor stated. What is new is that factor.
+
+The known length SurView already marks (`core/Roi.h`, `KnownLength`,
+today used for aligning a separate session) gains an optional real
+length in mm, typed by the user. When given, the file carries
+`mm_per_px` = mm / px and a `scale_source` naming the two ends.
+
+⚑ With one camera, a scale holds only in the plane where the length was
+marked. A length on a ruler held in front of the specimen scales the
+ruler. `scale_source` says this in its sentence; GridForge reports the
+disagreement when its own placement (section 6) measures a different
+scale.
+
+### 3.1 Landmarks
+
+A landmark is a place the user can find both on the photograph and on
+the part: a hole's centre, a corner, a scribed mark. SurView lets the
+user mark them on the reference image, each with a name ("left hole
+centre"), the way it marks a known length. The file carries them as
+field data: `landmark_names` (strings) and `landmark_px` (x, y in the
+frame of section 1), one entry each, in the same order. Like ground and
+the known length, they are no part of the region measured. The point on
+the part that each name stands for is GridForge's half (section 6).
+
+## 4. Sequences
+
+`Export Sequence` writes `<name>.pvd` and `<name>_0001.vtu` onward, one
+complete version 1 file per frame, the same reference in each. A frame's time is taken, in the user's choice, from the camera's own
+record (`.cine` timestamps), the image file's metadata (EXIF
+`DateTimeOriginal` with its sub-seconds), a pattern in the file names,
+or a frame rate the user types; `frame_time_source` names which. The
+`.pvd` timestep is `frame_time_s` where every frame has one, otherwise
+the frame number, and each file's `frame` says which it is. ParaView
+opens the `.pvd` as an animation. A frame where nothing was measured is
+still written, every point `solved` = 0: a dropped frame would join its
+neighbours into a curve nobody measured.
+
+## 5. A force for each frame
+
+The comparison needs to know where along the test each frame was taken,
+and force is the quantity both sides share. The user chooses, per
+project, where SurView gets it from (David, 2026-12-16):
+
+**A. From the testing machine's record: TenSense first.** SurView opens
+the test record and takes each frame's force from it.
+
+- **By image, when TenSense captured the frames itself.** The record's
+  `frames.csv` (TenSense test record, section 6) lists each frame's
+  SHA-256 and `force_at_capture_N`. SurView already hashes every image it
+  loads, so a frame is joined to its row by hash: exact, no clocks
+  involved, and a frame with no matching row is said, never guessed.
+  `frame_force_join` = `sha256`.
+- **By time, when another camera took the images.** Each frame's time
+  (from the image source; `.cine` records one) is set against the
+  record's force channel, interpolated linearly between the two nearest
+  samples as TenSense itself does. This needs the two clocks on one
+  time base: the offset between them is given by the user, or found from
+  one event visible to both (the first frame of movement against the
+  start of the force rise), and written into the file with how it was
+  found. `frame_force_join` = `time`. Not offered when the record has no
+  timestamps (an imported machine export, TenSense test record section
+  4): the choice is shown, disabled, with that reason.
+
+Other testing machines are reached two ways: through TenSense, which
+already imports machine exports into a test record, and later by
+readers of their own export files beside TenSense's. The file SurView
+writes does not change either way.
+
+⚑ A gap found on TenSense's side (its test record spec, section 4): an
+imported machine export keeps the machine's own time column only in the
+verbatim copy under `source/`; the record's time columns are left empty.
+So joining by time is not possible for imported tests today, though the
+time exists. Proposed for TenSense: carry it as a channel time,
+`t_source_s`, stated as the machine's clock and not vouched for by
+TenSense.
+
+**B. Typed in SurView.** A force per frame, entered by the user, for a
+test with no record SurView can read. `frame_force_source` = `typed`.
+
+**C. Neither: GridForge's frame-to-time table.** When a frame carries no
+`frame_force_N`, GridForge's compare step uses an explicit table mapping
+frames to solve times. This is the fallback, and it is per frame: a
+sequence where A matched most frames but not all still compares the
+rest by the table, and the comparison says which frames came by which
+route.
+
+## 6. What GridForge does with it
+
+GridForge's `compare` step (its study spec, section 2.5) gains a second
+measured kind. Its exact JSON is GridForge's to settle; the method is
+agreed here, because the comparison is only fair if both sides do the
+same thing.
+
+1. **Placing the image on the part.** The study names the face the
+   camera saw (a group) and, for at least two of the file's landmarks
+   (section 3.1), by name, the point on the part it stands for. Each
+   point is one coordinate field, x, y, z, that can be typed or filled
+   by clicking on the part, and a click fills the field rather than
+   bypassing it, so what was picked is seen and can be corrected. One
+   control, two ways in: typed for a position known from a drawing,
+   picked for one found by eye. Two give a
+   similarity (scale, rotation, shift, and the y-flip SurView's frame
+   needs); three or more are fitted by least squares and their residual
+   reported. If the file has `mm_per_px`, the two scales are compared
+   and the difference reported. Lengths come out in the study's own
+   units (mm-N-s or m-N-s, GridForge study spec 4.1).
+2. **Working in SurView's frame.** The predicted displacement is taken
+   at each measured point (on the face, interpolated from the mesh, its
+   in-plane part carried into the image frame and into px). Everything
+   after this is done in SurView's frame, so the measured tensor is
+   never rotated or flipped.
+3. **The same strain, by the same fit.** Predicted strain is NOT read
+   from CalculiX's own `E` output. It is fitted from the predicted
+   displacements with the plane fit of section 2, the same radius,
+   minimum and measure, **using only the neighbours the measurement
+   used** (`solved` and zncc at or above the floor). The prediction is
+   then averaged over the same ground and sees the same holes. Without
+   this, every peak of the model reads as a disagreement with a
+   measurement that could never have seen it. A file whose `strain_fit`
+   GridForge does not know, or that does not state one, is still
+   compared: displacement in full, and strain against the model's own
+   fitted with the stated radius if there is one, with the output saying
+   the averaging may not match and why.
+4. **Which solve time for which frame.** By force where the frame has
+   `frame_force_N` (section 5, A or B): the time at which the predicted
+   force on the compare step's group equals it. Otherwise the step's
+   frame-to-time table (section 5, C).
+5. **Rigid motion.** The specimen moves in its grips and the model's
+   supports do not. Strain is compared as it is; displacement is
+   compared after removing the best rigid fit between the two, and the
+   file says it was removed.
+6. **Out.** A `.vtu` on SurView's points with measured, predicted and
+   difference for each quantity, and for displacement the difference
+   divided by `displacement_noise_floor`: how many times the
+   measurement's own resolution the disagreement is. Provenance of both
+   sides carried across, as GridForge already does for TenSense.
+
+Checked for step 3, so it does not rest on assumption (CalculiX 2.23
+source, `calctotstrain.f`): CalculiX's `E` is Green-Lagrange strain
+under `*STEP, NLGEOM` and small strain otherwise, with tensor shear. It
+matches SurView's two measures one for one, so `E` can serve as a sanity
+check on step 3, but step 3 does not use it.
+
+## 7. Not in version 1
+
+- **Stereo and out-of-plane displacement.** `w` stays 0 until SurView
+  measures it.
+- **Virtual DIC by image warping**: deforming the reference image by the
+  prediction and correlating it with SurView's own settings, which would
+  also reproduce the subset's averaging of displacement. Version 1
+  samples the predicted displacement at a point, which is close for
+  fields smooth across a subset, and says so in its output.
+- **Propagating the scale's uncertainty** into the difference.
+
+## 8. Settled (David, 2026-12-16)
+
+- **A frame's force**: the user's choice of A (the test record, TenSense
+  first) or B (typed), with C (GridForge's table) as the fallback;
+  section 5.
+- **Where this spec lives**: here, in SurView, as the file's producer,
+  the way TenSense keeps its own exports spec. GridForge's study spec
+  refers to it.
+- **Landmarks**: marked by name on the image in SurView, which writes
+  them into the file; their points on the part are entered in GridForge,
+  each field typed or picked on the part, one control serving both;
+  sections 3.1 and 6.
