@@ -2,6 +2,7 @@
 
 #include "CollapsibleSection.h"
 #include "NoteLabel.h"
+#include "CalibrationWindow.h"
 #include "ComparisonWindow.h"
 #include "ImageViewport.h"
 #include "PlotPanel.h"
@@ -582,6 +583,18 @@ void MainWindow::createMenus()
     analysisMenu->addAction(m_actStop);
     analysisMenu->addSeparator();
     analysisMenu->addAction(m_actCompare);
+    analysisMenu->addSeparator();
+    QAction *calibrate = analysisMenu->addAction(tr("Calibrate Two Cameras…"));
+    calibrate->setStatusTip(tr("Find two cameras from photographs of a calibration board"));
+    connect(calibrate, &QAction::triggered, this, [this] {
+        if (!m_calibration) {
+            m_calibration = new CalibrationWindow(this);
+            connect(m_calibration, &CalibrationWindow::said, this, [this](const QString &what) { log(what); });
+        }
+        m_calibration->show();
+        m_calibration->raise();
+        m_calibration->activateWindow();
+    });
 
     QMenu *helpMenu = menuBar()->addMenu(tr("&Help"));
     QAction *about = helpMenu->addAction(tr("&About SurView DIC"));

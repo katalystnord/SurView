@@ -18,6 +18,12 @@ add_library(surview_core STATIC
     core/FrameTime.cpp
     core/FrameForce.cpp
     core/FrameForce.h
+    core/ImagePairs.cpp
+    core/ImagePairs.h
+    core/StereoCalibration.cpp
+    core/StereoCalibration.h
+    core/CalibrationFile.cpp
+    core/CalibrationFile.h
     core/CalibrationBoard.cpp
     core/CalibrationBoard.h
     core/TestRecord.cpp
@@ -101,6 +107,10 @@ add_library(surview_gui STATIC
     surview.qrc
     gui/MainWindow.cpp
     gui/MainWindow.h
+    gui/CalibrationWindow.cpp
+    gui/CalibrationWindow.h
+    gui/DotPicture.cpp
+    gui/DotPicture.h
     gui/CollapsibleSection.cpp
     gui/CollapsibleSection.h
     gui/ComparisonWindow.cpp

@@ -56,6 +56,9 @@ set(SURVIEW_UNIT_TESTS
     test_carried_cuts
     test_separate_sessions
     test_calibration_board
+    test_image_pairs
+    test_stereo_calibration
+    test_calibration_file
 )
 
 foreach(test_name ${SURVIEW_UNIT_TESTS})
@@ -76,8 +79,18 @@ foreach(test_name ${SURVIEW_UNIT_TESTS})
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endforeach()
 
+# The calibration window has no OpenGL in it, so it runs offscreen with the unit
+# tests rather than with the walkthrough.
+add_executable(test_calibration_window test_calibration_window.cpp)
+target_link_libraries(test_calibration_window PRIVATE surview_gui Qt6::Test)
+target_compile_definitions(test_calibration_window PRIVATE
+    SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+add_test(NAME test_calibration_window COMMAND test_calibration_window)
+set_tests_properties(test_calibration_window PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 vtk_module_autoinit(
-    TARGETS ${SURVIEW_UNIT_TESTS}
+    TARGETS ${SURVIEW_UNIT_TESTS} test_calibration_window
     MODULES ${VTK_LIBRARIES}
 )
 

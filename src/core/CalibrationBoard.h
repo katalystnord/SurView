@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QPoint>
 #include <QPointF>
 #include <QSizeF>
@@ -33,3 +34,7 @@ struct CalibrationBoard
 // whose id does not match its numbers was changed after the board was made, and
 // is refused: every length measured through it would be wrong with no sign.
 QString readCalibrationBoard(const QString &path, CalibrationBoard &board);
+
+// The same as an object, for a file that carries its board inside it.
+QString calibrationBoardFromJson(const QJsonObject &object, CalibrationBoard &board);
+QJsonObject calibrationBoardToJson(const CalibrationBoard &board);

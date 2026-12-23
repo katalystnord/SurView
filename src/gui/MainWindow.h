@@ -32,6 +32,7 @@ class QSpinBox;
 class QThread;
 class QTreeWidget;
 class QTreeWidgetItem;
+class CalibrationWindow;
 class ComparisonWindow;
 class CollapsibleSection;
 class QPushButton;
@@ -517,6 +518,7 @@ private:
 
     // Built on first use and kept, so a reader who closes it and opens it again
     // gets the same window rather than a second one.
+    CalibrationWindow *m_calibration = nullptr;
     ComparisonWindow *m_comparison = nullptr;
     SettingsWindow *m_settingsWindow = nullptr;
 };

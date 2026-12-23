@@ -1071,6 +1071,34 @@ files say about it. Manual chapter 14.
   first dies with GLX BadAccess under xvfb, so save-and-reopen cases leave the
   second one unshown.
 
+### Calibrating two cameras (2026-12-24)
+
+*Analysis > Calibrate Two Cameras*: `core/StereoCalibration.h` over the fork's
+`CameraCalibrator`, `core/ImagePairs.h`, `core/CalibrationFile.h`
+(`docs/specs/camera-calibration-v1.md`), `gui/CalibrationWindow`. Manual
+chapter 18. Calibrations are made here, on a board PatternFab makes; the two
+programs share only the board's file (tenet 6). No measuring with two cameras
+yet.
+
+- ⚑ **THE ERROR OF THE FIT IS NOT THE QUALITY OF THE CAMERAS.** It is the same
+  for a board never tilted, where the focal length is seventy times less sure.
+  The screen leads with uncertainties, and with each photograph checked by
+  cameras calibrated without it.
+- ⚑ **OpenCV's stereo solver is not used.** It stops before it arrives, and it
+  hands tiny matrices to a threaded OpenBLAS that spreads them over every core:
+  a minute where ours takes seconds. Seen only because the commit hook sets no
+  thread limit and my own runs did. ⚑ Time things as a user would run them.
+- **The program names the odd photograph and never removes it.** Only the worst
+  is named, because one bad photograph makes the good ones look bad too.
+- **Anything changed takes the cameras off the screen** and out of reach of
+  Save, so numbers never stand beside a list that did not make them.
+- ⚑ **A list row is rewritten, never replaced, while it may be handling a
+  click.** Unticking a photograph refilled the list, which deleted the row that
+  was still in its own `setCheckState()`: a crash about half the time, found
+  because the test was run more than once.
+- What no photograph can show is said on screen: a bent board, and check
+  lengths measured wrong.
+
 ### The field leaving the application (2026-08-19)
 
 `Export Results (.vtu)` writes the measured field as a VTK unstructured grid,
@@ -1586,14 +1614,9 @@ Two research passes (competitive review of 11 open/commercial DIC GUIs;
 deep OpenCorr source review) surfaced findings not yet turned into scope
 decisions:
 
-- **Calibration module**: adopt live numeric pose-coaching UX (angle/height
-  variance thresholds, color-coded pass/fail, per GOM/ZEISS), a visual
-  coverage heat-map (per MatchID), and drag-to-exclude-outlier on a live
-  reprojection-error chart (per MATLAB Stereo Camera Calibrator/DuoDIC -
-  the strongest single calibration screen found across the competitive
-  review). Engine-side detection/quality-metric is now fully implemented
-  (checkerboard and dot-target, both mono and stereo - see Engine capability
-  roadmap above); the GUI/UX itself is still to be designed.
+- **Calibration module**: **built 2026-12-24** (see *Calibrating two cameras*
+  above). Of the review's ideas, live pose coaching is not there: it needs a
+  live camera.
 - **Uncertainty quantification module**: **done 2026-08-19** (see *Reliability:
   two questions, never one score* above). Both metrics run on every
   correlation, are selectable as field channels, are qualified on screen, and

@@ -29,6 +29,7 @@
 #include "gui/PlotPanel.h"
 #include "gui/PointPanel.h"
 #include "gui/CollapsibleSection.h"
+#include "gui/CalibrationWindow.h"
 #include "gui/ComparisonWindow.h"
 #include "gui/MainWindow.h"
 
@@ -376,6 +377,7 @@ class TestWorkspaceWalkthrough : public QObject
     Q_OBJECT
 
 private slots:
+    void the_calibration_window_opens_from_the_menu_and_says_where_to_begin();
     void initTestCase();
     void init();
 
@@ -5799,6 +5801,33 @@ void TestWorkspaceWalkthrough::a_damaged_defaults_file_is_reported_rather_than_u
     QVERIFY(settings);
     QVERIFY2(somethingOnScreenSays(settings, QStringLiteral("does not hold SurView defaults")),
              "the Settings window does not say its file could not be used");
+}
+
+// From the menu to a window that says where to begin; what happens in it is
+// test_calibration_window's.
+void TestWorkspaceWalkthrough::the_calibration_window_opens_from_the_menu_and_says_where_to_begin()
+{
+    MainWindow window;
+    QAction *action = menuActionLabelled(&window, QStringLiteral("Calibrate Two Cameras"));
+    QVERIFY(action);
+    QVERIFY(action->isEnabled());
+    QVERIFY(!window.findChild<CalibrationWindow *>());
+    action->trigger();
+    auto *calibration = window.findChild<CalibrationWindow *>();
+    QVERIFY(calibration);
+    QVERIFY(calibration->isVisible());
+    QVERIFY(byVisibleText<QPushButton>(calibration, QStringLiteral("Open Board File"))->isEnabled());
+    QVERIFY(byVisibleText<QLabel>(calibration, QStringLiteral("PatternFab makes a board")));
+
+    // What happens there is in the log too, and a second time it is the same
+    // window with the work still in it.
+    calibration->openBoard(fixture(QStringLiteral("board-CFAEF2C3.json")));
+    bool logged = false;
+    for (auto *text : window.findChildren<QPlainTextEdit *>())
+        logged = logged || text->toPlainText().contains(QStringLiteral("board CFAEF2C3"));
+    QVERIFY(logged);
+    action->trigger();
+    QCOMPARE(window.findChildren<CalibrationWindow *>().size(), 1);
 }
 
 QTEST_MAIN(TestWorkspaceWalkthrough)

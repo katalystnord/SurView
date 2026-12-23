@@ -40,7 +40,11 @@ QString readCalibrationBoard(const QString &path, CalibrationBoard &board)
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return QObject::tr("The board file could not be opened: %1").arg(file.errorString());
-    const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
+    return calibrationBoardFromJson(QJsonDocument::fromJson(file.readAll()).object(), board);
+}
+
+QString calibrationBoardFromJson(const QJsonObject &o, CalibrationBoard &board)
+{
     if (o.value(QLatin1String("format")).toString() != QLatin1String("calibration-board"))
         return said("This is not a calibration board file.");
     if (o.value(QLatin1String("format_version")).toInt() != 1)
@@ -99,4 +103,23 @@ QString readCalibrationBoard(const QString &path, CalibrationBoard &board)
         return said("The board file describes a board that cannot be read.");
     board = b;
     return {};
+}
+
+QJsonObject calibrationBoardToJson(const CalibrationBoard &b)
+{
+    const auto cell = [](const QPoint &p) { return QJsonArray{p.x(), p.y()}; };
+    return {{QStringLiteral("format"), QStringLiteral("calibration-board")},
+            {QStringLiteral("format_version"), 1},
+            {QStringLiteral("id"), b.id},
+            {QStringLiteral("columns"), b.columns},
+            {QStringLiteral("rows"), b.rows},
+            {QStringLiteral("spacing_mm"), b.spacing},
+            {QStringLiteral("dot_diameter_mm"), b.dotDiameter},
+            {QStringLiteral("ring_hole_diameter_mm"), b.ringHole},
+            {QStringLiteral("origin_ring"), cell(b.originRing)},
+            {QStringLiteral("x_ring"), cell(b.xRing)},
+            {QStringLiteral("y_ring"), cell(b.yRing)},
+            {QStringLiteral("first_dot_mm"), QJsonArray{b.firstDot.x(), b.firstDot.y()}},
+            {QStringLiteral("board_size_mm"), QJsonArray{b.size.width(), b.size.height()}},
+            {QStringLiteral("check_lengths_mm"), QJsonArray{b.checkLengthX, b.checkLengthY}}};
 }

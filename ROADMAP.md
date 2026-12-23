@@ -1037,13 +1037,15 @@ as a backlog with everything in it.
 
   What is missing is all ours, and it is three pieces rather than one:
 
-  1. **Calibration UX**, which is the first half of this item rather than a
-     separate one: nothing else can start until a pair of cameras can be
-     calibrated from the screen. The engine-side detection and quality metrics
-     are done (checkerboard, dot target, stereo epipolar); the screen is not
-     designed. From the 2026-07-17 competitive review, the parts worth having
-     are live numeric pose coaching, a coverage heat map, and drag-to-exclude
-     on a live reprojection-error chart.
+  1. **Calibration UX: built 2026-12-24**, *Analysis > Calibrate Two Cameras*,
+     manual chapter 18. A board from PatternFab, pairs of photographs matched
+     by number, the cameras with an uncertainty on every number, each
+     photograph checked by cameras that never saw it, the odd one named and
+     left to the user, coverage of the picture, and a saved file
+     (`docs/specs/camera-calibration-v1.md`). Tried on simulated photographs
+     only. Not there: coaching while photographing, which needs a live camera;
+     a check of a saved calibration against a fresh photograph of the board;
+     the board's own page in PatternFab's window.
   2. **A project model of N VIEWS, not "left and right".** Today a project is
      one reference and a list of targets. A stereo project is several
      synchronised sequences plus a calibration, and every place that assumes a
@@ -1100,9 +1102,9 @@ as a backlog with everything in it.
     across the surface, which settles item 3 above.
   - **Fixed the same day**: `Stereovision::reconstruct()` turned a failed match
     into the point (0, 0, 0), which looks like a real point.
-  - No epipolar error per measured point, no reliability for stereo points, no
-    reprojection error per calibration image and no way to leave one out. Which dots were found
-    in an image can be asked for since `imagePoints()`.
+  - No epipolar error per measured point and no reliability for stereo points.
+    The error of each calibration photograph, leaving one out and the
+    uncertainty of every number came 2026-12-24.
   - ⚑ **Calibration is made in SurView (David, 2026-12-23)**: a calibration from
     somewhere else is a number nobody here can vouch for. The model is
     PageLifter's, ours: a board drawn from the same definition that finds it
@@ -1119,13 +1121,20 @@ as a backlog with everything in it.
     ported from DICe, which also lost whole photographs to the board's own
     lettering), focal lengths within 0.12 px of 2400, the cameras' distance
     within 0.01 mm of 118. Simulated: no real board has been photographed yet.
-  - ⚑ **The reprojection error does not tell a bad calibration.** Eight pairs
-    with the board held within 3 degrees of flat gave the same error as twelve
-    good ones (0.0059 against 0.0057 px) and focal lengths 2 per cent wrong. The
-    screen has to ask for tilt and say when there is too little.
+  - ⚑ **The reprojection error does not tell a bad calibration; the
+    uncertainty does.** Eight pairs with the board held within 2 degrees of
+    flat have the same error as eight tilted up to 29 (0.0084 px) and a focal
+    length of 2399.1 +- 3.8 instead of 2400.10 +- 0.05.
+  - ⚑ **Corrected 2026-12-24.** This entry said flat photographs gave focal
+    lengths 2 per cent wrong. The photographs were not the cause:
+    `cv::stereoCalibrate()` stops long before it has arrived, and gave 2447 to
+    2810 for 2400 even from exact points. The fork now solves it
+    itself (`refineStereo()`), starting from where the board is in each picture
+    alone.
   - All three rings have to be in every photograph; other dots may be missing.
-  - Still David's and open: who removes a bad calibration photo; how left and
-    right images are paired; which axes are the default.
+  - Built one way and David's to change: the program names a bad calibration
+    photo and the user removes it; left and right are paired by the number in
+    the name. Still open: which axes are the default.
   - **pyALDIC-3D 1.6.0, run and not only read (2026-12-23).** BSD-3-Clause,
     Python, essentially one author, seven stars, first published in July 2026.
     Two cameras, calibration through export, a guide of 14 chapters. Its own

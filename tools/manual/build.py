@@ -204,6 +204,7 @@ PARTS = [
         ("speckling", "15. Speckling a specimen"),
         ("subset-and-step", "16. Choosing subset radius and grid step"),
         ("lighting-and-imaging", "17. Lighting and imaging"),
+        ("calibrating-two-cameras", "18. Calibrating two cameras"),
     ]),
     ("appendix", "Appendix", None),
 ]
@@ -374,9 +375,9 @@ index_body = """
   <h2>What is not here yet</h2>
   <p>
     This is a manual for the 2D planar case, which is what SurView measures
-    today. Stereo and out-of-plane measurement, a calibration workflow, and
-    reading a quantity along a line are real, working parts of the roadmap
-    but not of the application yet, so they are not written up here either
+    today. Two cameras can be calibrated (Chapter 18), but stereo and
+    out-of-plane measurement with them are on the roadmap and not in the
+    application yet, so they are not written up here
     - a chapter describing a screen that does not exist would be worse
     than no chapter. See
     <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">ROADMAP.md</a>
@@ -562,7 +563,7 @@ part1_body = """
       tracked work on
       <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">the roadmap</a>
       - the correlation engine underneath SurView already carries much of
-      what each needs - but neither has a workflow in the application yet,
+      what each needs - but neither can be measured in the application yet,
       and a chapter describing a screen that does not exist would be worse
       than an honest gap. Read anything here about displacement, strain,
       or reliability as in-plane unless it says otherwise.
@@ -2382,11 +2383,103 @@ part5_body = """
 
   <div class="status-note">
     This chapter covers the fundamentals that apply regardless of
-    equipment. It does not yet cover camera and lens selection, or the
-    calibration procedure a stereo rig needs - that workflow is on
-    SurView's own roadmap and will get a chapter here once it exists in
-    the application. See the Appendix for what else is still to come.
+    equipment. It does not yet cover camera and lens selection. See the
+    Appendix for what else is still to come.
   </div>
+
+  <h1 id="calibrating-two-cameras">18. Calibrating two cameras</h1>
+  <p class="lede">
+    Two cameras can measure depth only if it is known exactly how each of
+    them sees and where they stand to each other. Those numbers are found
+    by photographing something whose size is known: a calibration board.
+  </p>
+  <div class="status-note">
+    SurView finds and saves the two cameras today. Measuring with them is
+    the next part and is not in the application yet.
+  </div>
+
+  <h2>The board</h2>
+  <p>
+    PatternFab makes the board and a small file that describes it, and
+    <strong>Calibrate Two Cameras</strong> in the Analysis menu begins by
+    opening that file. The eight characters after <em>Id</em> on the board
+    are in the file's name, so a board and its file can always be matched.
+  </p>
+  <p>
+    The board also carries two check lengths, each between two bars.
+    Measure both on the finished board, from the middle of one bar to the
+    middle of the other, and enter what you measured. This matters more
+    than anything else in this chapter: a printer or a laser that made the
+    board one per cent too long makes every length you later measure one
+    per cent wrong, and nothing in the photographs can show it. A board
+    that is bent cannot be seen in this way either. Mount it on something
+    flat and stiff.
+  </p>
+
+  <h2>The photographs</h2>
+  <p>
+    Set both cameras up and focus them as they will be used, and do not
+    touch them again. Then hold the board where the specimen will be and
+    take ten or more pairs, both cameras at the same moment.
+  </p>
+  <ul>
+    <li><strong>Tilt it</strong>, 20 to 40 degrees, toward each of its sides
+    in turn. A board held square to the cameras every time looks the same to
+    a long lens far away as to a short one nearby.</li>
+    <li><strong>Move it</strong> so that it has been in every corner of both
+    pictures. A lens is only known where a dot was seen through it; the box
+    under the photographs shows where that has been.</li>
+    <li><strong>Keep the three rings visible</strong> in both pictures. They
+    say which way the board lies. Other dots may be hidden.</li>
+    <li><strong>Hold it still.</strong> If it moves between the two
+    exposures, the pair is worth nothing.</li>
+  </ul>
+  <p>
+    A left and a right photograph belong together by the number in their
+    names: <code>left_07.tif</code> and <code>right_07.tif</code>. One
+    without a partner is named and not added, so a photograph missing on one
+    side cannot shift all those after it.
+  </p>
+
+  <h2>Reading the result</h2>
+  <figure class="plate">
+    <img src="../assets/calibrate-two-cameras.png" alt="The calibration window. At the left the board, a list of eight photograph pairs with their tilt, error, check and size, and the numbers of both cameras with their uncertainties; at the right a left and a right photograph of a tilted board of dots with a cross drawn on every dot found.">
+    <figcaption>
+      <b>Eight simulated pairs.</b> The cross on each dot is where it was
+      found. The cameras that took these pictures had focal lengths of 2400
+      and 2430 px.
+    </figcaption>
+  </figure>
+  <p>
+    Every number is given with its uncertainty, one standard deviation.
+    That is the figure to read. The <strong>error</strong> says how well the
+    cameras fit the dots they were fitted to, and is just as small when the
+    photographs were poor: eight pairs with the board held within two
+    degrees of flat have the same error as eight tilted ones, and a focal
+    length some seventy times less sure.
+  </p>
+  <p>
+    The <strong>check</strong> is a harder question. Each photograph in turn
+    is set aside, the cameras are calibrated from the others, and those
+    cameras then measure the board in the photograph they never saw.
+    <strong>Size off</strong> is how far its size comes out from the real
+    one.
+  </p>
+  <p>
+    A photograph that agrees far less with the others than they do with each
+    other is marked and named, as when the board moved. SurView does not
+    leave it out by itself: untick it, calibrate again, and compare. Any
+    change takes the old cameras off the screen, so the numbers you see
+    always come from the photographs that are ticked.
+  </p>
+
+  <h2>Keeping it</h2>
+  <p>
+    The saved file holds the cameras, their uncertainties, the board, the
+    lengths you measured and every dot that was found, so it can be opened
+    and calculated again without the photographs. A calibration belongs to
+    one set-up. If a camera is moved, refocused or bumped, make a new one.
+  </p>
 
   {nav}
 </main>
@@ -2533,8 +2626,8 @@ appendix_body = """
     landed:
   </p>
   <ul>
-    <li>Stereo and out-of-plane (2.5D) measurement, and the camera
-    calibration workflow it depends on.</li>
+    <li>Stereo and out-of-plane (2.5D) measurement. The two cameras can be
+    calibrated already (Chapter 18); measuring with them comes next.</li>
     <li>Multi-view measurement from a single moved camera, for slow or
     static tests such as creep.</li>
     <li>Sparse point-marker tracking, alongside the dense speckle field.</li>
