@@ -17,8 +17,8 @@
 
 SURVIEW_OPENCORR_REMOTE=https://github.com/katalystnord/OpenCorr.git
 SURVIEW_OPENCORR_BRANCH=surview-dev
-SURVIEW_OPENCORR_PIN=b6a65c92763f36d245ecf8b0c461d9431adcad3c
+SURVIEW_OPENCORR_PIN=4b065c1a5965e922270907d67b0e6187ad08b7cc
 
 # What the pinned commit is, in words, so a reader knows what they are on
 # without resolving the SHA:
-SURVIEW_OPENCORR_PIN_NOTE=surface-strain-in-the-tangent-plane
+SURVIEW_OPENCORR_PIN_NOTE=calibration-board-found-by-counting

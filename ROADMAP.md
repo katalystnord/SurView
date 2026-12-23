@@ -1101,7 +1101,8 @@ as a backlog with everything in it.
   - **Fixed the same day**: `Stereovision::reconstruct()` turned a failed match
     into the point (0, 0, 0), which looks like a real point.
   - No epipolar error per measured point, no reliability for stereo points, no
-    reprojection error per calibration image and no way to leave one out.
+    reprojection error per calibration image and no way to leave one out. Which dots were found
+    in an image can be asked for since `imagePoints()`.
   - ⚑ **Calibration is made in SurView (David, 2026-12-23)**: a calibration from
     somewhere else is a number nobody here can vouch for. The model is
     PageLifter's, ours: a board drawn from the same definition that finds it
@@ -1110,6 +1111,19 @@ as a backlog with everything in it.
     lies, two bars to measure after making it, several shots combined, and a
     saved calibration that can be checked against the board later. What stereo adds: a rigid flat board, the
     lens, the second camera, and a check on photos the calculation never saw.
+  - **Built the same day, up to the screen.** PatternFab draws the board and
+    writes its file; `core/CalibrationBoard.h` reads it and refuses one changed
+    since; the engine finds the board. `tests/test_calibration_board.cpp` runs
+    the whole chain on PatternFab's own drawing, photographed by two simulated
+    cameras. On twelve pairs: dot centers 0.0064 px off (0.07 with the finder
+    ported from DICe, which also lost whole photographs to the board's own
+    lettering), focal lengths within 0.12 px of 2400, the cameras' distance
+    within 0.01 mm of 118. Simulated: no real board has been photographed yet.
+  - ⚑ **The reprojection error does not tell a bad calibration.** Eight pairs
+    with the board held within 3 degrees of flat gave the same error as twelve
+    good ones (0.0059 against 0.0057 px) and focal lengths 2 per cent wrong. The
+    screen has to ask for tilt and say when there is too little.
+  - All three rings have to be in every photograph; other dots may be missing.
   - Still David's and open: who removes a bad calibration photo; how left and
     right images are paired; which axes are the default.
   - **pyALDIC-3D 1.6.0, run and not only read (2026-12-23).** BSD-3-Clause,
@@ -1271,8 +1285,8 @@ as a backlog with everything in it.
      structures, dirty environments, which is the commercial pitch for it.
 
   What we already have, checked rather than assumed: the fork's
-  `CameraCalibrator` carries DICe's dot-target path, with blob detection,
-  sub-pixel centroids and donut markers for origin and axis. And `Strain`
+  `CameraCalibrator` finds a board of dots, with sub-pixel centers and ring
+  markers for origin and axis. And `Strain`
   neighbours through nanoflann over the POIs' actual positions rather than over
   a lattice, so a scattered cloud feeds the existing strain fit unchanged;
   `RegionFit2D` likewise, so the recovery pass would work on markers too.

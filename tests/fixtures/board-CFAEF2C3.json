@@ -1,0 +1,35 @@
+{
+  "format": "calibration-board",
+  "format_version": 1,
+  "id": "CFAEF2C3",
+  "columns": 12,
+  "rows": 9,
+  "spacing_mm": 10.0,
+  "dot_diameter_mm": 5.0,
+  "ring_hole_diameter_mm": 2.5,
+  "origin_ring": [
+    1,
+    1
+  ],
+  "x_ring": [
+    10,
+    1
+  ],
+  "y_ring": [
+    1,
+    7
+  ],
+  "first_dot_mm": [
+    10.0,
+    10.0
+  ],
+  "board_size_mm": [
+    137.0,
+    112.0
+  ],
+  "check_lengths_mm": [
+    110.0,
+    80.0
+  ],
+  "producer": "PatternFab"
+}

@@ -18,6 +18,8 @@ add_library(surview_core STATIC
     core/FrameTime.cpp
     core/FrameForce.cpp
     core/FrameForce.h
+    core/CalibrationBoard.cpp
+    core/CalibrationBoard.h
     core/TestRecord.cpp
     core/TestRecord.h
     core/Landmark.cpp

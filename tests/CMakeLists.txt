@@ -55,6 +55,7 @@ set(SURVIEW_UNIT_TESTS
     test_masked_subsets
     test_carried_cuts
     test_separate_sessions
+    test_calibration_board
 )
 
 foreach(test_name ${SURVIEW_UNIT_TESTS})
