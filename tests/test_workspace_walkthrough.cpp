@@ -65,6 +65,7 @@
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileInfo>
+#include <QXmlStreamReader>
 #include <QPlainTextEdit>
 #include <QFormLayout>
 #include <QSpinBox>
@@ -75,6 +76,7 @@
 #include <vtkAxis.h>
 #include <vtkChartXY.h>
 #include <vtkFieldData.h>
+#include <vtkDoubleArray.h>
 #include <vtkIntArray.h>
 #include <vtkRenderWindow.h>
 #include <vtkTextProperty.h>
@@ -439,6 +441,10 @@ private slots:
     void a_shape_selected_in_the_project_can_be_taken_away();
     void dragging_a_rectangle_s_corner_resizes_it_about_the_opposite_one();
     void exporting_a_sequence_as_tables_numbers_them_and_keeps_the_extension();
+    void a_series_exported_without_times_is_numbered_by_frame_and_says_so();
+    void times_read_from_the_file_names_reach_the_exported_series();
+    void the_frame_times_follow_the_images_and_say_what_is_missing();
+    void the_record_says_when_an_image_was_taken_or_that_it_does_not_say();
 
     void the_comparison_with_a_known_answer_says_why_it_is_unavailable_before_a_run();
     void an_example_that_states_its_own_answer_is_measured_against_it_on_screen();
@@ -2202,7 +2208,7 @@ void TestWorkspaceWalkthrough::exporting_a_sequence_writes_one_numbered_file_for
     const QStringList written =
         QDir(dir.path()).entryList({QStringLiteral("*.vtu")}, QDir::Files, QDir::Name);
     QCOMPARE(written.size(), 2);
-    QVERIFY2(written.at(0).contains(QStringLiteral("0000")),
+    QVERIFY2(written.at(0).contains(QStringLiteral("_0001.")),
              qPrintable(QStringLiteral("frames are not numbered for a time "
                                        "series: %1").arg(written.join(QLatin1Char(' ')))));
 
@@ -2836,13 +2842,192 @@ void TestWorkspaceWalkthrough::exporting_a_sequence_as_tables_numbers_them_and_k
     const QStringList written =
         QDir(dir.path()).entryList({QStringLiteral("*.csv")}, QDir::Files, QDir::Name);
     QCOMPARE(written.size(), 2);
-    QVERIFY2(written.at(0).contains(QStringLiteral("0000")),
+    QVERIFY2(written.at(0).contains(QStringLiteral("_0001.")),
              qPrintable(written.join(QLatin1Char(' '))));
     QVERIFY(precedesInSequence(written.at(0), written.at(1)));
 
     // And nothing of the other format was left in the folder.
     QVERIFY2(QDir(dir.path()).entryList({QStringLiteral("*.vtu")}, QDir::Files).isEmpty(),
              "exporting tables wrote VTK files as well");
+}
+
+// Every DataSet of a series file, as "file@timestep".
+static QStringList seriesEntries(const QString &path)
+{
+    QStringList entries;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return entries;
+    QXmlStreamReader xml(&file);
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement() && xml.name() == QLatin1String("DataSet")) {
+            entries << xml.attributes().value(QLatin1String("file")).toString()
+                           + QLatin1Char('@')
+                           + xml.attributes().value(QLatin1String("timestep")).toString();
+        }
+    }
+    return entries;
+}
+
+// Two targets whose names carry a time, the second before the first in the
+// dialog's order. Returned in that order.
+static QStringList timedCopies(const QTemporaryDir &dir)
+{
+    const QStringList copies{dir.filePath(QStringLiteral("creep_90.5s.tif")),
+                             dir.filePath(QStringLiteral("creep_7s.tif"))};
+    QFile::copy(fixture(QStringLiteral("shift_target.tif")), copies.at(0));
+    QFile::copy(fixture(QStringLiteral("shift_reference.tif")), copies.at(1));
+    return copies;
+}
+
+static void chooseText(QComboBox *box, const QString &text)
+{
+    box->setCurrentIndex(box->findText(text, Qt::MatchContains));
+}
+
+void TestWorkspaceWalkthrough::a_series_exported_without_times_is_numbered_by_frame_and_says_so()
+{
+    // Frame numbers on an axis a viewer labels "Time" read as seconds, so the
+    // log and the file both say what they are.
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    window.addTargetImages(outOfOrderFrames());
+    controlLabelled<QSpinBox>(&window, QStringLiteral("Grid step"))->setValue(20);
+    QAction *run = actionLabelled(&window, QStringLiteral("Run Correlation"));
+    run->trigger();
+    QVERIFY(QTest::qWaitFor([&] { return window.measuredFrames() == 2 && run->isEnabled(); },
+                            180000));
+
+    QTemporaryDir dir;
+    QVERIFY(window.exportFieldTo(dir.filePath(QStringLiteral("run.pvd"))));
+    QCOMPARE(seriesEntries(dir.filePath(QStringLiteral("run.pvd"))),
+             (QStringList{QStringLiteral("run_0001.vtu@1"), QStringLiteral("run_0002.vtu@2")}));
+    const QString said = logView(&window)->toPlainText();
+    QVERIFY2(said.contains(QStringLiteral("run.pvd opens them"))
+                 && said.contains(QStringLiteral("no frame times were given")),
+             qPrintable(said));
+}
+
+void TestWorkspaceWalkthrough::times_read_from_the_file_names_reach_the_exported_series()
+{
+    // Chosen AFTER the run: a time is a fact about an image, not about how it
+    // was measured, so it must not cost another correlation.
+    QTemporaryDir images;
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    window.addTargetImages(timedCopies(images));
+    controlLabelled<QSpinBox>(&window, QStringLiteral("Grid step"))->setValue(20);
+    QAction *run = actionLabelled(&window, QStringLiteral("Run Correlation"));
+    run->trigger();
+    QVERIFY(QTest::qWaitFor([&] { return window.measuredFrames() == 2 && run->isEnabled(); },
+                            180000));
+
+    CollapsibleSection *section = sectionTitled(&window, QStringLiteral("Frame times"));
+    QVERIFY2(section && section->isCollapsed(), "frame times do nothing until one is chosen");
+    section->setCollapsed(false);
+    chooseText(controlLabelled<QComboBox>(&window, QStringLiteral("Time of each frame")),
+               QStringLiteral("file names"));
+    auto *pattern = controlLabelled<QLineEdit>(&window, QStringLiteral("Pattern in the name"));
+    QVERIFY(pattern && pattern->isVisible());
+    QCOMPARE(pattern->text(), QStringLiteral("*_{s}s"));
+
+    QTemporaryDir dir;
+    QVERIFY(window.exportFieldTo(dir.filePath(QStringLiteral("creep.pvd"))));
+    QCOMPARE(seriesEntries(dir.filePath(QStringLiteral("creep.pvd"))),
+             (QStringList{QStringLiteral("creep_0001.vtu@7"),
+                          QStringLiteral("creep_0002.vtu@90.5")}));
+
+    vtkNew<vtkXMLUnstructuredGridReader> reader;
+    reader->SetFileName(
+        dir.filePath(QStringLiteral("creep_0002.vtu")).toLocal8Bit().constData());
+    reader->Update();
+    auto *time = vtkDoubleArray::SafeDownCast(
+        reader->GetOutput()->GetFieldData()->GetAbstractArray("frame_time_s"));
+    QVERIFY2(time, "an exported frame does not say when it was taken");
+    QCOMPARE(time->GetValue(0), 90.5);
+
+    // And a pattern that fits neither: the frames are numbered again, the log
+    // says why, and no file claims a time.
+    pattern->setText(QStringLiteral("t{s}"));
+    QVERIFY(window.exportFieldTo(dir.filePath(QStringLiteral("creep.pvd"))));
+    QCOMPARE(seriesEntries(dir.filePath(QStringLiteral("creep.pvd"))),
+             (QStringList{QStringLiteral("creep_0001.vtu@1"),
+                          QStringLiteral("creep_0002.vtu@2")}));
+    QVERIFY(logView(&window)->toPlainText().contains(QStringLiteral("not seconds")));
+    vtkNew<vtkXMLUnstructuredGridReader> again;
+    again->SetFileName(
+        dir.filePath(QStringLiteral("creep_0002.vtu")).toLocal8Bit().constData());
+    again->Update();
+    QVERIFY(!again->GetOutput()->GetFieldData()->GetAbstractArray("frame_time_s"));
+}
+
+void TestWorkspaceWalkthrough::the_frame_times_follow_the_images_and_say_what_is_missing()
+{
+    QTemporaryDir images;
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    CollapsibleSection *section = sectionTitled(&window, QStringLiteral("Frame times"));
+    section->setCollapsed(false);
+    const auto says = [section](const QString &text) {
+        for (QLabel *label : section->findChildren<QLabel *>()) {
+            if (label->isVisible() && label->text().contains(text))
+                return true;
+        }
+        return false;
+    };
+    QVERIFY(says(QStringLiteral("numbered and carry no time")));
+
+    auto *source = controlLabelled<QComboBox>(&window, QStringLiteral("Time of each frame"));
+    chooseText(source, QStringLiteral("frame rate"));
+    auto *rate = controlLabelled<QDoubleSpinBox>(&window, QStringLiteral("Frame rate"));
+    auto *gap = controlLabelled<QDoubleSpinBox>(&window, QStringLiteral("Time between frames"));
+    QVERIFY(rate->isVisible() && !gap->isVisible());
+    QVERIFY(says(QStringLiteral("Import target images")));
+
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    window.addTargetImages(timedCopies(images));
+    // Before anything else is touched: importing is what moved the times.
+    QVERIFY(says(QStringLiteral("1 s to 2 s")));
+    rate->setValue(4.0);
+    QVERIFY(says(QStringLiteral("0.25 s to 0.5 s")));
+
+    chooseText(source, QStringLiteral("file names"));
+    QVERIFY(says(QStringLiteral("7 s to 90.5 s")));
+
+    chooseText(source, QStringLiteral("Date taken"));
+    QVERIFY(says(QStringLiteral("record no date taken")));
+
+    // A new project takes its images away, and what was said about them.
+    actionLabelled(&window, QStringLiteral("New Project"))->trigger();
+    QVERIFY(says(QStringLiteral("numbered and carry no time")));
+}
+
+void TestWorkspaceWalkthrough::the_record_says_when_an_image_was_taken_or_that_it_does_not_say()
+{
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto shows = [&window](const QString &text) {
+        for (QLabel *label : window.findChildren<QLabel *>()) {
+            if (label->text() == text)
+                return true;
+        }
+        return false;
+    };
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    QVERIFY(shows(QStringLiteral("not recorded in the file")));
+    window.openReferenceImage(fixture(QStringLiteral("taken_a.jpg")));
+    QVERIFY(shows(QStringLiteral("2026-03-01 23:59:58.25 (UTC+01:00)")));
 }
 
 // --- approachability -------------------------------------------------------

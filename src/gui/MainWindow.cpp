@@ -657,6 +657,7 @@ Project MainWindow::currentProject() const
     project.roi = m_roi;
     project.settings = currentSettings();
     project.referenceUpdate = currentReferencePolicy();
+    project.frameTimes = currentFrameTimeSettings();
     project.extensometers = m_gauges;
     project.probe = m_probe;
     return project;
@@ -779,6 +780,8 @@ void MainWindow::clearSession()
     m_targetsItem->takeChildren();
     m_resultsItem->setText(0, tr("Results - none"));
     m_resultsItem->takeChildren();
+    // It describes the images that have just gone, so it goes with them.
+    applyFrameTimeSettings(FrameTimeSettings());
     showRoiInProject();
     updateSpeckleQuality();
     updateActionStates();
@@ -808,6 +811,7 @@ bool MainWindow::openProjectFrom(const QString &path)
     m_projectPath = path;
 
     applySettings(loaded.project.settings, loaded.project.referenceUpdate);
+    applyFrameTimeSettings(loaded.project.frameTimes);
     m_gauges = loaded.project.extensometers;
     m_viewport->showExtensometers(m_gauges);
     m_probe = loaded.project.probe;
@@ -1398,7 +1402,51 @@ QWidget *MainWindow::createAnalysisPanel()
     // this application forbids itself. Its own walkthrough case caught this
     // when the section was folded with the rest.
     column->addWidget(m_recoverySection);
+
+    // Last, because it is the one section here that changes nothing measured.
+    auto *timeGroup = new QWidget(panel);
+    m_frameTimeForm = new QFormLayout(timeGroup);
+    m_frameTimeForm->setContentsMargins(0, 0, 0, 0);
+    m_frameTimeSource = new QComboBox;
+    for (const FrameTimeSourceChoice &choice : offeredFrameTimeSources())
+        m_frameTimeSource->addItem(choice.name, int(choice.source));
+    m_frameTimeForm->addRow(tr("Time of each frame"), m_frameTimeSource);
+    m_frameTimePattern = new QLineEdit;
+    m_frameTimePattern->setToolTip(
+        tr("Matched against the whole file name without its extension. * is anything; "
+           "{h}, {min}, {s}, {ms} and {us} are read and added up; {hh}, {mm} and {ss} "
+           "are two digits each, as in *_{hh}{mm}{ss}"));
+    m_frameTimeForm->addRow(tr("Pattern in the name"), m_frameTimePattern);
+    const auto spacing = [](const QString &suffix) {
+        auto *box = new QDoubleSpinBox;
+        box->setDecimals(6);
+        box->setRange(0.000001, 10000000.0);
+        box->setStepType(QAbstractSpinBox::AdaptiveDecimalStepType);
+        box->setSuffix(suffix);
+        return box;
+    };
+    m_frameRate = spacing(tr(" frames/s"));
+    m_frameTimeForm->addRow(tr("Frame rate"), m_frameRate);
+    m_frameInterval = spacing(tr(" s"));
+    m_frameTimeForm->addRow(tr("Time between frames"), m_frameInterval);
+    m_frameTimeNote = new NoteLabel;
+    m_frameTimeForm->addRow(m_frameTimeNote);
+
+    m_frameTimeSection = new CollapsibleSection(tr("Frame times"), panel);
+    m_frameTimeSection->setContent(timeGroup);
+    // Folded: it does nothing until a source is chosen inside it.
+    m_frameTimeSection->setCollapsed(true);
+    column->addWidget(m_frameTimeSection);
     column->addStretch(1);
+
+    applyFrameTimeSettings(FrameTimeSettings());
+    connect(m_frameTimeSource, &QComboBox::currentIndexChanged, this,
+            &MainWindow::updateFrameTimes);
+    connect(m_frameTimePattern, &QLineEdit::textChanged, this,
+            &MainWindow::updateFrameTimes);
+    connect(m_frameRate, &QDoubleSpinBox::valueChanged, this, &MainWindow::updateFrameTimes);
+    connect(m_frameInterval, &QDoubleSpinBox::valueChanged, this,
+            &MainWindow::updateFrameTimes);
 
     connect(m_recoveryEnabled, &QCheckBox::toggled, this,
             &MainWindow::updateRecoveryControls);
@@ -1448,6 +1496,46 @@ QWidget *MainWindow::createAnalysisPanel()
     updateMaskingNote();
     updateSectionSummaries();
     return panel;
+}
+
+FrameTimeSettings MainWindow::currentFrameTimeSettings() const
+{
+    FrameTimeSettings settings;
+    settings.source = FrameTimeSource(m_frameTimeSource->currentData().toInt());
+    settings.pattern = m_frameTimePattern->text();
+    settings.framesPerSecond = m_frameRate->value();
+    settings.secondsBetween = m_frameInterval->value();
+    return settings;
+}
+
+void MainWindow::applyFrameTimeSettings(const FrameTimeSettings &settings)
+{
+    m_frameTimePattern->setText(settings.pattern);
+    m_frameRate->setValue(settings.framesPerSecond);
+    m_frameInterval->setValue(settings.secondsBetween);
+    m_frameTimeSource->setCurrentIndex(m_frameTimeSource->findData(int(settings.source)));
+    updateFrameTimes();
+}
+
+void MainWindow::updateFrameTimes()
+{
+    const FrameTimeSettings settings = currentFrameTimeSettings();
+    m_frameTimeForm->setRowVisible(m_frameTimePattern,
+                                   settings.source == FrameTimeSource::FileName);
+    m_frameTimeForm->setRowVisible(m_frameRate, settings.source == FrameTimeSource::FrameRate);
+    m_frameTimeForm->setRowVisible(m_frameInterval,
+                                   settings.source == FrameTimeSource::FrameInterval);
+
+    // The frames a run would measure now, in its order, so the panel cannot
+    // promise a time to a target the run will skip.
+    const SequencePlan plan = planSequence(m_referenceRecord, m_targetRecords,
+                                           m_separateSessions && m_separateSessions->isChecked());
+    QVector<TimedFrame> frames;
+    for (int index : plan.order)
+        frames.append(TimedFrame{m_targetRecords.at(index), index + 1});
+    const FrameTimes times = frameTimes(settings, m_referenceRecord, frames);
+    m_frameTimeNote->setText(frameTimesNote(times));
+    m_frameTimeSection->setSummary(frameTimesSummary(times));
 }
 
 ReferenceUpdatePolicy MainWindow::currentReferencePolicy() const
@@ -2922,6 +3010,7 @@ void MainWindow::runCorrelation()
         provenance.target = m_targetRecords.at(index);
         provenance.settings = settings;
         provenance.frame = int(m_plannedFrames.size()) + 1;
+        provenance.imagePlace = index + 1;
         provenance.applicationVersion = QStringLiteral(SURVIEW_VERSION);
         provenance.enginePin = QStringLiteral(SURVIEW_OPENCORR_PIN);
         m_plannedFrames.append(provenance);
@@ -3288,11 +3377,15 @@ void MainWindow::exportField()
     const QString suggested =
         QFileInfo(m_referenceRecord.filePath).absolutePath() + QLatin1Char('/')
         + QFileInfo(m_referenceRecord.fileName).completeBaseName()
-        + QStringLiteral("_field.vtu");
+        + (m_frames.size() > 1 ? QStringLiteral("_field.pvd") : QStringLiteral("_field.vtu"));
 
+    // A sequence is asked for by the name of its .pvd, the one file that stands
+    // for the whole of it, so the dialog's own question about replacing a file
+    // is asked about a series that is really there.
     const QString path = QFileDialog::getSaveFileName(
         this, tr("Export measured field"), suggested,
-        tr("VTK unstructured grid (*.vtu)"));
+        m_frames.size() > 1 ? tr("ParaView series, one .vtu per frame (*.pvd)")
+                            : tr("VTK unstructured grid (*.vtu)"));
     if (path.isEmpty())
         return;
 
@@ -3341,27 +3434,39 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
                                   ? QStringLiteral(".vtu")
                                   : QStringLiteral(".csv");
 
+    // The time of each frame, from what the panel says now: it is a fact about
+    // the images, and one given after the run is as good as one given before.
+    QVector<TimedFrame> timed;
+    for (const MeasuredFrame &measured : m_frames)
+        timed.append(TimedFrame{measured.provenance.target, measured.provenance.imagePlace});
+    const FrameTimes times = frameTimes(currentFrameTimeSettings(),
+                                        m_frames.first().provenance.reference, timed);
+
     QStringList written;
     for (int frame = 0; frame < m_frames.size(); frame++) {
+        FieldProvenance provenance = m_frames.at(frame).provenance;
+        provenance.time = times.frames.at(frame);
+        provenance.timeSource = times.source;
+        provenance.timeStatement = times.statement;
+
         // ⚑ One file per frame, NUMBERED AND PADDED. A single file holding the
         // last frame would silently discard everything the sequence was run
         // for, and ParaView groups a numbered series into a time series by the
         // names alone -- unpadded, frame 10 would sort before frame 2 and the
         // animation would play out of order, which is the same trap the frame
-        // ordering itself had to solve.
+        // ordering itself had to solve. Numbered from 1, so a file and the run
+        // log call the same frame by the same number.
         const QString framePath =
             m_frames.size() == 1
                 ? folder + QLatin1Char('/') + stem + extension
                 : folder + QLatin1Char('/') + stem
-                      + QStringLiteral("_%1").arg(frame, 4, 10, QLatin1Char('0'))
+                      + QStringLiteral("_%1").arg(frame + 1, 4, 10, QLatin1Char('0'))
                       + extension;
 
         const QString refusal =
             format == FieldFormat::Vtu
-                ? writeFieldVtu(framePath, m_frames.at(frame).result,
-                                m_frames.at(frame).provenance)
-                : writeFieldCsv(framePath, m_frames.at(frame).result,
-                                m_frames.at(frame).provenance);
+                ? writeFieldVtu(framePath, m_frames.at(frame).result, provenance)
+                : writeFieldCsv(framePath, m_frames.at(frame).result, provenance);
         if (!refusal.isEmpty()) {
             // Stopped at the first failure rather than pressing on: whatever
             // stopped this frame stops the rest, and the files already written
@@ -3381,6 +3486,33 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
         written << QFileInfo(framePath).fileName();
     }
 
+    // The file that opens them as one animation. Last, so it never names a
+    // frame that was not written.
+    QString series;
+    if (format == FieldFormat::Vtu && written.size() > 1) {
+        const bool inSeconds = times.usableAsAxis();
+        const QString axis =
+            inSeconds ? tr("Its time axis is in seconds. %1").arg(times.statement)
+            : times.source == FrameTimeSource::None
+                ? tr("Its time axis is the frame number: no frame times were given.")
+                : tr("Its time axis is the frame number, not seconds. %1").arg(times.problem);
+        QVector<SeriesFile> files;
+        for (int frame = 0; frame < written.size(); frame++) {
+            files.append(SeriesFile{written.at(frame), inSeconds
+                                                           ? times.frames.at(frame).seconds
+                                                           : double(frame + 1)});
+        }
+        const QString name = stem + QStringLiteral(".pvd");
+        const QString refusal = writeSeriesPvd(folder + QLatin1Char('/') + name, files, axis);
+        if (!refusal.isEmpty()) {
+            log(tr("Export failed on the series file: %1 The %2 frames were written.")
+                    .arg(refusal).arg(written.size()));
+            QMessageBox::warning(this, tr("Export failed"), refusal);
+            return false;
+        }
+        series = tr("  %1 opens them in ParaView as one animation. %2").arg(name, axis);
+    }
+
     // Named in full, and in the log rather than only in a status message that
     // disappears: files written to a path chosen in a dialog that has since
     // closed are files the user cannot find again.
@@ -3397,6 +3529,8 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
         log(tr("Exported %1 frames to %2, as %3 through %4")
                 .arg(written.size())
                 .arg(folder, written.first(), written.last()));
+        if (!series.isEmpty())
+            log(series);
     }
 
     statusBar()->showMessage(written.size() == 1
@@ -3440,6 +3574,10 @@ void MainWindow::notImplemented(const QString &feature)
 
 void MainWindow::updateActionStates()
 {
+    // Called whenever the images change, which is what the times follow.
+    if (m_frameTimeSection)
+        updateFrameTimes();
+
     const bool hasImage = m_viewport->hasImage();
     const bool running = m_workerThread != nullptr;
     const bool drawing = m_viewport->isDrawingRoi();
@@ -3565,6 +3703,9 @@ void MainWindow::updateActionStates()
 
     m_actExport->setToolTip(
         running    ? tr("Wait for the correlation to finish")
+        : m_hasResult && m_frames.size() > 1
+            ? tr("Write every measured frame to its own VTK .vtu file, and a .pvd "
+                 "that opens them in ParaView as one animation")
         : m_hasResult ? tr("Write the measured field to a VTK .vtu file, which "
                            "ParaView and FreeCAD open directly")
                       : tr("Run a correlation first: there is no field to export"));

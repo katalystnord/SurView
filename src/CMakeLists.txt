@@ -13,6 +13,10 @@ add_library(surview_core STATIC
     core/DicChallenge.h
     core/Examples.cpp
     core/Examples.h
+    core/CaptureTime.cpp
+    core/CaptureTime.h
+    core/FrameTime.cpp
+    core/FrameTime.h
     core/FieldExport.cpp
     core/FieldExport.h
     core/FieldLayout.cpp

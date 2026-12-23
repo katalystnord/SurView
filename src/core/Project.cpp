@@ -147,6 +147,13 @@ QString saveProject(const QString &path, const Project &project)
     root[QStringLiteral("settings")] = correlationSettingsToJson(project.settings);
     root[QStringLiteral("referenceUpdate")] = referencePolicyToJson(project.referenceUpdate);
 
+    QJsonObject times;
+    times[QStringLiteral("source")] = frameTimeSourceKey(project.frameTimes.source);
+    times[QStringLiteral("pattern")] = project.frameTimes.pattern;
+    times[QStringLiteral("framesPerSecond")] = project.frameTimes.framesPerSecond;
+    times[QStringLiteral("secondsBetween")] = project.frameTimes.secondsBetween;
+    root[QStringLiteral("frameTimes")] = times;
+
     QJsonArray gauges;
     for (const Extensometer &gauge : project.extensometers) {
         QJsonObject entry;
@@ -293,6 +300,18 @@ ProjectLoad loadProject(const QString &path)
         correlationSettingsFromJson(root[QStringLiteral("settings")].toObject());
     out.project.referenceUpdate =
         referencePolicyFromJson(root[QStringLiteral("referenceUpdate")].toObject());
+
+    const QJsonObject times = root[QStringLiteral("frameTimes")].toObject();
+    FrameTimeSettings &frameTimes = out.project.frameTimes;
+    for (const FrameTimeSourceChoice &choice : offeredFrameTimeSources()) {
+        if (choice.key == times[QStringLiteral("source")].toString())
+            frameTimes.source = choice.source;
+    }
+    frameTimes.pattern = times[QStringLiteral("pattern")].toString(frameTimes.pattern);
+    frameTimes.framesPerSecond =
+        times[QStringLiteral("framesPerSecond")].toDouble(frameTimes.framesPerSecond);
+    frameTimes.secondsBetween =
+        times[QStringLiteral("secondsBetween")].toDouble(frameTimes.secondsBetween);
 
     const QJsonArray gauges = root[QStringLiteral("extensometers")].toArray();
     for (const QJsonValue &value : gauges) {

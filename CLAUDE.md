@@ -1108,6 +1108,23 @@ section 2. The sentences are for people and may be reworded or translated; the
 names and values are a contract with other programs, so change them only with
 the spec. A value the run has no answer to is absent, never a placeholder.
 
+**A sequence exports one file per frame and a `.pvd`, and a frame's time is the
+user's to say** (2026-12-23; `core/FrameTime.h`, `core/CaptureTime.h`, spec
+section 4). Not a run setting: it is read from the panel at export, because it
+is a fact about the image and not about how it was measured, the opposite of
+the provenance rule above.
+
+- ⚑ **Seconds on the `.pvd` axis only when every frame has a time and each is
+  later than the last**; otherwise frame numbers, and the log and the file say
+  why. Two frames sharing a whole-second EXIF time is the ordinary case, and a
+  viewer draws them on top of each other.
+- ⚑ **`DateTimeOriginal` and nothing else.** The file's modification time and
+  TIFF's `DateTime` move when a file is copied or saved again.
+- **Our own three-tag EXIF reader**, because Exiv2 is GPL-2.0-or-later. Its
+  fixtures are Pillow's, so it is checked against another program's writer.
+- **An even spacing counts imported targets, not measured frames**: a target
+  that could not be read still took up its interval.
+
 Provenance is not greppable, and that is a property of the format rather than
 an oversight: the file is written in binary mode, so field data is base64 and
 compressed on disk. Read it with ParaView's Information panel, or any VTK

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Correlation.h"
+#include "core/FrameTime.h"
 #include "core/ReferenceUpdate.h"
 #include "core/Roi.h"
 #include "core/Series.h"
@@ -33,6 +34,10 @@ struct Project
     RegionOfInterest roi;
     CorrelationSettings settings;
     ReferenceUpdatePolicy referenceUpdate;
+
+    // Where the frames' times come from. No new file version for it: a SurView
+    // that does not know it measures exactly the same thing.
+    FrameTimeSettings frameTimes;
 
     // The virtual extensometers placed on the reference image. Part of the
     // session, not of a run: placing one takes careful clicking, and a session

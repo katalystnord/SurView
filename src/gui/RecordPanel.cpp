@@ -79,6 +79,7 @@ RecordPanel::RecordPanel(QWidget *parent)
     m_file     = addRow(form, tr("File"));
     m_size     = addRow(form, tr("Size"));
     m_modified = addRow(form, tr("Modified"));
+    m_taken    = addRow(form, tr("Taken"));
     m_decoder  = addRow(form, tr("Decoded by"));
     m_location = addRow(form, tr("Location"), /*wide=*/true);
     m_hash     = addHashRow(form, tr("SHA-256 of the file"));
@@ -280,6 +281,8 @@ void RecordPanel::setRecord(const ImageRecord &record)
         record.fileModified.isValid()
             ? locale.toString(record.fileModified, QLocale::ShortFormat)
             : unknownText());
+    m_taken->setText(record.captured.known ? captureTimeText(record.captured)
+                                           : tr("not recorded in the file"));
     m_hash->setPlainText(record.sha256.isEmpty()
                              ? tr("not computed - file unreadable")
                              : record.sha256);

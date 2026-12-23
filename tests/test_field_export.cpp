@@ -52,9 +52,11 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QXmlStreamReader>
 
 #include <vtkCellData.h>
 #include <vtkDataArray.h>
+#include <vtkDoubleArray.h>
 #include <vtkFieldData.h>
 #include <vtkFloatArray.h>
 #include <vtkIntArray.h>
@@ -196,6 +198,8 @@ private slots:
     void a_run_without_strain_states_no_strain_fit_to_a_program();
     void a_field_that_is_no_frame_of_a_sequence_claims_no_frame_number();
     void how_far_each_strain_fit_reached_travels_with_the_field();
+    void a_frame_says_when_it_was_taken_only_when_that_is_known();
+    void a_series_file_lists_its_frames_in_order_with_their_times();
 };
 
 void TestFieldExport::a_written_field_reads_back_as_the_points_and_cells_it_was_made_of()
@@ -662,6 +666,66 @@ void TestFieldExport::how_far_each_strain_fit_reached_travels_with_the_field()
     QCOMPARE(reach->GetComponent(3, 0), 23.0);
     QVERIFY2(fieldText(grid, "strain").contains(QStringLiteral("strain_fit_reach_px")),
              "the file does not say what strain_fit_reach_px is");
+}
+
+void TestFieldExport::a_frame_says_when_it_was_taken_only_when_that_is_known()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("f.vtu"));
+    FieldProvenance provenance = provenanceFor();
+    QVERIFY(writeFieldVtu(path, twoByTwo(), provenance).isEmpty());
+    auto grid = readBack(path);
+    // Absent, never a zero: zero seconds is a time.
+    QVERIFY(!grid->GetFieldData()->GetAbstractArray("frame_time_s"));
+    QVERIFY(!grid->GetFieldData()->GetAbstractArray("frame_time_source"));
+    QCOMPARE(fieldText(grid, "frame_time"), QStringLiteral("Not known."));
+
+    // More digits than a float holds: a millisecond, eleven days in.
+    provenance.time = FrameTime{true, 1000000.125};
+    provenance.timeSource = FrameTimeSource::ImageMetadata;
+    provenance.timeStatement = QStringLiteral("As the files say.");
+    QVERIFY(writeFieldVtu(path, twoByTwo(), provenance).isEmpty());
+    grid = readBack(path);
+    QCOMPARE(fieldNumber<vtkDoubleArray>(grid, "frame_time_s"), 1000000.125);
+    QCOMPARE(fieldText(grid, "frame_time_source"), QStringLiteral("image_metadata"));
+    QCOMPARE(fieldText(grid, "frame_time"),
+             QStringLiteral("1000000.125 s. As the files say."));
+}
+
+void TestFieldExport::a_series_file_lists_its_frames_in_order_with_their_times()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("run.pvd"));
+    // A name with what XML escapes, and a note with what an XML comment forbids.
+    const QVector<SeriesFile> files{{QStringLiteral("a&b_0001.vtu"), 0.125},
+                                    {QStringLiteral("a&b_0002.vtu"), 1000000.125}};
+    QCOMPARE(writeSeriesPvd(path, files, QStringLiteral("read by t---{s}")), QString());
+
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QXmlStreamReader xml(&file);
+    QStringList names;
+    QVector<double> steps;
+    QString comment;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isComment())
+            comment = xml.text().toString();
+        if (xml.isStartElement() && xml.name() == QLatin1String("VTKFile"))
+            QCOMPARE(xml.attributes().value(QLatin1String("type")).toString(),
+                     QStringLiteral("Collection"));
+        if (xml.isStartElement() && xml.name() == QLatin1String("DataSet")) {
+            names << xml.attributes().value(QLatin1String("file")).toString();
+            steps << xml.attributes().value(QLatin1String("timestep")).toDouble();
+        }
+    }
+    QVERIFY2(!xml.hasError(), qPrintable(xml.errorString()));
+    QCOMPARE(names, (QStringList{files.at(0).fileName, files.at(1).fileName}));
+    QCOMPARE(steps, (QVector<double>{0.125, 1000000.125}));
+    QVERIFY(comment.contains(QStringLiteral("{s}")));
+
+    QVERIFY(!writeSeriesPvd(dir.filePath(QStringLiteral("no/such/run.pvd")), files, QString())
+                 .isEmpty());
 }
 
 QTEST_MAIN(TestFieldExport)

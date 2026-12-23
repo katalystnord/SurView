@@ -1442,6 +1442,33 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     subregion radius marks such a point.
   </p>
 
+  <h2>A sequence leaves as one file per frame, and one that opens them all</h2>
+  <p>
+    Exporting a sequence writes a numbered <code>.vtu</code> for every
+    frame and a <code>.pvd</code> beside them. Open the <code>.pvd</code>
+    in ParaView and the test plays as an animation. Keep the files
+    together: the <code>.pvd</code> holds only their names.
+  </p>
+  <p>
+    SurView does not know when a frame was taken, so the time axis is the
+    frame number until you say. Under <strong>Frame times</strong> on the
+    Analysis panel, choose where the time comes from: the date taken that
+    the camera wrote into each image, a number in the file names, a frame
+    rate, or a time between frames. For the file names, write the name
+    with <code>{s}</code> where the seconds are and <code>*</code> for
+    anything that varies: <code>*_{s}s</code> reads 12.5 seconds from
+    <code>creep_012.5s.tif</code>. The line underneath shows what the
+    choice gives. It changes nothing that is measured, so it can be set
+    after the run.
+  </p>
+  <p>
+    A frame the source says nothing about gets no time, and the series is
+    then numbered by frame instead, with the reason in the log. The same
+    happens when two frames share a time. Watch for it
+    with the date taken: where a file records it only to the whole second,
+    frames taken faster than that cannot be told apart by it.
+  </p>
+
   <h2>Provenance travels with the file, captured at the moment that matters</h2>
   <p>
     A trustworthy result carries an account of how it was made: both
@@ -2096,7 +2123,8 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
       <tr><td>Plot the map on screen along a line</td><td>Toolbar: <strong>Line Probe</strong>, then two clicks on the specimen</td></tr>
       <tr><td>Plot a quantity against frame</td><td><strong>Plot</strong> panel</td></tr>
       <tr><td>See provenance for an imported image</td><td><strong>Record</strong> panel</td></tr>
-      <tr><td>Export a field</td><td>File menu: <code>.vtu</code> for ParaView and FreeCAD, or <code>.csv</code></td></tr>
+      <tr><td>Export a field</td><td>File menu: <code>.vtu</code> for ParaView and FreeCAD, or <code>.csv</code>. A sequence also gets a <code>.pvd</code> that opens every frame as one animation</td></tr>
+      <tr><td>Say when each frame was taken</td><td><strong>Analysis</strong> panel, "Frame times" group</td></tr>
       <tr><td>Measure a target photographed after the camera moved</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Reference and target from separate sessions</strong></td></tr>
       <tr><td>Fit a camera that also tilted between the sessions</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Camera tilted between the sessions (perspective)</strong></td></tr>
       <tr><td>Mark ground that did not move between the sessions</td><td>Toolbar: <strong>Mark Ground</strong> (rectangle, ellipse or polygon; with the switch above on)</td></tr>

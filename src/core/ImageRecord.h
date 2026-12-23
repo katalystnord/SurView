@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/CaptureTime.h"
+
 #include <QDateTime>
 #include <QString>
 
@@ -16,6 +18,7 @@ struct ImageRecord
     QString   fileName;
     qint64    fileBytes = 0;
     QDateTime fileModified;
+    CaptureTime captured;    // when the file says it was taken, if it does
     QString   sha256;        // over the file bytes, so the record is verifiable
     QString   decoderClass;  // the reader that decoded it, named outright
 

@@ -17,6 +17,7 @@ ImageRecord ImageRecord::fromFile(const QString &path)
     record.fileName     = info.fileName();
     record.fileBytes    = info.size();
     record.fileModified = info.lastModified();
+    record.captured     = readCaptureTime(path);
 
     // Hashed by streaming: a speckle sequence frame can be large, and the point
     // of the hash is to identify the record, not to hold it in memory.

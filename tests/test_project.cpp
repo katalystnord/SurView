@@ -79,6 +79,13 @@ Project sampleProject(const QString &dir)
     project.settings.recovery.reliableZncc = 0.85;
     project.settings.recovery.maxRounds = 6;
 
+    // Every one of the four, the unused ones included: switching the source back
+    // and forth must not cost what was typed.
+    project.frameTimes.source = FrameTimeSource::FrameInterval;
+    project.frameTimes.pattern = QStringLiteral("cam_{ms}ms");
+    project.frameTimes.framesPerSecond = 0.125;
+    project.frameTimes.secondsBetween = 1800.5;
+
     // Gauges are part of the session: a user who placed three of them on a
     // specimen and reopened the file to find them gone has lost work that took
     // careful clicking to produce.
@@ -239,6 +246,11 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QCOMPARE(loaded.project.settings.strainMinPoints, saved.settings.strainMinPoints);
     QCOMPARE(int(loaded.project.settings.strainMeasure),
              int(saved.settings.strainMeasure));
+
+    QCOMPARE(int(loaded.project.frameTimes.source), int(saved.frameTimes.source));
+    QCOMPARE(loaded.project.frameTimes.pattern, saved.frameTimes.pattern);
+    QCOMPARE(loaded.project.frameTimes.framesPerSecond, saved.frameTimes.framesPerSecond);
+    QCOMPARE(loaded.project.frameTimes.secondsBetween, saved.frameTimes.secondsBetween);
 
     QCOMPARE(loaded.project.extensometers.size(), saved.extensometers.size());
     QVERIFY(!loaded.project.extensometers.isEmpty());

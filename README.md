@@ -54,7 +54,7 @@ would attribute measurements to an engine that did not make them.
 Working, and narrow. Import a reference image and a sequence of targets, draw or
 auto-detect a region of interest, run the correlation, step through the measured
 frames reading displacement, strain and per-point reliability, and export the
-series as numbered `.vtu` files for ParaView or FreeCAD. Linux, Qt6, VTK 9.5,
+series as numbered `.vtu` files with a `.pvd` for ParaView or FreeCAD. Linux, Qt6, VTK 9.5,
 CMake >= 3.21.
 
 Run the tests - both SurView's and the pinned engine's - with:

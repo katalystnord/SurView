@@ -518,8 +518,11 @@ Understood well enough to start, large enough to need their own care.
      the subregion radius, which the engine never uses. At the defaults that
      was 81 points and an 83 px gauge stated for 69 and 73. The strains were
      never affected, only what was said about them.
-  2. **Export Sequence**: one file per frame plus a `.pvd`, each frame with its
-     time where one is known.
+  2. ~~**Export Sequence**: one file per frame plus a `.pvd`, each frame with its
+     time where one is known.~~ DONE 2026-12-23. The time comes from the date
+     taken in the image files, the file names, a frame rate or an interval.
+     Left open: `.cine` timestamps, which need `.cine` import first, and the
+     Plot panel, which still draws its curves against the frame number.
   3. **A physical scale** from the known length, and **named landmarks**.
   4. **A force for each frame**, from the TenSense test record or typed.
 

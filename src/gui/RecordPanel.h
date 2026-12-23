@@ -46,6 +46,7 @@ private:
     QLabel *m_location = nullptr;
     QLabel *m_size = nullptr;
     QLabel *m_modified = nullptr;
+    QLabel *m_taken = nullptr;
     QTextEdit *m_hash = nullptr;
     QLabel *m_decoder = nullptr;
 

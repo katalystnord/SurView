@@ -11,9 +11,12 @@
 #include <QFileInfo>
 #include <QLocale>
 #include <QObject>
+#include <QSaveFile>
 #include <QTextStream>
+#include <QXmlStreamWriter>
 
 #include <vtkCellArray.h>
+#include <vtkDoubleArray.h>
 #include <vtkErrorCode.h>
 #include <vtkFieldData.h>
 #include <vtkFloatArray.h>
@@ -75,6 +78,16 @@ void stateFloat(vtkUnstructuredGrid *grid, const char *name, double value)
     array->SetName(name);
     array->InsertNextValue(float(value));
     grid->GetFieldData()->AddArray(array);
+}
+
+// The time of a frame, for a person.
+QString frameTimeStatement(const FieldProvenance &provenance)
+{
+    if (!provenance.time.known)
+        return QObject::tr("Not known.");
+    return QObject::tr("%1 s. %2")
+        .arg(provenance.time.seconds, 0, 'g', 12)
+        .arg(provenance.timeStatement);
 }
 
 // Never translated, unlike strainMeasureName(): a program matches on it.
@@ -359,6 +372,7 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
               .arg(result.mostlyClipped));
 
     state(grid, "masking", maskingStatement(result));
+    state(grid, "frame_time", frameTimeStatement(provenance));
 
     // How a target from a separate session was brought onto the reference, and
     // on what; or that it was not (core/SessionAlignment.h).
@@ -380,6 +394,15 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     stateInt(grid, "grid_step_px", settings.gridStep);
     if (provenance.frame > 0)
         stateInt(grid, "frame", provenance.frame);
+    if (provenance.time.known) {
+        // Double, unlike the rest: a test of days timed to the millisecond is
+        // more digits than a float holds.
+        vtkNew<vtkDoubleArray> seconds;
+        seconds->SetName("frame_time_s");
+        seconds->InsertNextValue(provenance.time.seconds);
+        grid->GetFieldData()->AddArray(seconds);
+        state(grid, "frame_time_source", frameTimeSourceKey(provenance.timeSource));
+    }
     // Absent when strain was not fitted, like the arrays they describe.
     if (withStrain) {
         state(grid, "strain_measure", strainMeasureKey(result.strainMeasure));
@@ -418,6 +441,43 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
             .arg(name);
     }
 
+    return QString();
+}
+
+QString writeSeriesPvd(const QString &path, const QVector<SeriesFile> &files,
+                       const QString &note)
+{
+    const QString name = QFileInfo(path).fileName();
+    // Written whole or not at all: a collection cut short opens as a shorter test.
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return QObject::tr("Could not write %1: %2.").arg(name, file.errorString());
+
+    QXmlStreamWriter xml(&file);
+    xml.setAutoFormatting(true);
+    xml.writeStartDocument();
+    // An XML comment cannot hold two dashes in a row, and a file name can.
+    QString safe = note;
+    while (safe.contains(QStringLiteral("--")))
+        safe.replace(QStringLiteral("--"), QStringLiteral("- -"));
+    xml.writeComment(QLatin1Char(' ') + safe + QLatin1Char(' '));
+    xml.writeStartElement(QStringLiteral("VTKFile"));
+    xml.writeAttribute(QStringLiteral("type"), QStringLiteral("Collection"));
+    xml.writeAttribute(QStringLiteral("version"), QStringLiteral("0.1"));
+    xml.writeStartElement(QStringLiteral("Collection"));
+    for (const SeriesFile &entry : files) {
+        xml.writeEmptyElement(QStringLiteral("DataSet"));
+        xml.writeAttribute(QStringLiteral("timestep"),
+                           QString::number(entry.timestep, 'g', 15));
+        xml.writeAttribute(QStringLiteral("part"), QStringLiteral("0"));
+        xml.writeAttribute(QStringLiteral("file"), entry.fileName);
+    }
+    xml.writeEndElement();
+    xml.writeEndElement();
+    xml.writeEndDocument();
+
+    if (xml.hasError() || !file.commit())
+        return QObject::tr("Could not finish writing %1: %2.").arg(name, file.errorString());
     return QString();
 }
 
@@ -516,6 +576,9 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                      .arg(result.referenceNoise, 0, 'g', 4)
                      .arg(result.mostlyClipped));
     csvNote(out, QObject::tr("masking: %1").arg(maskingStatement(result)));
+    if (provenance.frame > 0)
+        csvNote(out, QObject::tr("frame: %1").arg(provenance.frame));
+    csvNote(out, QObject::tr("frame time: %1").arg(frameTimeStatement(provenance)));
     csvNote(out, QObject::tr("session alignment: %1")
                      .arg(alignmentStatement(result.alignment)));
     csvNote(out, QObject::tr("%1 of %2 attempted points solved.")

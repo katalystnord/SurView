@@ -1,9 +1,9 @@
 # SurView field exports, version 1
 
-**Status: approved by David, 2026-12-23.** Built in SurView: section 2,
-except the values that wait on sections 3 to 5 (`mm_per_px`,
-`scale_source`, `frame_time_s`, `frame_force_N` and their sources).
-Sections 3 to 6 are not built yet, on either side.
+**Status: approved by David, 2026-12-23.** Built in SurView: sections
+2 and 4, except the values that wait on sections 3 and 5 (`mm_per_px`,
+`scale_source`, `frame_force_N` and its source). Sections 3, 5 and 6 are
+not built yet, on either side.
 
 A measured field leaves SurView as a file and nothing else (tenet 6).
 Version 1 makes that file complete enough for GridForge to set a
@@ -79,7 +79,7 @@ programs, and a test checks that the two agree.
 | `mm_per_px` | float | **only when a scale was given** (section 3) |
 | `scale_source` | string | how `mm_per_px` was found, and where on the image |
 | `frame` | int | one-based, as the project tree numbers it |
-| `frame_time_s` | float | only when a time is known for the frame; `frame_time_source` says from where (section 4) |
+| `frame_time_s` | double | only when a time is known for the frame; `frame_time_source` says from where (section 4) |
 | `frame_force_N` | float | only when a force is known for the frame (section 5) |
 | `frame_force_source` | string | `test_record` or `typed`, with `frame_force_N`; and for `test_record`, `frame_force_join` (`sha256` or `time`) and `frame_force_record` (the record and its SHA-256) |
 
@@ -139,16 +139,41 @@ the part that each name stands for is GridForge's half (section 6).
 
 ## 4. Sequences
 
-`Export Sequence` writes `<name>.pvd` and `<name>_0001.vtu` onward, one
-complete version 1 file per frame, the same reference in each. A frame's time is taken, in the user's choice, from the camera's own
-record (`.cine` timestamps), the image file's metadata (EXIF
-`DateTimeOriginal` with its sub-seconds), a pattern in the file names,
-or a frame rate the user types; `frame_time_source` names which. The
-`.pvd` timestep is `frame_time_s` where every frame has one, otherwise
-the frame number, and each file's `frame` says which it is. ParaView
-opens the `.pvd` as an animation. A frame where nothing was measured is
-still written, every point `solved` = 0: a dropped frame would join its
-neighbours into a curve nobody measured.
+Exporting a measured sequence writes `<name>.pvd` and `<name>_0001.vtu`
+onward, one complete version 1 file per frame, the same reference in
+each. ParaView opens the `.pvd` as an animation. A frame where nothing
+was measured is still written, every point `solved` = 0: a dropped frame
+would join its neighbours into a curve nobody measured.
+
+A frame's time, in seconds, comes from the source the user chooses, and
+`frame_time_source` names it:
+
+| `frame_time_source` | Where the time comes from | Zero is |
+|---|---|---|
+| `image_metadata` | EXIF `DateTimeOriginal` with its sub-seconds, in a TIFF, JPEG or PNG | the reference image, or the first frame with a time when the reference records none |
+| `file_name` | numbers read out of each file name by a pattern | whatever the names count from |
+| `frame_rate` | so many frames a second, typed | the reference image |
+| `frame_interval` | so many seconds between frames, typed | the reference image |
+| `camera_record` | the camera's own timestamps (`.cine`) | not written by SurView yet: it cannot import a `.cine` |
+
+The sentence `frame_time` says the same for a person: the time, its
+source, what zero is, and whether the source was good only to the whole
+second. A producer with another source names its own; a reader treats
+one it does not know as a time all the same.
+
+- **A frame the source gives no time for has none**: `frame_time_s` and
+  `frame_time_source` are absent from its file, never zero.
+- **The `.pvd` timestep is `frame_time_s` where every frame has one and
+  each is later than the one before, otherwise the frame number**, and a
+  comment at the top of the `.pvd` says which, and why. Each file's own
+  `frame` and `frame_time_s` are unaffected by that choice.
+- **EXIF `DateTimeOriginal` only.** A file's modification time and TIFF's
+  own `DateTime` both change when a file is copied or saved again, and
+  look exactly like a capture time when they have.
+- **The offset from UTC is used only when every image records one.**
+  Applied to some and not others it moves those frames by whole hours.
+- **Evenly spaced frames are counted among the imported target images**,
+  so one that could not be measured still takes up its interval.
 
 ## 5. A force for each frame
 

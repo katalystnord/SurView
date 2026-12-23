@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Correlation.h"
+#include "core/FrameTime.h"
 #include "core/ImageRecord.h"
 
 #include <QString>
@@ -27,6 +28,16 @@ struct FieldProvenance
     // list number it. Zero when the field is no frame of a sequence.
     int frame = 0;
 
+    // Its image's place among the target images imported, from 1. Differs from
+    // `frame` once a target could not be measured (core/FrameTime.h).
+    int imagePlace = 0;
+
+    // When it was taken, filled in at export rather than when the run started:
+    // it is a fact about the image, not about how it was measured.
+    FrameTime time;
+    FrameTimeSource timeSource = FrameTimeSource::None;
+    QString timeStatement;
+
     QString applicationVersion;
     QString enginePin;   // the OpenCorr commit this build is pinned to
 };
@@ -44,6 +55,18 @@ struct FieldProvenance
 // export succeeds, and the emptiness is then discovered somewhere else.
 QString writeFieldVtu(const QString &path, const CorrelationResult &result,
                       const FieldProvenance &provenance);
+
+// One frame of a series, as ParaView's collection file lists it.
+struct SeriesFile
+{
+    QString fileName;     // beside the collection, never a path
+    double timestep = 0.0;
+};
+
+// Writes the .pvd that opens a sequence's .vtu files as one animation. `note`
+// says what the timesteps are: seconds, or frame numbers and why.
+QString writeSeriesPvd(const QString &path, const QVector<SeriesFile> &files,
+                       const QString &note);
 
 // The same field as a plain comma-separated table, for a reader who will open
 // it in a spreadsheet rather than in ParaView.

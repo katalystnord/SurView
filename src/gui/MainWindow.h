@@ -34,6 +34,7 @@ class QTreeWidget;
 class QTreeWidgetItem;
 class ComparisonWindow;
 class CollapsibleSection;
+class QFormLayout;
 class ImageViewport;
 class PlotPanel;
 class PointPanel;
@@ -238,6 +239,9 @@ private:
 
     // Reads the reference-update controls. One place, as with currentSettings().
     ReferenceUpdatePolicy currentReferencePolicy() const;
+    FrameTimeSettings currentFrameTimeSettings() const;
+    void applyFrameTimeSettings(const FrameTimeSettings &settings);
+    void updateFrameTimes();
 
     // Restate the region in the project tree and the log. One place, so a
     // region set by hand and one proposed by the detector are reported in the
@@ -372,6 +376,14 @@ private:
     CollapsibleSection *m_strainSection = nullptr;
     CollapsibleSection *m_referenceSection = nullptr;
     CollapsibleSection *m_recoverySection = nullptr;
+
+    CollapsibleSection *m_frameTimeSection = nullptr;
+    QFormLayout *m_frameTimeForm = nullptr;
+    QComboBox *m_frameTimeSource = nullptr;
+    QLineEdit *m_frameTimePattern = nullptr;
+    QDoubleSpinBox *m_frameRate = nullptr;
+    QDoubleSpinBox *m_frameInterval = nullptr;
+    NoteLabel *m_frameTimeNote = nullptr;
 
     QCheckBox *m_reanchorEnabled = nullptr;
     QDoubleSpinBox *m_reanchorThreshold = nullptr;
