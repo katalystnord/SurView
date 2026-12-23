@@ -1706,7 +1706,8 @@ void MainWindow::applyFrameForceSettings(const FrameForceSettings &settings)
 void MainWindow::updateFrameForces(const FrameTimes &times, const QVector<TimedFrame> &frames)
 {
     const FrameForceSettings settings = currentFrameForceSettings();
-    const FrameForces forces = frameForces(settings, m_testRecord, times, frames);
+    const FrameForces forces =
+        frameForces(settings, m_testRecord, times, m_referenceRecord, frames);
     const bool typed = settings.source == FrameForceSource::Typed;
     const bool byTime = settings.source == FrameForceSource::RecordByTime;
 
@@ -1730,14 +1731,15 @@ void MainWindow::updateFrameForces(const FrameTimes &times, const QVector<TimedF
 
     const QSignalBlocker blocked(m_forceTable);
     m_forceImages.clear();
-    m_forceTable->setRowCount(int(frames.size()));
+    m_forceTable->setRowCount(frames.isEmpty() ? 0 : int(frames.size()) + 1);
     QLocale numbers = locale();
     numbers.setNumberOptions(QLocale::OmitGroupSeparator);
-    for (int row = 0; row < frames.size(); row++) {
-        const ImageRecord &image = frames.at(row).image;
+    for (int row = 0; row < m_forceTable->rowCount(); row++) {
+        const ImageRecord &image = row == 0 ? m_referenceRecord : frames.at(row - 1).image;
         m_forceImages << image.sha256;
-        const FrameForce &force = forces.frames.at(row);
-        const QString cells[2] = {tr("%1: %2").arg(row + 1).arg(image.fileName),
+        const FrameForce &force = row == 0 ? forces.reference : forces.frames.at(row - 1);
+        const QString cells[2] = {(row == 0 ? tr("Reference: %1") : tr("%1: %2").arg(row))
+                                      .arg(image.fileName),
                                   force.known ? numbers.toString(force.newtons, 'g', 9)
                                               : QString()};
         for (int column = 0; column < 2; column++) {
@@ -1755,10 +1757,16 @@ void MainWindow::updateFrameForces(const FrameTimes &times, const QVector<TimedF
                                settings.source != FrameForceSource::None && !frames.isEmpty());
     m_forceTable->setFixedHeight(
         m_forceTable->horizontalHeader()->sizeHint().height()
-        + std::min(8, int(frames.size())) * m_forceTable->verticalHeader()->defaultSectionSize()
+        + std::min(8, m_forceTable->rowCount()) * m_forceTable->verticalHeader()->defaultSectionSize()
         + 4);
     m_forceNote->setText(frameForcesNote(forces));
     m_forceSection->setSummary(frameForcesSummary(forces));
+}
+
+// A row of the force list, as the list itself names it.
+static QString forceRowName(int row)
+{
+    return row == 0 ? MainWindow::tr("the reference image") : MainWindow::tr("frame %1").arg(row);
 }
 
 void MainWindow::onFrameForceEdited(int row, int column)
@@ -1772,8 +1780,8 @@ void MainWindow::onFrameForceEdited(int row, int column)
     } else if (readNumber(text, newtons)) {
         m_typedForces.insert(m_forceImages.at(row), newtons);
     } else {
-        const QString problem = tr("%1 is not a number, so frame %2 keeps the force it had.")
-                                    .arg(text).arg(row + 1);
+        const QString problem = tr("%1 is not a number, so %2 keeps the force it had.")
+                                    .arg(text, forceRowName(row));
         log(problem);
         statusBar()->showMessage(problem, 8000);
     }
@@ -1785,12 +1793,20 @@ void MainWindow::pasteFrameForces()
     QString problem;
     const QVector<double> forces =
         pastedForces(QGuiApplication::clipboard()->text(), problem);
-    const int from = std::max(0, m_forceTable->currentRow());
+    // With nothing selected, from frame 1: a column copied from a test is one
+    // force a frame, and begun at the reference it would be off by one all
+    // the way down. The selected row, not the current one: Qt makes the first
+    // row current as soon as the list takes the keyboard.
+    const QList<QTableWidgetItem *> selected = m_forceTable->selectedItems();
+    int from = selected.isEmpty() ? 1 : selected.first()->row();
+    for (const QTableWidgetItem *item : selected)
+        from = std::min(from, item->row());
     // Refused whole rather than in part: a column one row too long is one that
     // starts at the wrong frame.
     if (problem.isEmpty() && from + forces.size() > m_forceImages.size()) {
-        problem = tr("%1 forces were copied, and there are %2 frames from frame %3 on.")
-                      .arg(forces.size()).arg(m_forceImages.size() - from).arg(from + 1);
+        problem = tr("%1 forces were copied, and the list has %2 images from %3 on.")
+                      .arg(forces.size()).arg(m_forceImages.size() - from)
+                      .arg(forceRowName(from));
     }
     if (!problem.isEmpty()) {
         log(tr("Forces not pasted: %1").arg(problem));
@@ -1803,7 +1819,9 @@ void MainWindow::pasteFrameForces()
         else
             m_typedForces.insert(m_forceImages.at(from + i), forces.at(i));
     }
-    log(tr("Pasted forces for frames %1 to %2.").arg(from + 1).arg(from + forces.size()));
+    log(tr("Pasted %1 forces, from %2 to %3.")
+            .arg(forces.size())
+            .arg(forceRowName(from), forceRowName(from + int(forces.size()) - 1)));
     updateFrameTimes();
 }
 
@@ -3890,7 +3908,7 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
     const FrameTimes times = frameTimes(currentFrameTimeSettings(),
                                         m_frames.first().provenance.reference, timed);
     const FrameForces forces =
-        frameForces(currentFrameForceSettings(), m_testRecord, times, timed);
+        frameForces(currentFrameForceSettings(), m_testRecord, times, m_referenceRecord, timed);
 
     // The scale and landmarks marked now, unless the reference has been changed
     // since the run: they would then describe another picture.
@@ -3910,6 +3928,7 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
         provenance.timeSource = times.source;
         provenance.timeStatement = times.statement;
         provenance.force = forces.frames.at(frame);
+        provenance.referenceForce = forces.reference;
         provenance.forceSourceKey = forces.sourceKey;
         provenance.forceJoinKey = forces.joinKey;
         provenance.forceRecord = forces.record;

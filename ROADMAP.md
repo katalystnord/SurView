@@ -529,7 +529,8 @@ Understood well enough to start, large enough to need their own care.
      and reading displacements in mm on screen.
   4. ~~**A force for each frame**, from the TenSense test record or typed.~~
      DONE 2026-12-23: from a record by image or by time, typed, or pasted from a
-     spreadsheet. Left open: finding the offset between the machine's clock and
+     spreadsheet. The reference image has one too (`reference_force_N`), since a
+     preloaded specimen's movement is counted from the preload. Left open: finding the offset between the machine's clock and
      the camera's from an event both saw, and plotting curves against force.
      Joining by image is tested against TenSense's spec only, until TenSense
      captures frames and writes such a record.

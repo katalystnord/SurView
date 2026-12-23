@@ -42,6 +42,7 @@ struct FieldProvenance
 
     // The force it was taken at, likewise (core/FrameForce.h).
     FrameForce force;
+    FrameForce referenceForce;   // and the reference image, from the same source
     QString forceSourceKey;
     QString forceJoinKey;
     QString forceRecord;

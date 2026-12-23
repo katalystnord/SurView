@@ -1150,6 +1150,12 @@ the times.
   so is a commanded force.
 - **Typed forces belong to the image's SHA-256, not its row**, so they survive
   targets being added or removed.
+- ⚑ **The reference image has a force as well**, by every route: displacement
+  is counted from there, so a preloaded specimen compared from zero is compared
+  wrongly. Not known is said, never taken as zero.
+- ⚑ **A pasted column starts at frame 1 unless a row is picked.** The list's
+  first row is the reference, and a force a frame begun there is off by one all
+  the way down.
 - **The two clocks' offset is the user's to give**, as what the record's clock
   read at frame time 0; it goes in the file.
 

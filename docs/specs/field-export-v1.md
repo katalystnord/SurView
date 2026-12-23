@@ -81,6 +81,7 @@ programs, and a test checks that the two agree.
 | `frame_time_s` | double | only when a time is known for the frame; `frame_time_source` says from where (section 4) |
 | `frame_force_N` | float | only when a force is known for the frame (section 5) |
 | `frame_force_source` | string | `test_record` or `typed`, with `frame_force_N`; and for `test_record`, `frame_force_join` (`sha256` or `time`) and `frame_force_record` (the record and its SHA-256) |
+| `reference_force_N` | float | only when the force in the reference image is known; with `reference_force_source`, `_join` and `_record` as for the frame (section 5) |
 
 **The strain fit, stated exactly**, so a reader can reproduce it (it is
 the engine's `Strain`, `oc_strain.cpp`, read 2026-12-16): at each point,
@@ -231,6 +232,21 @@ sentence `frame_force` is always there, and says "Not known." when it is
 not. SurView refuses a record whose force channel or frame list no longer
 matches the SHA-256 in its manifest, or whose force was commanded rather
 than measured.
+
+**The reference image has a force too** (added 2026-12-23). Displacements
+are counted from the reference image, and a specimen is often preloaded
+before that image is taken. `reference_force_N` says at what force, from
+the same source as the frames', with `reference_force_source`,
+`reference_force_join` and `reference_force_record`. By image, the record
+lists the reference like any frame; by time, the reference's own time is
+used, where the time source gives it one; typed, it is the first row of
+the list. The sentence `reference_force` is always there.
+
+What a comparison does with it: the measured field is the movement
+between `reference_force_N` and `frame_force_N`, so the simulated field
+to set beside it is the difference between those two loads, not the one
+from zero. Where `reference_force_N` is absent the starting load is
+unknown, and the comparison says it took it as zero if it does.
 
 **C. Neither: GridForge's frame-to-time table.** When a frame carries no
 `frame_force_N`, GridForge's compare step uses an explicit table mapping

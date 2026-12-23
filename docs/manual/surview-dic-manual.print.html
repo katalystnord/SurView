@@ -1514,6 +1514,14 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     column from a spreadsheet, in newtons.
   </p>
   <p>
+    The list starts with the reference image. All movement is counted from
+    it, so if the specimen was already loaded when it was taken, a
+    simulation has to start from that load too. Give its force along with
+    the others; where it is not known, the file says so rather than
+    calling it zero. A pasted column starts at frame 1 unless you select
+    another row first.
+  </p>
+  <p>
     A frame taken before the record starts or after it ends gets no force,
     rather than the nearest one. Like the times and the scale, forces change
     nothing that is measured and can be given after the run.

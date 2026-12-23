@@ -781,6 +781,18 @@ void TestFieldExport::a_frame_carries_its_force_and_how_it_was_joined_only_when_
                              "frame_force_record"})
         QVERIFY2(!grid->GetFieldData()->GetAbstractArray(name), name);
     QCOMPARE(fieldText(grid, "frame_force"), QStringLiteral("Not known."));
+    QVERIFY(!grid->GetFieldData()->GetAbstractArray("reference_force_N"));
+    QCOMPARE(fieldText(grid, "reference_force"), QStringLiteral("Not known."));
+
+    // The reference's can be known where the frame's is not, and says from where.
+    provenance.referenceForce = FrameForce{true, 75.5};
+    QVERIFY(writeFieldVtu(path, twoByTwo(), provenance).isEmpty());
+    grid = readBack(path);
+    QVERIFY(!grid->GetFieldData()->GetAbstractArray("frame_force_N"));
+    QCOMPARE(fieldNumber<vtkFloatArray>(grid, "reference_force_N"), 75.5);
+    QCOMPARE(fieldText(grid, "reference_force_source"), QStringLiteral("test_record"));
+    QCOMPARE(fieldText(grid, "reference_force_join"), QStringLiteral("time"));
+    QCOMPARE(fieldText(grid, "reference_force_record"), provenance.forceRecord);
 
     provenance.force = FrameForce{true, -1250.5};
     provenance.forceStatement = QStringLiteral("From there.");

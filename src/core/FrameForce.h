@@ -57,6 +57,11 @@ struct FrameForces
     FrameForceSource source = FrameForceSource::None;
     QVector<FrameForce> frames;
 
+    // The force on the specimen in the reference image. Every displacement is
+    // counted from there, so a preloaded specimen's field is the change since
+    // the preload and not since zero. Not known is not zero.
+    FrameForce reference;
+
     // The exported file's fixed words; empty where they do not apply.
     QString sourceKey;   // test_record, typed
     QString joinKey;     // sha256, time
@@ -69,7 +74,8 @@ struct FrameForces
 
 // `times` are the frames' own, one each, in the same order.
 FrameForces frameForces(const FrameForceSettings &settings, const TestRecord &record,
-                        const FrameTimes &times, const QVector<TimedFrame> &frames);
+                        const FrameTimes &times, const ImageRecord &reference,
+                        const QVector<TimedFrame> &frames);
 
 QString frameForcesNote(const FrameForces &forces);
 QString frameForcesSummary(const FrameForces &forces);

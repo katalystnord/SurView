@@ -85,27 +85,30 @@ QString missingSentence(int missing, int total, const QString &why)
                                   .arg(missing).arg(total).arg(why);
 }
 
-void fromNames(const FrameTimeSettings &settings, const QVector<TimedFrame> &frames,
-               FrameTimes &out)
+void fromNames(const FrameTimeSettings &settings, const ImageRecord &reference,
+               const QVector<TimedFrame> &frames, FrameTimes &out)
 {
     const NamePattern pattern = compiled(settings.pattern);
     if (!pattern.problem.isEmpty()) {
         out.problem = pattern.problem;
         return;
     }
-    QString unread;
-    for (int i = 0; i < frames.size(); i++) {
-        const QString name = QFileInfo(frames.at(i).image.fileName).completeBaseName();
-        const QRegularExpressionMatch match = pattern.expression.match(name);
-        if (!match.hasMatch()) {
-            if (unread.isEmpty())
-                unread = name;
-            continue;
-        }
+    const auto read = [&pattern](const ImageRecord &image) {
+        const QRegularExpressionMatch match =
+            pattern.expression.match(QFileInfo(image.fileName).completeBaseName());
+        if (!match.hasMatch())
+            return FrameTime();
         double seconds = 0.0;
         for (int t = 0; t < pattern.worth.size(); t++)
             seconds += match.captured(t + 1).toDouble() * pattern.worth.at(t);
-        out.frames[i] = FrameTime{true, seconds};
+        return FrameTime{true, seconds};
+    };
+    out.reference = read(reference);
+    QString unread;
+    for (int i = 0; i < frames.size(); i++) {
+        out.frames[i] = read(frames.at(i).image);
+        if (!out.frames.at(i).known && unread.isEmpty())
+            unread = QFileInfo(frames.at(i).image.fileName).completeBaseName();
     }
     out.statement = QObject::tr("In seconds as written in each image's file name, read by "
                                 "the pattern %1.").arg(settings.pattern);
@@ -142,6 +145,7 @@ void fromMetadata(const ImageRecord &reference, const QVector<TimedFrame> &frame
                                       QObject::tr("the image files record no date taken"));
         return;
     }
+    out.reference.known = zero == &reference.captured;   // and is zero itself
     for (int i = 0; i < frames.size(); i++) {
         const CaptureTime &time = frames.at(i).image.captured;
         if (!time.known)
@@ -177,6 +181,7 @@ void evenly(double interval, const QString &spacing, const QVector<TimedFrame> &
         out.problem = QObject::tr("The spacing of the frames has to be more than zero.");
         return;
     }
+    out.reference = FrameTime{true, 0.0};
     for (int i = 0; i < frames.size(); i++)
         out.frames[i] = FrameTime{true, frames.at(i).place * interval};
     out.statement = QObject::tr("In seconds after the reference image, taking every imported "
@@ -241,7 +246,7 @@ FrameTimes frameTimes(const FrameTimeSettings &settings, const ImageRecord &refe
         fromMetadata(reference, frames, out);
         break;
     case FrameTimeSource::FileName:
-        fromNames(settings, frames, out);
+        fromNames(settings, reference, frames, out);
         break;
     case FrameTimeSource::FrameRate:
         evenly(1.0 / settings.framesPerSecond,

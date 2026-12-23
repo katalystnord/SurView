@@ -56,6 +56,9 @@ struct FrameTimes
 {
     FrameTimeSource source = FrameTimeSource::None;
     QVector<FrameTime> frames;   // one per image asked about, in their order
+    // The reference image's own, on the same clock: often zero, but not where
+    // the names carry a clock that was running before it.
+    FrameTime reference;
 
     // What the times are and what zero is, as one sentence for the file.
     QString statement;

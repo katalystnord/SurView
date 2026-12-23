@@ -9,6 +9,14 @@
 // tests/fixtures/tensense_record was written by TenSense itself, so the reader
 // is held to a real record. Records with frames are built here from TenSense's
 // spec: TenSense does not capture frames yet.
+//
+// NEGATIVE CHECKS, 2026-12-23, each turning a case of this file red: the
+// interpolation reversed, a read past the end, a changed file accepted, hashes
+// compared by case, an image at two forces given the last, a commanded force
+// accepted, time running backward accepted, the clock's sign, zero taken as no
+// force, a decimal comma not read; and for the reference, no force at all, the
+// force at frame time 0 when it has no time, the first frame's time, and its
+// absence not said.
 
 #include "core/FrameForce.h"
 #include "core/TestRecord.h"
@@ -79,6 +87,14 @@ FrameTimes at(const QVector<double> &seconds)
     return times;
 }
 
+// The reference, whose hash no case's frames share.
+ImageRecord reference(const QString &sha = QStringLiteral("ref"))
+{
+    ImageRecord image;
+    image.sha256 = sha;
+    return image;
+}
+
 FrameForceSettings from(FrameForceSource source, double clock = 0.0)
 {
     FrameForceSettings settings;
@@ -137,7 +153,7 @@ private slots:
         // The record's clock read 10 s at frame time 0.
         const FrameForces f = frameForces(from(FrameForceSource::RecordByTime, 10.0), r,
                                           at({0.0, 2.5, none, 1e6}),
-                                          images({"a", "b", "c", "d"}));
+                                          reference(), images({"a", "b", "c", "d"}));
         QCOMPARE(f.known(), 2);
         QVERIFY(std::abs(f.frames.at(0).newtons - 7854.0) < 1e-6);
         QVERIFY(std::abs(f.frames.at(1).newtons - 9817.5) < 1e-6);
@@ -154,7 +170,7 @@ private slots:
         TestRecord r;
         openTestRecord(kReal, r);
         const FrameForces f = frameForces(from(FrameForceSource::RecordByTime), r,
-                                          at({std::nan("")}), images({"a"}));
+                                          at({std::nan("")}), reference(), images({"a"}));
         QCOMPARE(f.known(), 0);
         QVERIFY(f.problem.contains(QStringLiteral("Frame times")));
     }
@@ -174,7 +190,7 @@ private slots:
                  QString());
         QVERIFY(!r.noTime.isEmpty());
         const FrameForces f = frameForces(from(FrameForceSource::RecordByImage), r, FrameTimes(),
-                                          images({"aa", "bb", "cc", "dd"}));
+                                          reference(), images({"aa", "bb", "cc", "dd"}));
         QCOMPARE(f.frames.at(0).newtons, 150.0);
         QCOMPARE(f.frames.at(1).newtons, 200.0);
         QVERIFY(!f.frames.at(2).known);
@@ -182,7 +198,7 @@ private slots:
         QCOMPARE(f.joinKey, QStringLiteral("sha256"));
         // And the route it cannot serve gives the reason.
         QCOMPARE(frameForceUnavailable(FrameForceSource::RecordByTime, r), r.noTime);
-        QCOMPARE(frameForces(from(FrameForceSource::RecordByTime), r, at({1.0}), images({"aa"}))
+        QCOMPARE(frameForces(from(FrameForceSource::RecordByTime), r, at({1.0}), reference(), images({"aa"}))
                      .known(), 0);
     }
 
@@ -230,7 +246,7 @@ private slots:
         FrameForceSettings settings = from(FrameForceSource::Typed);
         settings.typed = {{QStringLiteral("a"), -120.0}, {QStringLiteral("c"), 0.0}};
         const FrameForces f =
-            frameForces(settings, TestRecord(), FrameTimes(), images({"c", "b", "a"}));
+            frameForces(settings, TestRecord(), FrameTimes(), reference(), images({"c", "b", "a"}));
         // Zero is a force, and compression is negative; the untyped has none.
         QVERIFY(f.frames.at(0).known);
         QCOMPARE(f.frames.at(0).newtons, 0.0);
@@ -257,6 +273,52 @@ private slots:
         QVERIFY(pastedForces(QStringLiteral("1\nForce\n3"), problem).isEmpty());
         QVERIFY(problem.contains(QStringLiteral("Line 2")));
         QVERIFY(pastedForces(QStringLiteral("\n"), problem).isEmpty() && !problem.isEmpty());
+    }
+
+    void the_reference_image_has_a_force_by_every_route()
+    {
+        // A preloaded specimen: movement is counted from the reference, so a
+        // comparison needs the force there as much as the frame's.
+        FrameForceSettings typed = from(FrameForceSource::Typed);
+        typed.typed = {{QStringLiteral("ref"), 500.0}, {QStringLiteral("a"), 900.0}};
+        FrameForces f = frameForces(typed, TestRecord(), FrameTimes(), reference(), images({"a"}));
+        QCOMPARE(f.reference.newtons, 500.0);
+        QCOMPARE(f.frames.at(0).newtons, 900.0);
+        QCOMPARE(f.known(), 1);
+        QVERIFY(frameForcesNote(f).contains(QStringLiteral("reference image was taken at 500 N")));
+
+        TestRecord r;
+        openTestRecord(kReal, r);
+        FrameTimes times = at({4.0});
+        times.reference = FrameTime{true, 1.0};
+        f = frameForces(from(FrameForceSource::RecordByTime, 2.0), r, times, reference(),
+                        images({"a"}));
+        QVERIFY(std::abs(f.reference.newtons - 3 * 785.4) < 1e-6);
+        QVERIFY(std::abs(f.frames.at(0).newtons - 6 * 785.4) < 1e-6);
+
+        QTemporaryDir dir;
+        openTestRecord(record(dir, {{kFrames, "frame,file,sha256,force_at_capture_N\n"
+                                              "0,r.tif,ref,50\n1,a.tif,a,60\n"}}), r);
+        f = frameForces(from(FrameForceSource::RecordByImage), r, FrameTimes(), reference(),
+                        images({"a"}));
+        QCOMPARE(f.reference.newtons, 50.0);
+    }
+
+    void a_reference_without_a_force_is_said_and_never_taken_as_zero()
+    {
+        FrameForceSettings typed = from(FrameForceSource::Typed);
+        typed.typed = {{QStringLiteral("a"), 900.0}};
+        FrameForces f = frameForces(typed, TestRecord(), FrameTimes(), reference(), images({"a"}));
+        QVERIFY(!f.reference.known);
+        QVERIFY(frameForcesNote(f).contains(QStringLiteral("does not take it as zero")));
+
+        // By time, a reference with no time of its own is not at time zero.
+        TestRecord r;
+        openTestRecord(kReal, r);
+        f = frameForces(from(FrameForceSource::RecordByTime, 5.0), r, at({1.0}), reference(),
+                        images({"a"}));
+        QVERIFY(f.frames.at(0).known);
+        QVERIFY(!f.reference.known);
     }
 
     void every_source_has_its_own_key_and_name()

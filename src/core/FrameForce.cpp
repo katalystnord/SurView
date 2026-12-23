@@ -35,7 +35,8 @@ int FrameForces::known() const
 }
 
 FrameForces frameForces(const FrameForceSettings &settings, const TestRecord &record,
-                        const FrameTimes &times, const QVector<TimedFrame> &frames)
+                        const FrameTimes &times, const ImageRecord &reference,
+                        const QVector<TimedFrame> &frames)
 {
     FrameForces out;
     out.source = settings.source;
@@ -43,10 +44,17 @@ FrameForces frameForces(const FrameForceSettings &settings, const TestRecord &re
     if (settings.source == FrameForceSource::None || frames.isEmpty())
         return out;
 
-    const auto give = [&out](int frame, double newtons) {
-        if (std::isfinite(newtons))
-            out.frames[frame] = FrameForce{true, newtons};
+    // The reference and every frame, by one rule.
+    const auto giveAll = [&](const auto &forceOf) {
+        const auto force = [&forceOf](const ImageRecord &image, const FrameTime &time) {
+            const double newtons = forceOf(image, time);
+            return std::isfinite(newtons) ? FrameForce{true, newtons} : FrameForce();
+        };
+        out.reference = force(reference, times.reference);
+        for (int i = 0; i < frames.size(); i++)
+            out.frames[i] = force(frames.at(i).image, times.frames.value(i));
     };
+    constexpr double kNone = std::numeric_limits<double>::quiet_NaN();
     // Why the frames left without a force have none.
     QString why;
 
@@ -54,10 +62,9 @@ FrameForces frameForces(const FrameForceSettings &settings, const TestRecord &re
         out.sourceKey = QStringLiteral("typed");
         out.statement = QObject::tr("As the user typed it.");
         why = QObject::tr("none was typed");
-        for (int i = 0; i < frames.size(); i++) {
-            give(i, settings.typed.value(frames.at(i).image.sha256,
-                                         std::numeric_limits<double>::quiet_NaN()));
-        }
+        giveAll([&](const ImageRecord &image, const FrameTime &) {
+            return settings.typed.value(image.sha256, kNone);
+        });
     } else {
         if (!record.isOpen()) {
             out.problem = QObject::tr("Open the test record to take the forces from.");
@@ -77,10 +84,9 @@ FrameForces frameForces(const FrameForceSettings &settings, const TestRecord &re
                                 .arg(record.label);
             why = QObject::tr("the record does not list those images, or lists one at "
                               "two forces");
-            for (int i = 0; i < frames.size(); i++) {
-                give(i, record.forceByImage.value(frames.at(i).image.sha256.toLower(),
-                                                  std::numeric_limits<double>::quiet_NaN()));
-            }
+            giveAll([&](const ImageRecord &image, const FrameTime &) {
+                return record.forceByImage.value(image.sha256.toLower(), kNone);
+            });
         } else {
             if (times.known() == 0) {
                 out.problem = QObject::tr("The frames have no times to look up in the record. "
@@ -90,7 +96,7 @@ FrameForces frameForces(const FrameForceSettings &settings, const TestRecord &re
             out.joinKey = QStringLiteral("time");
             out.statement =
                 QObject::tr("From the force channel of test record %1, between the two samples "
-                            "nearest the frame's time on the record's clock (%2). That clock "
+                            "nearest the image's time on the record's clock (%2). That clock "
                             "read %3 s at frame time 0, as the user gave it.")
                     .arg(record.label, record.timeColumn)
                     .arg(settings.recordTimeAtZero, 0, 'g', 12);
@@ -98,11 +104,10 @@ FrameForces frameForces(const FrameForceSettings &settings, const TestRecord &re
                               "%1 s to %2 s, or fall beside a sample with no force")
                       .arg(record.time.first(), 0, 'g', 9)
                       .arg(record.time.last(), 0, 'g', 9);
-            for (int i = 0; i < frames.size() && i < times.frames.size(); i++) {
-                if (times.frames.at(i).known)
-                    give(i, record.forceAt(times.frames.at(i).seconds
-                                           + settings.recordTimeAtZero));
-            }
+            giveAll([&](const ImageRecord &, const FrameTime &time) {
+                return time.known ? record.forceAt(time.seconds + settings.recordTimeAtZero)
+                                  : kNone;
+            });
         }
     }
 
@@ -146,6 +151,11 @@ QString frameForcesNote(const FrameForces &forces)
     if (forces.known() > 0) {
         says << QObject::tr("%1 of %2 frames have a force, %3.")
                     .arg(forces.known()).arg(forces.frames.size()).arg(rangeOf(forces))
+             << (forces.reference.known
+                     ? QObject::tr("The reference image was taken at %1 N, and movement is "
+                                   "counted from there.").arg(forces.reference.newtons, 0, 'g', 6)
+                     : QObject::tr("The force in the reference image, where movement is counted "
+                                   "from, is not known; the file does not take it as zero."))
              << forces.statement;
     }
     if (!forces.problem.isEmpty())

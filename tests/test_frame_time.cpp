@@ -17,7 +17,8 @@
 // whole name, the fraction read as an integer, an unmeasured target not counted,
 // equal times taken as an axis. The fraction and the whole name survived at
 // first: every fixture had two digits of fraction, and no name went on after
-// the time.
+// the time. The reference's own time: its name not read, timed when its file
+// records none, and missing for evenly spaced frames.
 
 #include "core/CaptureTime.h"
 #include "core/FrameTime.h"
@@ -84,6 +85,7 @@ private slots:
     void evenly_spaced_frames_count_the_images_that_could_not_be_measured();
     void frames_that_share_a_time_or_go_back_are_no_time_axis();
     void no_source_gives_no_time_and_claims_none();
+    void the_reference_image_is_timed_on_the_frames_own_clock();
     void every_source_offered_has_its_own_key_and_name();
 };
 
@@ -323,6 +325,38 @@ void TestFrameTime::every_source_offered_has_its_own_key_and_name()
         names << choice.name;
     }
     QCOMPARE(keys.size(), 5);
+}
+
+void TestFrameTime::the_reference_image_is_timed_on_the_frames_own_clock()
+{
+    // A clock already running when the reference was taken: not zero.
+    ImageRecord reference;
+    reference.fileName = QStringLiteral("test_12s.tif");
+    FrameTimes times = frameTimes(byName(QStringLiteral("*_{s}s")), reference,
+                                  {named(QStringLiteral("test_20s.tif"), 1)});
+    QVERIFY(times.reference.known);
+    QCOMPARE(times.reference.seconds, 12.0);
+
+    // A name that does not fit leaves it without, and is no fault in a frame.
+    reference.fileName = QStringLiteral("before.tif");
+    times = frameTimes(byName(QStringLiteral("*_{s}s")), reference,
+                       {named(QStringLiteral("test_20s.tif"), 1)});
+    QVERIFY(!times.reference.known);
+    QVERIFY(times.problem.isEmpty());
+
+    FrameTimeSettings settings;
+    settings.source = FrameTimeSource::ImageMetadata;
+    TimedFrame frame;
+    frame.image = taken(1010, 0.0, true, 0, true);
+    frame.place = 1;
+    QVERIFY(frameTimes(settings, taken(1000, 0.0, true, 0, true), {frame}).reference.known);
+    QVERIFY(!frameTimes(settings, ImageRecord(), {frame}).reference.known);
+
+    settings.source = FrameTimeSource::FrameInterval;
+    times = frameTimes(settings, ImageRecord(), {frame});
+    QVERIFY(times.reference.known);
+    QCOMPARE(times.reference.seconds, 0.0);
+    QVERIFY(!frameTimes(FrameTimeSettings(), reference, {frame}).reference.known);
 }
 
 QTEST_GUILESS_MAIN(TestFrameTime)

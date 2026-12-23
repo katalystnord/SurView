@@ -15,6 +15,9 @@
 #include <QTextStream>
 #include <QXmlStreamWriter>
 
+#include <string>
+#include <utility>
+
 #include <vtkCellArray.h>
 #include <vtkDoubleArray.h>
 #include <vtkErrorCode.h>
@@ -90,13 +93,13 @@ QString frameTimeStatement(const FieldProvenance &provenance)
         .arg(provenance.timeStatement);
 }
 
-// The force on a frame, for a person.
-QString frameForceStatement(const FieldProvenance &provenance)
+// The force on a frame, or on the reference image, for a person.
+QString forceStatement(const FrameForce &force, const FieldProvenance &provenance)
 {
-    if (!provenance.force.known)
+    if (!force.known)
         return QObject::tr("Not known.");
     return QObject::tr("%1 N. %2")
-        .arg(provenance.force.newtons, 0, 'g', 9)
+        .arg(force.newtons, 0, 'g', 9)
         .arg(provenance.forceStatement);
 }
 
@@ -396,13 +399,18 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
 
     state(grid, "masking", maskingStatement(result));
     state(grid, "frame_time", frameTimeStatement(provenance));
-    state(grid, "frame_force", frameForceStatement(provenance));
-    if (provenance.force.known) {
-        stateFloat(grid, "frame_force_N", provenance.force.newtons);
-        state(grid, "frame_force_source", provenance.forceSourceKey);
+    // The same names for both, since either can be known without the other.
+    for (const auto &[image, force] : {std::pair("frame", provenance.force),
+                                       std::pair("reference", provenance.referenceForce)}) {
+        const std::string name = std::string(image) + "_force";
+        state(grid, name.c_str(), forceStatement(force, provenance));
+        if (!force.known)
+            continue;
+        stateFloat(grid, (name + "_N").c_str(), force.newtons);
+        state(grid, (name + "_source").c_str(), provenance.forceSourceKey);
         if (!provenance.forceJoinKey.isEmpty()) {
-            state(grid, "frame_force_join", provenance.forceJoinKey);
-            state(grid, "frame_force_record", provenance.forceRecord);
+            state(grid, (name + "_join").c_str(), provenance.forceJoinKey);
+            state(grid, (name + "_record").c_str(), provenance.forceRecord);
         }
     }
     // Absent rather than "none": a file with no scale is in pixels, which
@@ -630,7 +638,9 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
     if (provenance.frame > 0)
         csvNote(out, QObject::tr("frame: %1").arg(provenance.frame));
     csvNote(out, QObject::tr("frame time: %1").arg(frameTimeStatement(provenance)));
-    csvNote(out, QObject::tr("frame force: %1").arg(frameForceStatement(provenance)));
+    csvNote(out, QObject::tr("frame force: %1").arg(forceStatement(provenance.force, provenance)));
+    csvNote(out, QObject::tr("reference image force: %1")
+                     .arg(forceStatement(provenance.referenceForce, provenance)));
     if (const double scale = mmPerPixel(provenance.scale); scale > 0.0) {
         csvNote(out, QObject::tr("scale: %1 mm per px. %2")
                          .arg(scale, 0, 'g', 9)

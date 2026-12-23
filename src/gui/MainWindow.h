@@ -410,7 +410,8 @@ private:
     TestRecord m_testRecord;
     QString m_testRecordPath;               // kept even when it could not be opened
     QHash<QString, double> m_typedForces;   // by image SHA-256
-    QStringList m_forceImages;              // the table's rows, by SHA-256
+    // The table's rows, by SHA-256: the reference first, so row n is frame n.
+    QStringList m_forceImages;
 
     CollapsibleSection *m_scaleSection = nullptr;
     QDoubleSpinBox *m_realLength = nullptr;

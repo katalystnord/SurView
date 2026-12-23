@@ -67,6 +67,7 @@
 #include <QFileInfo>
 #include <QXmlStreamReader>
 #include <QTableWidget>
+#include <QItemSelectionModel>
 #include <QPlainTextEdit>
 
 #include <cmath>
@@ -3174,12 +3175,12 @@ void TestWorkspaceWalkthrough::a_mark_is_placed_on_the_reference_and_goes_with_i
     QVERIFY(logView(&window)->toPlainText().contains(QStringLiteral("they describe that picture")));
 }
 
-static double exportedForce(const QString &path)
+static double exportedForce(const QString &path, const char *name = "frame_force_N")
 {
     vtkNew<vtkXMLUnstructuredGridReader> reader;
     reader->SetFileName(path.toLocal8Bit().constData());
     reader->Update();
-    auto *force = reader->GetOutput()->GetFieldData()->GetArray("frame_force_N");
+    auto *force = reader->GetOutput()->GetFieldData()->GetArray(name);
     return force ? force->GetTuple1(0) : std::nan("");
 }
 
@@ -3222,9 +3223,14 @@ void TestWorkspaceWalkthrough::a_test_record_gives_each_frame_its_force_by_time(
     QVERIFY(clock && clock->isVisible());
     clock->setValue(-7.0);
     auto *table = section->findChild<QTableWidget *>();
-    QCOMPARE(table->item(0, 1)->text(), QStringLiteral("0"));
-    QVERIFY(!(table->item(0, 1)->flags() & Qt::ItemIsEditable));
+    QCOMPARE(table->item(1, 1)->text(), QStringLiteral("0"));
+    QVERIFY(!(table->item(1, 1)->flags() & Qt::ItemIsEditable));
     clock->setValue(3.0);
+    // The reference's name fits no pattern, so its force is not known, and is
+    // said so rather than read at time zero.
+    QCOMPARE(table->item(0, 1)->text(), QString());
+    QVERIFY(table->item(0, 0)->text().startsWith(QStringLiteral("Reference: ")));
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("does not take it as zero")));
 
     QTemporaryDir dir;
     QVERIFY(window.exportFieldTo(dir.filePath(QStringLiteral("r.pvd"))));
@@ -3242,7 +3248,12 @@ void TestWorkspaceWalkthrough::forces_are_typed_or_pasted_for_each_frame_and_exp
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
-    window.addTargetImages(timedCopies(copies));
+    // Neither frame a copy of the reference: one picture has one force.
+    const QStringList frames{copies.filePath(QStringLiteral("creep_90.5s.tif")),
+                             copies.filePath(QStringLiteral("creep_7s.tif"))};
+    QFile::copy(fixture(QStringLiteral("shift_target.tif")), frames.at(0));
+    QFile::copy(fixture(QStringLiteral("shift_target_glare.tif")), frames.at(1));
+    window.addTargetImages(frames);
     controlLabelled<QSpinBox>(&window, QStringLiteral("Grid step"))->setValue(20);
     QAction *run = actionLabelled(&window, QStringLiteral("Run Correlation"));
     run->trigger();
@@ -3254,29 +3265,36 @@ void TestWorkspaceWalkthrough::forces_are_typed_or_pasted_for_each_frame_and_exp
     chooseText(controlLabelled<QComboBox>(&window, QStringLiteral("Force on each frame")),
                QStringLiteral("Typed"));
     auto *table = section->findChild<QTableWidget *>();
-    QCOMPARE(table->rowCount(), 2);
-    QVERIFY(table->item(0, 0)->text().contains(QStringLiteral("creep_7s")));
-    table->item(1, 1)->setText(QStringLiteral("2500.5"));
+    QCOMPARE(table->rowCount(), 3);
+    QVERIFY(table->item(1, 0)->text().contains(QStringLiteral("creep_7s")));
+    table->item(2, 1)->setText(QStringLiteral("2500.5"));
     QVERIFY(somethingOnScreenSays(&window, QStringLiteral("1 of 2 frames have a force")));
-    table->item(1, 1)->setText(QStringLiteral("lots"));
-    QCOMPARE(table->item(1, 1)->text().toDouble(), 2500.5);
+    table->item(2, 1)->setText(QStringLiteral("lots"));
+    QCOMPARE(table->item(2, 1)->text().toDouble(), 2500.5);
 
     auto *paste = byVisibleText<QPushButton>(&window, QStringLiteral("Paste Forces"));
     QVERIFY(paste && paste->isVisible());
-    table->setCurrentCell(1, 1);
+    table->setCurrentCell(2, 1);
     QGuiApplication::clipboard()->setText(QStringLiteral("10\n20\n"));
     paste->click();
     QVERIFY2(logView(&window)->toPlainText().contains(QStringLiteral("Forces not pasted")),
              "a column longer than the frames left was pasted");
-    QCOMPARE(table->item(1, 1)->text().toDouble(), 2500.5);
-    table->setCurrentCell(0, 1);
+    QCOMPARE(table->item(2, 1)->text().toDouble(), 2500.5);
+    // With no row picked, a force a frame starts at frame 1, not the reference.
+    // Taking the keyboard makes the first row current, and picks nothing.
+    table->clearSelection();
+    table->setCurrentCell(0, 1, QItemSelectionModel::NoUpdate);
     paste->click();
-    QCOMPARE(table->item(0, 1)->text(), QStringLiteral("10"));
+    QCOMPARE(table->item(1, 1)->text(), QStringLiteral("10"));
+    QCOMPARE(table->item(0, 1)->text(), QString());
+    table->item(0, 1)->setText(QStringLiteral("5"));
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("reference image was taken at 5 N")));
 
     QTemporaryDir dir;
     QVERIFY(window.exportFieldTo(dir.filePath(QStringLiteral("t.pvd"))));
     QCOMPARE(exportedForce(dir.filePath(QStringLiteral("t_0001.vtu"))), 10.0);
     QCOMPARE(exportedForce(dir.filePath(QStringLiteral("t_0002.vtu"))), 20.0);
+    QCOMPARE(exportedForce(dir.filePath(QStringLiteral("t_0002.vtu")), "reference_force_N"), 5.0);
 
     // Kept with the project, and gone with it.
     const QString path = dir.filePath(QStringLiteral("s.svproj"));
@@ -3284,7 +3302,8 @@ void TestWorkspaceWalkthrough::forces_are_typed_or_pasted_for_each_frame_and_exp
     actionLabelled(&window, QStringLiteral("New Project"))->trigger();
     QCOMPARE(table->rowCount(), 0);
     QVERIFY(window.openProjectFrom(path));
-    QCOMPARE(table->item(1, 1)->text(), QStringLiteral("20"));
+    QCOMPARE(table->item(2, 1)->text(), QStringLiteral("20"));
+    QCOMPARE(table->item(0, 1)->text(), QStringLiteral("5"));
 }
 
 // --- approachability -------------------------------------------------------
