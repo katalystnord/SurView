@@ -65,9 +65,10 @@
 #include "core/Roi.h"
 #include "core/SpeckleQuality.h"
 
-#include <QElapsedTimer>
 #include "roi_helpers.h"
 
+#include <QFile>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <algorithm>
@@ -107,7 +108,7 @@ private slots:
     void a_region_reaching_past_the_picture_measures_the_picture();
     void a_frame_with_no_speckle_says_so_rather_than_reporting_a_resolution();
     void a_prepared_image_answers_for_any_region_without_reading_it_again();
-    void preparing_once_is_what_makes_asking_repeatedly_affordable();
+    void preparing_once_leaves_nothing_to_read_when_asked_again();
 };
 
 void TestSpeckleQuality::a_speckled_region_reports_what_it_can_resolve()
@@ -394,65 +395,32 @@ void TestSpeckleQuality::a_prepared_image_answers_for_any_region_without_reading
     QVERIFY(!nothing.note.isEmpty());
 }
 
-void TestSpeckleQuality::preparing_once_is_what_makes_asking_repeatedly_affordable()
+void TestSpeckleQuality::preparing_once_leaves_nothing_to_read_when_asked_again()
 {
-    // ⚑ THE SPEED IS THE FEATURE, so it is checked rather than assumed. This
-    // estimate is shown while a boundary is being drawn and adjusted and is
-    // recomputed on every change: measured 2026-09-11, the one-shot call takes
-    // about a second on the larger images that ship, which is a second of
-    // frozen window per corner dragged.
+    // The estimate is recomputed on every change to a boundary, so an ask must
+    // not read the image and run the gradient pass again: a second of frozen
+    // window per corner dragged on the larger images that ship (2026-09-11).
     //
-    // ⚑ THE PROPERTY IS THE MARGINAL COST, not a ratio over some number of
-    // asks. Asking N times from a prepared field can never beat N one-shot
-    // calls by more than about N, so a bound stated that way is measuring the
-    // count rather than the saving - the first version of this case demanded a
-    // factor of five from five asks, which is the theoretical ceiling, and
-    // failed against a working implementation. What matters is that asking
-    // AGAIN is nearly free.
-    //
-    // ⚑ AND IT IS TIMED AS THE BEST OF SEVERAL TRIES, in nanoseconds. The
-    // version before this took one one-shot call in whole milliseconds against a
-    // demanded factor of ten, and failed on CI on 2026-09-28 at 13 ms against
-    // 1.45 ms per ask with nothing broken. The ratio is not a constant of the
-    // code: the preparation is the engine's gradient pass and the ask is a walk
-    // over the region, and the two scale differently with cores, cache and
-    // sanitizer instrumentation. Measured 2026-10-01 on the development
-    // machine: about 25x in the debug build and 20x under address sanitizer;
-    // CI's runner gave 9x. Negative-checked by making every ask prepare the
-    // image again: 1.9x in the debug build, 1.8x under address sanitizer, red
-    // in both. Not 1x, because the one-shot call also decodes the image, but
-    // a factor of three still sits between the two with room on either side,
-    // and the best of several tries is what a busy machine cannot inflate.
-    //
-    // ⚑ EACH TRY TIMES THE TWO SIDE BY SIDE, and one clear try is enough. With
-    // the optimized build (2026-12-23) both are a millisecond or less, and all
-    // the asks could land in a busy moment the one-shot calls had missed: 1.7x
-    // under a full parallel run with nothing broken. A try that prepares every
-    // time cannot reach the factor in any moment.
-    const QString image = fixture(QStringLiteral("shift_reference.tif"));
+    // ⚑ PROVED BY TAKING THE IMAGE AWAY, not by a stopwatch. This case compared
+    // two durations until 2026-12-23 and failed three times with nothing
+    // broken; optimized, both sides are about a millisecond. Preparing again
+    // needs the image, so with the image gone only a prepared answer is left.
+    // Negative check (2026-12-23): the field made to keep its path and prepare
+    // at every ask, and this went red.
+    QTemporaryDir dir;
+    const QString image = dir.filePath(QStringLiteral("reference.tif"));
+    QVERIFY(QFile::copy(fixture(QStringLiteral("shift_reference.tif")), image));
     const RegionOfInterest roi = boxAt(40, 40, 120, 80);
-    constexpr int kTries = 20;
+    const double before = speckleQualityIn(image, roi, 16).resolutionPx;
 
     const SpeckleField field = prepareSpeckleField(image, 16);
     QVERIFY(field.isValid());
-    QElapsedTimer timer;
-    double oneShot = 0.0;
-    double perAsk = 0.0;
-    for (int t = 0; t < kTries && !(perAsk * 3.0 < oneShot); t++) {
-        timer.start();
-        speckleQualityIn(image, roi, 16);
-        oneShot = double(timer.nsecsElapsed());
-        timer.start();
-        for (int i = 0; i < 3; i++)
-            speckleQualityIn(field, roi);
-        perAsk = double(timer.nsecsElapsed()) / 3;
-    }
+    QVERIFY(QFile::remove(image));
+    QVERIFY(!prepareSpeckleField(image, 16).isValid());
 
-    QVERIFY2(perAsk * 3.0 < oneShot,
-             qPrintable(QStringLiteral("asking a prepared field costs %1 ms "
-                                       "against %2 ms from scratch: the "
-                                       "preparation is no longer being reused")
-                            .arg(perAsk / 1e6).arg(oneShot / 1e6)));
+    const SpeckleQuality after = speckleQualityIn(field, roi);
+    QVERIFY2(after.measured, qPrintable(after.note));
+    QCOMPARE(after.resolutionPx, before);
 }
 
 QTEST_MAIN(TestSpeckleQuality)
