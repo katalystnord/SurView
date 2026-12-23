@@ -1026,7 +1026,8 @@ here so that the two lists above stay readable as lists of work rather than
 as a backlog with everything in it.
 
 - **Stereo and 3D.** Now the largest gap in the tool, and the engine side of it
-  is already done. Confirmed by reading the fork rather than our own notes:
+  is mostly done, but not the strain: see *What the engine still needs* below
+  (corrected 2026-12-23). Confirmed by reading the fork rather than our own notes:
   `Calibration` (intrinsics, extrinsics, projection matrix, undistortion maps),
   `CameraCalibrator` (our port from DICe: checkerboard AND dot-target detection,
   mono and stereo), `Stereovision` (fundamental matrix, `reconstruct()` from a
@@ -1080,6 +1081,30 @@ as a backlog with everything in it.
 
   Volumetric DVC is in the engine as well and is NOT part of this item; it wants
   volume data we have no way to load and a renderer of its own.
+
+  ### What the engine still needs, and how others do it (2026-12-23)
+
+  Research into VIC-3D, ARAMIS, DICe, DuoDIC, pyALDIC-3D, pyvale and the iDICs
+  Good Practices Guide, and a check of the fork's own source.
+
+  - ⚑ **`Strain::compute(POI2DS*)` is wrong on any surface that is not square to
+    the camera.** It fits the movement against x, y AND z, but on a surface z
+    follows from x and y, so the fit cannot tell them apart. Measured in the
+    engine, on a plate stretched by exactly 0.0100 with noise of 1 um in plane
+    and 3 um in depth: 0.0100 +- 0.0003 facing the camera, 0.0069 +- 0.0234 at
+    20 degrees, 0.0046 +- 0.0519 at 40. Fitted in the plate's own plane, the
+    same points give 0.0100 +- 0.0004 and +- 0.0006. Its ezz is noise at every
+    angle (+- 0.18). The remedy is a tangent plane, and to report the in-plane
+    components only.
+  - `Stereovision::reconstruct()` turns a failed match into the point (0, 0, 0),
+    which looks like a real point.
+  - No epipolar error per measured point, no reliability for stereo points, no
+    reprojection error per calibration image and no way to leave one out.
+  - The decisions, each with what others do, are David's and open: import a
+    calibration first or make one here; who removes a bad calibration image;
+    how left and right images are paired; which axes are the default.
+  - Test data that may ship: DuoDIC's sample set (Apache-2.0 repository), a
+    speckled cylinder on a stage. The Stereo-DIC Challenge states no license.
 
 - **Volumetric DVC, from tomography.** David's, 2026-09-03. Digital volume
   correlation follows subsets of VOXELS through a three-dimensional image of a
@@ -1246,9 +1271,13 @@ as a backlog with everything in it.
 
 ## Later
 
-- **GPU acceleration** through VTK's WebGPU compute pipeline, cross-vendor.
-  Sequenced after a working CPU-path GUI, per tenet 10. Needs a prototype
-  spike before it is a commitment.
+- **GPU acceleration** through WebGPU, cross-vendor. The prototype exists
+  (2026-12-23, `webgpu/` on the fork's branch `webgpu-spike`): one shader for
+  ICGN2D1 and both reliability figures, which together are over 90 per cent of a
+  run. It gives the CPU engine's answers, within 0.0002 px on 195,779 points, on
+  Mesa's software driver, where it is about 1.3 times as fast as the CPU engine
+  on 24 threads. No graphics card has been measured yet; that decides whether it
+  goes further. Probably without VTK's pipeline, which distributions do not build.
 - **Global/regularized DIC** as a third solver family, for specimens where
   local subset solving diverges. Scoped, not planned; revisit on concrete need.
 - **Topology-aware ROI** beyond the multiply-connected regions already

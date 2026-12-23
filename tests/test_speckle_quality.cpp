@@ -423,34 +423,36 @@ void TestSpeckleQuality::preparing_once_is_what_makes_asking_repeatedly_affordab
     // in both. Not 1x, because the one-shot call also decodes the image, but
     // a factor of three still sits between the two with room on either side,
     // and the best of several tries is what a busy machine cannot inflate.
+    //
+    // ⚑ EACH TRY TIMES THE TWO SIDE BY SIDE, and one clear try is enough. With
+    // the optimized build (2026-12-23) both are a millisecond or less, and all
+    // the asks could land in a busy moment the one-shot calls had missed: 1.7x
+    // under a full parallel run with nothing broken. A try that prepares every
+    // time cannot reach the factor in any moment.
     const QString image = fixture(QStringLiteral("shift_reference.tif"));
     const RegionOfInterest roi = boxAt(40, 40, 120, 80);
-    constexpr int kTries = 5;
-    constexpr int kAsks = 20;
-
-    QElapsedTimer timer;
-    qint64 oneShot = std::numeric_limits<qint64>::max();
-    for (int t = 0; t < kTries; t++) {
-        timer.start();
-        speckleQualityIn(image, roi, 16);
-        oneShot = std::min(oneShot, timer.nsecsElapsed());
-    }
+    constexpr int kTries = 20;
 
     const SpeckleField field = prepareSpeckleField(image, 16);
     QVERIFY(field.isValid());
-    double perAsk = std::numeric_limits<double>::max();
-    for (int t = 0; t < kTries; t++) {
+    QElapsedTimer timer;
+    double oneShot = 0.0;
+    double perAsk = 0.0;
+    for (int t = 0; t < kTries && !(perAsk * 3.0 < oneShot); t++) {
         timer.start();
-        for (int i = 0; i < kAsks; i++)
+        speckleQualityIn(image, roi, 16);
+        oneShot = double(timer.nsecsElapsed());
+        timer.start();
+        for (int i = 0; i < 3; i++)
             speckleQualityIn(field, roi);
-        perAsk = std::min(perAsk, double(timer.nsecsElapsed()) / kAsks);
+        perAsk = double(timer.nsecsElapsed()) / 3;
     }
 
-    QVERIFY2(perAsk * 3.0 < double(oneShot),
+    QVERIFY2(perAsk * 3.0 < oneShot,
              qPrintable(QStringLiteral("asking a prepared field costs %1 ms "
                                        "against %2 ms from scratch: the "
                                        "preparation is no longer being reused")
-                            .arg(perAsk / 1e6).arg(double(oneShot) / 1e6)));
+                            .arg(perAsk / 1e6).arg(oneShot / 1e6)));
 }
 
 QTEST_MAIN(TestSpeckleQuality)

@@ -85,6 +85,18 @@ if(SURVIEW_SANITIZE)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
+# Optimized unless asked otherwise. CMake's own default is no optimization at
+# all, and the solver runs about seventy times slower that way (measured
+# 2026-12-23), so anyone who built from source without naming a build type got a
+# demo of the tool, and the suite spent its time there. It is also what the
+# AppImage ships, so it is what the tests should be testing. Instrumented builds
+# set their own level above. For a debugger: -DCMAKE_BUILD_TYPE=Debug.
+get_property(surview_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(NOT surview_multi_config AND NOT CMAKE_BUILD_TYPE
+   AND NOT SURVIEW_COVERAGE AND NOT SURVIEW_SANITIZE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 # Which OpenCorr engine commit this build is verified against. Advisory: it
 # reports drift and continues. Full three-way check: tools/check-engine.sh
 include(cmake/OpenCorrPin.cmake)

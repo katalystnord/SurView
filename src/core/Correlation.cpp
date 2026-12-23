@@ -751,8 +751,8 @@ void CorrelationRunner::run()
         // --- how far each point can be trusted --------------------------------
         // Always run, with no setting to turn it off: under tenet 9 the account
         // of how far a measurement can be trusted is not an optional extra, and
-        // it costs about a second per 30,000 points against a solve that costs
-        // far more. Skipped only on a stopped run, where the points it would
+        // it is not free: it takes about as long as the solve itself (measured
+        // 2026-12-23, optimized: half of a run each). Skipped only on a stopped run, where the points it would
         // qualify are first guesses rather than measurements.
         if (!m_cancelled) {
             Uncertainty2D reliability(radius, radius, threads);

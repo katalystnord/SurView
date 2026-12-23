@@ -360,7 +360,7 @@ only at the sizes where it is. It lives in a QScrollArea now.
 
 Every run now reports how far each point can be trusted, always, with no
 setting to forget: tenet 9 makes this the measurement's own account of itself,
-and it costs about a second per 30,000 points against a solve costing far more.
+and it costs about as much as the solve does (measured 2026-12-23, optimized).
 The engine's `Uncertainty2D` provides both metrics; what matters is that they
 answer DIFFERENT questions and must never be collapsed into one "quality" score.
 
@@ -1226,6 +1226,12 @@ all behave identically. They cannot merely run offscreen:
 click to an image pixel goes through the renderer's real projection - the thing
 those tests exist to check.
 
+⚑ **Builds are optimized unless asked otherwise** (2026-12-23), here and in the
+fork. CMake's own default is no optimization, and the solver ran about seventy
+times slower that way: in every suite, in CI, and for anyone who built from
+source without naming a build type. It also meant the tests ran a different
+build from the one the AppImage ships. `-DCMAKE_BUILD_TYPE=Debug` for a debugger.
+
 ### The order things happen in
 
 1. **A failing test first.** The cases become named failing tests **before the
@@ -1323,7 +1329,7 @@ git config core.hooksPath tools/git-hooks      # once per clone
 ```
 
 Refuses a commit touching C++ or CMake that does not build and pass SurView's own
-tests. It deliberately does **not** run the engine suite (~8.5 min) - too slow to
+tests. It deliberately does **not** run the engine suite (over a minute) - too slow to
 sit in front of every commit, and it would train everyone to use `--no-verify`.
 The full run stays the author's job, per step 3 above.
 
