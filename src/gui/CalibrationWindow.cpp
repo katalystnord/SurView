@@ -106,16 +106,7 @@ CalibrationWindow::CalibrationWindow(QWidget *parent) : QWidget(parent, Qt::Wind
     m_photoNote = new NoteLabel(photoBox);
     photoColumn->addWidget(m_photoNote);
     m_addPhotos = new QPushButton(tr("Add Photographs…"), photoBox);
-    connect(m_addPhotos, &QPushButton::clicked, this, [this] {
-        const QString kinds = tr("Images (*.tif *.tiff *.png *.bmp *.jpg *.jpeg)");
-        const QStringList left = QFileDialog::getOpenFileNames(this, tr("Photographs of the Left Camera"), {}, kinds);
-        if (left.isEmpty())
-            return;
-        const QStringList right = QFileDialog::getOpenFileNames(
-            this, tr("Photographs of the Right Camera"), QFileInfo(left.first()).path(), kinds);
-        if (!right.isEmpty())
-            addPhotos(left, right);
-    });
+    connect(m_addPhotos, &QPushButton::clicked, this, [this] { askForPhotos(false); });
     photoColumn->addWidget(m_addPhotos, 0, Qt::AlignLeft);
     m_list = table({tr("Use"), tr("Left and right"), tr("Dots"), tr("Tilt"), tr("Error"), tr("Check"), tr("Size off")},
                    photoBox);
@@ -149,6 +140,10 @@ CalibrationWindow::CalibrationWindow(QWidget *parent) : QWidget(parent, Qt::Wind
     auto *run = new QHBoxLayout;
     m_calibrate = new QPushButton(tr("Calibrate"), resultBox);
     connect(m_calibrate, &QPushButton::clicked, this, &CalibrationWindow::calibrate);
+    m_check = new QPushButton(tr("Check With a New Photograph…"), resultBox);
+    m_check->setToolTip(tr("Are these cameras still as they were? Photograph the board once more with both. It is "
+                           "only measured and does not change the calibration."));
+    connect(m_check, &QPushButton::clicked, this, [this] { askForPhotos(true); });
     m_stopButton = new QPushButton(tr("Stop"), resultBox);
     connect(m_stopButton, &QPushButton::clicked, this, [this] { m_stop = true; });
     m_progress = new QProgressBar(resultBox);
@@ -170,6 +165,7 @@ CalibrationWindow::CalibrationWindow(QWidget *parent) : QWidget(parent, Qt::Wind
             saveCalibration(path.endsWith(ending) ? path : path + ending);
     });
     run->addWidget(m_calibrate);
+    run->addWidget(m_check);
     run->addWidget(m_stopButton);
     run->addWidget(m_progress, 1);
     run->addStretch(0);
@@ -244,6 +240,7 @@ void CalibrationWindow::setBoard(const CalibrationBoard &board)
     m_board = board;
     m_calibrator = board.isOpen() ? std::make_shared<StereoCalibrator>(board) : nullptr;
     m_photos.clear();
+    m_newFrom = -1;
     {
         const QSignalBlocker x(m_lengthX), y(m_lengthY);
         m_lengthX->setValue(board.isOpen() ? board.checkLengthX : m_lengthX->minimum());
@@ -279,7 +276,23 @@ void CalibrationWindow::openBoard(const QString &path)
                   : tr("Opened calibration board %1.").arg(board.id));
 }
 
-void CalibrationWindow::addPhotos(const QStringList &left, const QStringList &right)
+void CalibrationWindow::askForPhotos(bool onlyCheck)
+{
+    const QString kinds = tr("Images (*.tif *.tiff *.png *.bmp *.jpg *.jpeg)");
+    const QStringList left = QFileDialog::getOpenFileNames(this, tr("Photographs of the Left Camera"), {}, kinds);
+    if (left.isEmpty())
+        return;
+    const QStringList right = QFileDialog::getOpenFileNames(this, tr("Photographs of the Right Camera"),
+                                                            QFileInfo(left.first()).path(), kinds);
+    if (!right.isEmpty())
+        add(left, right, onlyCheck);
+}
+
+void CalibrationWindow::addPhotos(const QStringList &left, const QStringList &right) { add(left, right, false); }
+
+void CalibrationWindow::checkWith(const QStringList &left, const QStringList &right) { add(left, right, true); }
+
+void CalibrationWindow::add(const QStringList &left, const QStringList &right, bool onlyCheck)
 {
     if (isBusy() || !m_calibrator)
         return;
@@ -294,15 +307,18 @@ void CalibrationWindow::addPhotos(const QStringList &left, const QStringList &ri
         alone << QFileInfo(path).fileName();
     dropResult();
     auto calibrator = m_calibrator;
-    work([this, calibrator, pairs = pairing.pairs] {
+    work([this, calibrator, onlyCheck, pairs = pairing.pairs] {
         for (qsizetype i = 0; i < pairs.size() && !m_stop; i++) {
             calibrator->addPhoto(pairs.at(i).first, pairs.at(i).second);
+            if (onlyCheck)
+                calibrator->setUse(int(calibrator->photos().size()) - 1, false);
             QMetaObject::invokeMethod(this, [this, done = 1000 * int(i + 1) / int(pairs.size())] {
                 m_progress->setValue(done);
             });
         }
-    }, [this, alone] {
+    }, [this, alone, onlyCheck, before = m_photos.size()] {
         m_photos = m_calibrator->photos();
+        m_newFrom = onlyCheck ? int(before) : -1;
         fillPhotos();
         QString note = m_photoNote->text();
         if (!alone.isEmpty()) {
@@ -310,6 +326,8 @@ void CalibrationWindow::addPhotos(const QStringList &left, const QStringList &ri
             m_photoNote->setText(note);
         }
         say(note);
+        if (onlyCheck)
+            calibrate();
     });
 }
 
@@ -502,6 +520,25 @@ void CalibrationWindow::showResult()
                    "its real size.").arg(percent(worstSize));
     else
         text << tr("With three photographs none can be spared to check the others. Add more.");
+    // Photographs taken to ask whether an earlier calibration still holds.
+    for (int i = m_newFrom; i >= 0 && i < c.photos.size(); i++) {
+        const StereoPhoto &photo = c.photos.at(i);
+        const QString name = tr("%1, %2").arg(QFileInfo(photo.left).fileName().toHtmlEscaped(),
+                                              QFileInfo(photo.right).fileName().toHtmlEscaped());
+        if (!photo.found())
+            text << tr("%1: %2").arg(name, photo.problem.toHtmlEscaped());
+        else if (photo.use)
+            continue;
+        else if (photo.standsOut)
+            text << tr("<b>By %1, the cameras are no longer as they were.</b> Its dots are %2 px from where these "
+                       "cameras put them, and the board comes out %3 from its real size. If the board was held "
+                       "still, calibrate anew.")
+                        .arg(name).arg(photo.checkError, 0, 'f', 3).arg(percent(photo.checkSize));
+        else
+            text << tr("<b>The cameras are as they were</b>, by %1: its dots are %2 px from where these cameras put "
+                       "them, and the board comes out %3 from its real size.")
+                        .arg(name).arg(photo.checkError, 0, 'f', 3).arg(percent(photo.checkSize));
+    }
     if (odd)
         text << tr("<b>Look at %1, %2:</b> it agrees with the others far less than they do with each other, as when "
                    "the board moved between the two cameras. Untick it and calibrate again to leave it out.")
@@ -530,6 +567,8 @@ void CalibrationWindow::updateButtons()
     m_calibrate->setEnabled(free && ready >= 3);
     m_calibrate->setToolTip(ready >= 3 ? QString() : tr("Needs three photographs with the board in both pictures."));
     m_stopButton->setVisible(!free);
+    m_check->setEnabled(free && m_result.isValid());
+    m_check->setVisible(free);
     m_save->setEnabled(free && m_result.isValid());
 }
 

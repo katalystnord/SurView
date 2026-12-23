@@ -1043,9 +1043,8 @@ as a backlog with everything in it.
      photograph checked by cameras that never saw it, the odd one named and
      left to the user, coverage of the picture, and a saved file
      (`docs/specs/camera-calibration-v1.md`). Tried on simulated photographs
-     only. Not there: coaching while photographing, which needs a live camera;
-     a check of a saved calibration against a fresh photograph of the board;
-     the board's own page in PatternFab's window.
+     only. A saved calibration is checked with one new photograph of the board.
+     Not there: coaching while photographing, which needs a live camera.
   2. **A project model of N VIEWS, not "left and right".** Today a project is
      one reference and a list of targets. A stereo project is several
      synchronised sequences plus a calibration, and every place that assumes a

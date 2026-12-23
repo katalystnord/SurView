@@ -7,7 +7,10 @@
 // tick or after a new length; a tick, or the lengths, never reaching the
 // calculation; the odd photograph not named, nor the one without a partner;
 // Stop doing nothing; the coverage counting photographs not in use; no reason
-// for a board not found; the right picture's dots missing. Not caught: closing
+// for a board not found; the right picture's dots missing; a photograph meant as a
+// check taken into the calculation, always or never saying the cameras are as
+// they were, or speaking of all the old photographs too; the check offered
+// before there are cameras. Not caught: closing
 // without waiting for the work, because the thread's own end waits as well.
 
 #include "gui/CalibrationWindow.h"
@@ -44,6 +47,9 @@ class TestCalibrationWindow : public QObject
 
     QTemporaryDir m_dir;
     QStringList m_left, m_right;
+    // Taken later: once as the cameras were, once with the right one turned a
+    // twentieth of a degree sideways, which moves no dot off its epipolar line.
+    QStringList m_same, m_turned;
 
     static QPushButton *button(QWidget &w, const QString &text)
     {
@@ -100,6 +106,20 @@ private slots:
             cv::imwrite(m_left.last().toStdString(), left.photograph(drawing, turn, shift, 100 + i));
             cv::imwrite(m_right.last().toStdString(),
                         right.photograph(drawing, turned * turn, turned * later + apart, 200 + i));
+        }
+        {
+            cv::Mat turn, bumped, bump;
+            cv::Rodrigues(cv::Mat(cv::Vec3d(0.3, -0.35, 0.1)), turn);
+            cv::Rodrigues(cv::Mat(cv::Vec3d(0.0, 0.05 * CV_PI / 180.0, 0.0)), bump);
+            const cv::Mat shift = cv::Mat(cv::Vec3d(5, -5, 425)).clone() - turn * cv::Mat(cv::Vec3d(65, 52, 0));
+            const cv::Mat inRight = turned * turn, at = turned * shift + apart;
+            m_same << m_dir.filePath("later_left_1.png") << m_dir.filePath("later_right_1.png");
+            m_turned << m_dir.filePath("bumped_left_1.png") << m_dir.filePath("bumped_right_1.png");
+            const cv::Mat l = left.photograph(drawing, turn, shift, 301);
+            cv::imwrite(m_same.at(0).toStdString(), l);
+            cv::imwrite(m_turned.at(0).toStdString(), l);
+            cv::imwrite(m_same.at(1).toStdString(), right.photograph(drawing, inRight, at, 302));
+            cv::imwrite(m_turned.at(1).toStdString(), right.photograph(drawing, bump * inRight, bump * at, 303));
         }
         // One of nothing, and a left one without a partner.
         m_left << m_dir.filePath("left_8.png") << m_dir.filePath("left_9.png");
@@ -199,6 +219,44 @@ private slots:
         QCOMPARE(other.calibration().used(), kPairs - 1);
         QCOMPARE(photos(other)->topLevelItem(kMoved)->checkState(0), Qt::Unchecked);
         QVERIFY(std::fabs(other.calibration().left.fx - good.left.fx) < 0.1 * good.leftUncertainty.fx);
+    }
+
+    void a_saved_calibration_is_checked_by_one_new_photograph_of_the_board()
+    {
+        const QString path = m_dir.filePath("later.calibration.json");
+        {
+            CalibrationWindow w;
+            open(w);
+            QVERIFY(!button(w, "Check With")->isEnabled());
+            photos(w)->topLevelItem(kMoved)->setCheckState(0, Qt::Unchecked);
+            button(w, "Calibrate")->click();
+            QVERIFY(waitDone(w));
+            w.saveCalibration(path);
+        }
+        const auto askedOf = [&](const QStringList &pair, QString &answer) {
+            CalibrationWindow w;
+            w.show();
+            w.openCalibration(path);
+            QVERIFY(waitDone(w));
+            const StereoCalibration before = w.calibration();
+            QVERIFY(button(w, "Check With")->isEnabled());
+            w.checkWith({pair.at(0)}, {pair.at(1)});
+            QVERIFY(waitDone(w));
+            // It is only asked, never taken into the calculation.
+            QCOMPARE(w.calibration().used(), before.used());
+            QVERIFY(std::fabs(w.calibration().left.fx - before.left.fx) < 1e-3);
+            QCOMPARE(photos(w)->topLevelItem(photos(w)->topLevelItemCount() - 1)->checkState(0), Qt::Unchecked);
+            answer = onScreen(w);
+        };
+        QString answer;
+        askedOf(m_same, answer);
+        QVERIFY2(answer.contains("The cameras are as they were"), qPrintable(answer));
+        QVERIFY2(answer.contains("later_left_1.png"), qPrintable(answer));
+        // Nothing about the old photograph that was left out for good reason.
+        QVERIFY2(!answer.contains("no longer as they were"), qPrintable(answer));
+        askedOf(m_turned, answer);
+        QVERIFY2(answer.contains("no longer as they were"), qPrintable(answer));
+        QVERIFY(!answer.contains("The cameras are as they were"));
     }
 
     void a_measured_length_changes_the_cameras_and_takes_the_old_ones_away()

@@ -2480,6 +2480,15 @@ part5_body = """
     and calculated again without the photographs. A calibration belongs to
     one set-up. If a camera is moved, refocused or bumped, make a new one.
   </p>
+  <p>
+    When in doubt, ask. Open the saved calibration, photograph the board
+    once more with both cameras and give SurView the pair with <strong>Check
+    With a New Photograph</strong>. The board is measured by the old cameras
+    without changing them, and the answer is in words: the cameras are as
+    they were, or they are not. In simulated photographs a camera turned by a
+    twentieth of a degree was noticed. Doing this before and after a test tells you whether
+    everything between the two can be trusted.
+  </p>
 
   {nav}
 </main>

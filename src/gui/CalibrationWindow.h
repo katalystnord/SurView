@@ -42,6 +42,9 @@ public:
     // What the buttons do once a file has been chosen.
     void openBoard(const QString &path);
     void addPhotos(const QStringList &left, const QStringList &right);
+    // Photographs that are only measured, by cameras that never saw them: is a
+    // calibration made before still true?
+    void checkWith(const QStringList &left, const QStringList &right);
     void openCalibration(const QString &path);
     void saveCalibration(const QString &path);
 
@@ -54,6 +57,8 @@ signals:
     void finished();                        // the work in the background
 
 private:
+    void add(const QStringList &left, const QStringList &right, bool onlyCheck);
+    void askForPhotos(bool onlyCheck);
     void setBoard(const CalibrationBoard &board);
     void calibrate();
     void dropResult();
@@ -71,6 +76,7 @@ private:
     QThread *m_worker = nullptr;
     std::atomic<bool> m_stop{false};
     bool m_filling = false;
+    int m_newFrom = -1;     // the first photograph of the latest check, or none
 
     NoteLabel *m_boardNote = nullptr;
     QWidget *m_lengths = nullptr;
@@ -81,6 +87,7 @@ private:
     QPushButton *m_openBoard = nullptr;
     QPushButton *m_addPhotos = nullptr;
     QPushButton *m_calibrate = nullptr;
+    QPushButton *m_check = nullptr;
     QPushButton *m_stopButton = nullptr;
     QPushButton *m_open = nullptr;
     QPushButton *m_save = nullptr;
