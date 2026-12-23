@@ -98,18 +98,24 @@ struct KnownLength
     QPoint a;
     QPoint b;
 
+    // Its real length, when given: a second use of the same mark, which gives
+    // the exported field a scale (core/Landmark.h). 0 is not given. The run
+    // never reads it.
+    double millimeters = 0.0;
+
     // Marked, with two distinct ends.
     bool isValid() const { return marked && a != b; }
 
     // In reference pixels.
     double length() const;
 
-    // "known length 50.0 px, (13, 17) to (43, 57)"
+    // "known length 50.0 px, (13, 17) to (43, 57)", and "= 25 mm" where given
     QString describe() const;
 
     bool operator==(const KnownLength &other) const
     {
-        return marked == other.marked && a == other.a && b == other.b;
+        return marked == other.marked && a == other.a && b == other.b
+               && millimeters == other.millimeters;
     }
 };
 

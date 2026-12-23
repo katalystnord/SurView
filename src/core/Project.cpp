@@ -13,6 +13,8 @@
 #include <QJsonObject>
 #include <QObject>
 
+#include <algorithm>
+
 namespace
 {
 
@@ -141,6 +143,8 @@ QString saveProject(const QString &path, const Project &project)
         roi[QStringLiteral("knownLength")] =
             QJsonArray{QJsonArray{known.a.x(), known.a.y()},
                        QJsonArray{known.b.x(), known.b.y()}};
+        if (known.millimeters > 0.0)
+            roi[QStringLiteral("knownLengthMm")] = known.millimeters;
     }
     root[QStringLiteral("region")] = roi;
 
@@ -153,6 +157,17 @@ QString saveProject(const QString &path, const Project &project)
     times[QStringLiteral("framesPerSecond")] = project.frameTimes.framesPerSecond;
     times[QStringLiteral("secondsBetween")] = project.frameTimes.secondsBetween;
     root[QStringLiteral("frameTimes")] = times;
+
+    QJsonArray landmarks;
+    for (const Landmark &mark : project.landmarks) {
+        QJsonObject entry;
+        entry[QStringLiteral("name")] = mark.name;
+        entry[QStringLiteral("x")] = mark.x;
+        entry[QStringLiteral("y")] = mark.y;
+        landmarks.append(entry);
+    }
+    if (!landmarks.isEmpty())
+        root[QStringLiteral("landmarks")] = landmarks;
 
     QJsonArray gauges;
     for (const Extensometer &gauge : project.extensometers) {
@@ -291,6 +306,8 @@ ProjectLoad loadProject(const QString &path)
             out.project.roi.knownLength.marked = true;
             out.project.roi.knownLength.a = ends.at(0);
             out.project.roi.knownLength.b = ends.at(1);
+            out.project.roi.knownLength.millimeters =
+                std::max(0.0, roi[QStringLiteral("knownLengthMm")].toDouble());
         }
     }
     out.project.roi.origin =
@@ -312,6 +329,13 @@ ProjectLoad loadProject(const QString &path)
         times[QStringLiteral("framesPerSecond")].toDouble(frameTimes.framesPerSecond);
     frameTimes.secondsBetween =
         times[QStringLiteral("secondsBetween")].toDouble(frameTimes.secondsBetween);
+
+    for (const QJsonValue &value : root[QStringLiteral("landmarks")].toArray()) {
+        const QJsonObject entry = value.toObject();
+        out.project.landmarks.append(Landmark{entry[QStringLiteral("name")].toString(),
+                                              entry[QStringLiteral("x")].toDouble(),
+                                              entry[QStringLiteral("y")].toDouble()});
+    }
 
     const QJsonArray gauges = root[QStringLiteral("extensometers")].toArray();
     for (const QJsonValue &value : gauges) {

@@ -34,6 +34,7 @@ class QTreeWidget;
 class QTreeWidgetItem;
 class ComparisonWindow;
 class CollapsibleSection;
+class QTableWidget;
 class QFormLayout;
 class ImageViewport;
 class PlotPanel;
@@ -122,6 +123,10 @@ private slots:
     void onShapeDrawn(const RegionShape &shape);
     void onKnownLengthPlaced(const QPoint &a, const QPoint &b);
     void removeKnownLength();
+    void showReferenceToMark();
+    void onLandmarkPlaced(const QPoint &at);
+    void onLandmarkEdited(int row, int column);
+    void removeSelectedLandmark();
     void removeSelectedShape();
     // The shape selected in the project list, as its index in the region, or
     // -1 when no shape is selected.
@@ -242,6 +247,14 @@ private:
     FrameTimeSettings currentFrameTimeSettings() const;
     void applyFrameTimeSettings(const FrameTimeSettings &settings);
     void updateFrameTimes();
+    // Rebuilds the list and the drawing: whenever the landmarks themselves change.
+    void showLandmarks();
+    // The scale's field, both notes and the section's summary.
+    void updateScale();
+    // Whether the run reads the known length, or this result's did.
+    bool knownLengthIsMeasuredWith() const;
+    // Whether what is marked now belongs to the reference `result` was measured on.
+    bool marksBelongTo(const FieldProvenance &provenance) const;
 
     // Restate the region in the project tree and the log. One place, so a
     // region set by hand and one proposed by the detector are reported in the
@@ -377,6 +390,13 @@ private:
     CollapsibleSection *m_referenceSection = nullptr;
     CollapsibleSection *m_recoverySection = nullptr;
 
+    CollapsibleSection *m_scaleSection = nullptr;
+    QDoubleSpinBox *m_realLength = nullptr;
+    NoteLabel *m_scaleNote = nullptr;
+    QTableWidget *m_landmarkTable = nullptr;
+    NoteLabel *m_landmarkNote = nullptr;
+    QVector<Landmark> m_landmarks;
+
     CollapsibleSection *m_frameTimeSection = nullptr;
     QFormLayout *m_frameTimeForm = nullptr;
     QComboBox *m_frameTimeSource = nullptr;
@@ -458,6 +478,8 @@ private:
     QAction *m_actMarkGround = nullptr;
     QAction *m_actMarkKnownLength = nullptr;
     QAction *m_actRemoveKnownLength = nullptr;
+    QAction *m_actMarkLandmark = nullptr;
+    QAction *m_actRemoveLandmark = nullptr;
     QVector<QAction *> m_actAddShape;
     QVector<QAction *> m_actCutShape;
     QVector<QAction *> m_actGroundShape;

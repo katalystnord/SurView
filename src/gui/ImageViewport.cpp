@@ -824,7 +824,19 @@ void ImageViewport::updateGaugeBar()
         return;
 
     m_gaugeUndo->setEnabled(!m_gaugeAnchors.isEmpty());
-    if (m_placingKnown) {
+    if (m_placingLandmark) {
+        m_gaugeBarText->setText(
+            tr("Landmark: click a place you can also find on the part, such as a hole's "
+               "center or a corner. Its name, and its exact position, can be changed in "
+               "the Analysis panel afterward."));
+    } else if (m_placingKnown && !m_knownAcrossSessions) {
+        m_gaugeBarText->setText(
+            m_gaugeAnchors.isEmpty()
+                ? tr("Known length: click one END of something whose real length you know, "
+                     "on the specimen's own surface.")
+                : tr("Now click the OTHER end, then type the real length in the Analysis "
+                     "panel. The longer it is, the finer the scale."));
+    } else if (m_placingKnown) {
         m_gaugeBarText->setText(
             m_gaugeAnchors.isEmpty()
                 ? tr("Known length: click one END of a length that did not change "
@@ -864,12 +876,71 @@ void ImageViewport::beginProbePlacement()
     beginExtensometerPlacement();
 }
 
-void ImageViewport::beginKnownLengthPlacement()
+void ImageViewport::beginKnownLengthPlacement(bool acrossSessions)
 {
     if (!m_hasImage || m_gaugePlacing)
         return;
     m_placingKnown = true;
+    m_knownAcrossSessions = acrossSessions;
     beginExtensometerPlacement();
+}
+
+void ImageViewport::beginLandmarkPlacement()
+{
+    if (!m_hasImage || m_gaugePlacing)
+        return;
+    m_placingLandmark = true;
+    beginExtensometerPlacement();
+}
+
+void ImageViewport::showLandmarks(const QVector<Landmark> &landmarks)
+{
+    for (const auto &name : m_landmarkNames)
+        m_renderer->RemoveActor(name);
+    m_landmarkNames.clear();
+    m_renderer->RemoveActor(m_landmarkActor);
+
+    // Violet, which nothing else drawn over the picture uses. A cross open in
+    // the middle, so the place itself is not covered by its own mark.
+    constexpr double kDepth = -0.3;
+    constexpr double kColor[3] = {0.80, 0.66, 1.0};
+    constexpr double kInner = 2.0;
+    constexpr double kOuter = 8.0;
+    vtkNew<vtkPoints> points;
+    vtkNew<vtkCellArray> lines;
+    for (const Landmark &mark : landmarks) {
+        for (const QPointF &arm : {QPointF(1, 0), QPointF(-1, 0), QPointF(0, 1), QPointF(0, -1)}) {
+            const vtkIdType ends[2] = {
+                points->InsertNextPoint(mark.x + kInner * arm.x(), mark.y + kInner * arm.y(),
+                                        kDepth),
+                points->InsertNextPoint(mark.x + kOuter * arm.x(), mark.y + kOuter * arm.y(),
+                                        kDepth)};
+            lines->InsertNextCell(2, ends);
+        }
+        auto name = vtkSmartPointer<vtkBillboardTextActor3D>::New();
+        name->SetInput(mark.name.toUtf8().constData());
+        name->SetPosition(mark.x, mark.y, kDepth);
+        name->SetDisplayOffset(8, 8);
+        name->GetTextProperty()->SetFontSize(14);
+        name->GetTextProperty()->SetColor(kColor[0], kColor[1], kColor[2]);
+        // On speckle no text color reads by itself.
+        name->GetTextProperty()->SetBackgroundColor(0.08, 0.08, 0.12);
+        name->GetTextProperty()->SetBackgroundOpacity(0.75);
+        m_renderer->AddActor(name);
+        m_landmarkNames.push_back(name);
+    }
+    if (!landmarks.isEmpty()) {
+        m_landmarkGeometry->Initialize();
+        m_landmarkGeometry->SetPoints(points);
+        m_landmarkGeometry->SetLines(lines);
+        m_landmarkMapper->SetInputData(m_landmarkGeometry);
+        m_landmarkActor->SetMapper(m_landmarkMapper);
+        m_landmarkActor->GetProperty()->SetColor(kColor[0], kColor[1], kColor[2]);
+        m_landmarkActor->GetProperty()->SetLineWidth(2.0);
+        m_landmarkActor->GetProperty()->SetLighting(false);
+        m_renderer->AddActor(m_landmarkActor);
+    }
+    m_renderWindow->Render();
 }
 
 void ImageViewport::beginExtensometerPlacement()
@@ -900,6 +971,7 @@ void ImageViewport::cancelExtensometerPlacement()
     m_gaugePlacing = false;
     m_placingProbe = false;
     m_placingKnown = false;
+    m_placingLandmark = false;
     m_gaugeAnchors.clear();
     m_gaugeCursorValid = false;
     if (m_gaugeBar)
@@ -1246,6 +1318,13 @@ void ImageViewport::mousePressEvent(QMouseEvent *event)
         QPoint pixel;
         if (event->button() == Qt::LeftButton
             && widgetToImagePixel(event->position(), pixel)) {
+            if (m_placingLandmark) {
+                // One place, one click, and the mode is over.
+                cancelExtensometerPlacement();
+                emit landmarkPlaced(pixel);
+                event->accept();
+                return;
+            }
             m_gaugeAnchors.append(pixel);
             m_gaugeCursor = pixel;
             m_gaugeCursorValid = true;

@@ -523,7 +523,10 @@ Understood well enough to start, large enough to need their own care.
      taken in the image files, the file names, a frame rate or an interval.
      Left open: `.cine` timestamps, which need `.cine` import first, and the
      Plot panel, which still draws its curves against the frame number.
-  3. **A physical scale** from the known length, and **named landmarks**.
+  3. ~~**A physical scale** from the known length, and **named landmarks**.~~
+     DONE 2026-12-23, under *Scale and landmarks* on the Analysis panel. Left
+     open: typing a pixel size directly, for a calibrated lens or a microscope,
+     and reading displacements in mm on screen.
   4. **A force for each frame**, from the TenSense test record or typed.
 
 - **Glare on the specimen itself.** Left over from decision 4. The first step

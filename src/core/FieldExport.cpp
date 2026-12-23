@@ -90,6 +90,19 @@ QString frameTimeStatement(const FieldProvenance &provenance)
         .arg(provenance.timeStatement);
 }
 
+// Every landmark, for a person.
+QString landmarkStatement(const FieldProvenance &provenance)
+{
+    QStringList marks;
+    for (const Landmark &mark : provenance.landmarks) {
+        marks << QObject::tr("%1 (%2, %3)")
+                     .arg(mark.name)
+                     .arg(mark.x, 0, 'g', 9)
+                     .arg(mark.y, 0, 'g', 9);
+    }
+    return marks.join(QStringLiteral("; "));
+}
+
 // Never translated, unlike strainMeasureName(): a program matches on it.
 QString strainMeasureKey(StrainMeasure measure)
 {
@@ -373,6 +386,25 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
 
     state(grid, "masking", maskingStatement(result));
     state(grid, "frame_time", frameTimeStatement(provenance));
+    // Absent rather than "none": a file with no scale is in pixels, which
+    // coordinate_frame already says.
+    if (const double scale = mmPerPixel(provenance.scale); scale > 0.0) {
+        stateFloat(grid, "mm_per_px", scale);
+        state(grid, "scale_source", scaleStatement(provenance.scale));
+    }
+    if (!provenance.landmarks.isEmpty()) {
+        vtkNew<vtkStringArray> names;
+        names->SetName("landmark_names");
+        vtkNew<vtkFloatArray> places;
+        places->SetName("landmark_px");
+        places->SetNumberOfComponents(2);
+        for (const Landmark &mark : provenance.landmarks) {
+            names->InsertNextValue(mark.name.toUtf8().constData());
+            places->InsertNextTuple2(mark.x, mark.y);
+        }
+        grid->GetFieldData()->AddArray(names);
+        grid->GetFieldData()->AddArray(places);
+    }
 
     // How a target from a separate session was brought onto the reference, and
     // on what; or that it was not (core/SessionAlignment.h).
@@ -579,6 +611,13 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
     if (provenance.frame > 0)
         csvNote(out, QObject::tr("frame: %1").arg(provenance.frame));
     csvNote(out, QObject::tr("frame time: %1").arg(frameTimeStatement(provenance)));
+    if (const double scale = mmPerPixel(provenance.scale); scale > 0.0) {
+        csvNote(out, QObject::tr("scale: %1 mm per px. %2")
+                         .arg(scale, 0, 'g', 9)
+                         .arg(scaleStatement(provenance.scale)));
+    }
+    if (!provenance.landmarks.isEmpty())
+        csvNote(out, QObject::tr("landmarks, x and y in px: %1").arg(landmarkStatement(provenance)));
     csvNote(out, QObject::tr("session alignment: %1")
                      .arg(alignmentStatement(result.alignment)));
     csvNote(out, QObject::tr("%1 of %2 attempted points solved.")

@@ -66,6 +66,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QXmlStreamReader>
+#include <QTableWidget>
 #include <QPlainTextEdit>
 #include <QFormLayout>
 #include <QSpinBox>
@@ -77,6 +78,7 @@
 #include <vtkChartXY.h>
 #include <vtkFieldData.h>
 #include <vtkDoubleArray.h>
+#include <vtkSmartPointer.h>
 #include <vtkIntArray.h>
 #include <vtkRenderWindow.h>
 #include <vtkTextProperty.h>
@@ -445,6 +447,8 @@ private slots:
     void times_read_from_the_file_names_reach_the_exported_series();
     void the_frame_times_follow_the_images_and_say_what_is_missing();
     void the_record_says_when_an_image_was_taken_or_that_it_does_not_say();
+    void a_scale_and_landmarks_are_marked_after_a_run_and_reach_the_file();
+    void a_mark_is_placed_on_the_reference_and_goes_with_it();
 
     void the_comparison_with_a_known_answer_says_why_it_is_unavailable_before_a_run();
     void an_example_that_states_its_own_answer_is_measured_against_it_on_screen();
@@ -3030,6 +3034,142 @@ void TestWorkspaceWalkthrough::the_record_says_when_an_image_was_taken_or_that_i
     QVERIFY(shows(QStringLiteral("2026-03-01 23:59:58.25 (UTC+01:00)")));
 }
 
+void TestWorkspaceWalkthrough::a_scale_and_landmarks_are_marked_after_a_run_and_reach_the_file()
+{
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    window.addTargetImages({fixture(QStringLiteral("shift_target.tif"))});
+    controlLabelled<QSpinBox>(&window, QStringLiteral("Grid step"))->setValue(20);
+    QAction *run = actionLabelled(&window, QStringLiteral("Run Correlation"));
+    run->trigger();
+    QVERIFY(QTest::qWaitFor([&] { return window.measuredFrames() == 1 && run->isEnabled(); },
+                            180000));
+
+    CollapsibleSection *section = sectionTitled(&window, QStringLiteral("Scale and landmarks"));
+    QVERIFY2(section, "the panel offers no scale");
+    section->setCollapsed(false);
+    auto *length = controlLabelled<QDoubleSpinBox>(&window, QStringLiteral("Real length"));
+    QVERIFY2(length && !length->isEnabled(), "a real length can be typed for no length");
+    auto *viewport = window.findChild<ImageViewport *>();
+    const auto click = [viewport](double x, double y) {
+        QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier,
+                          widgetPointForPixel(viewport, x, y));
+    };
+
+    // With sessions off the bar asks for a length one KNOWS, and marking it
+    // leaves the field measured alone: nothing in it changes.
+    actionLabelled(&window, markKnownLengthLabel())->trigger();
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("whose real length you know")));
+    click(60, 40);
+    click(160, 40);
+    QVERIFY2(viewport->hasField(), "marking a scale threw the measurement away");
+    QVERIFY(length->isEnabled());
+    const QString unused = projectLine(&window, QStringLiteral("Region of interest"));
+    QVERIFY2(unused.contains(QStringLiteral("no real length given")), qPrintable(unused));
+    const double marked = window.roi().knownLength.length();
+    length->setValue(marked * 0.05);
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("1 px is 0.05 mm")));
+    QVERIFY(!projectLine(&window, QStringLiteral("Region of interest"))
+                 .contains(QStringLiteral("unused")));
+
+    QAction *mark = actionLabelled(&window, QStringLiteral("Mark Landmark"));
+    mark->trigger();
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("find on the part")));
+    click(50, 90);
+    QVERIFY2(!viewport->isPlacingLandmark(), "one click is one landmark");
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("at least two")));
+    mark->trigger();
+    click(190, 110);
+    QVERIFY2(viewport->hasField(), "marking a landmark threw the measurement away");
+    auto *table = section->findChild<QTableWidget *>();
+    QCOMPARE(table->rowCount(), 2);
+    table->item(0, 0)->setText(QStringLiteral("left hole"));
+    table->item(0, 1)->setText(QStringLiteral("50.25"));
+    // Refused, and put back: a second one of the same name, one off the image.
+    table->item(1, 0)->setText(QStringLiteral("Left hole"));
+    QCOMPARE(table->item(1, 0)->text(), QStringLiteral("L2"));
+    table->item(1, 2)->setText(QStringLiteral("5000"));
+    QVERIFY(table->item(1, 2)->text().toDouble() < 160.0);
+    QVERIFY(logView(&window)->toPlainText().contains(QStringLiteral("already a landmark named")));
+
+    QTemporaryDir dir;
+    const auto exported = [&] {
+        const QString path = dir.filePath(QStringLiteral("f.vtu"));
+        vtkNew<vtkXMLUnstructuredGridReader> reader;
+        if (window.exportFieldTo(path)) {
+            reader->SetFileName(path.toLocal8Bit().constData());
+            reader->Update();
+        }
+        return vtkSmartPointer<vtkFieldData>(reader->GetOutput()->GetFieldData());
+    };
+    const auto data = exported();
+    QVERIFY2(data->GetArray("mm_per_px"), "the export carries no scale");
+    QVERIFY(std::abs(data->GetArray("mm_per_px")->GetTuple1(0) - 0.05) < 1e-6);
+    auto *names = vtkStringArray::SafeDownCast(data->GetAbstractArray("landmark_names"));
+    QVERIFY(names && names->GetNumberOfValues() == 2);
+    QCOMPARE(names->GetValue(0), std::string("left hole"));
+    QCOMPARE(data->GetArray("landmark_px")->GetComponent(0, 0), 50.25);
+
+    // A length marked anew is another length: the millimeters do not carry over.
+    actionLabelled(&window, markKnownLengthLabel())->trigger();
+    click(60, 60);
+    click(90, 60);
+    QCOMPARE(length->value(), 0.0);
+    QVERIFY(!exported()->GetArray("mm_per_px"));
+
+    table->selectRow(0);
+    QAction *remove = actionLabelled(&window, QStringLiteral("Remove Landmark"));
+    QVERIFY(remove->isEnabled());
+    remove->trigger();
+    QCOMPARE(table->rowCount(), 1);
+    QCOMPARE(table->item(0, 0)->text(), QStringLiteral("L2"));
+}
+
+void TestWorkspaceWalkthrough::a_mark_is_placed_on_the_reference_and_goes_with_it()
+{
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    window.addTargetImages({fixture(QStringLiteral("shift_target.tif"))});
+    auto *viewport = window.findChild<ImageViewport *>();
+
+    // A target on screen: the tool shows the reference before it takes a click.
+    for (QTreeWidget *tree : window.findChildren<QTreeWidget *>()) {
+        for (QTreeWidgetItem *item :
+             tree->findItems(QStringLiteral("shift_target"), Qt::MatchContains | Qt::MatchRecursive))
+            tree->setCurrentItem(item);
+    }
+    QCOMPARE(viewport->record().fileName, QStringLiteral("shift_target.tif"));
+    actionLabelled(&window, QStringLiteral("Mark Landmark"))->trigger();
+    QCOMPARE(viewport->record().fileName, QStringLiteral("shift_reference.tif"));
+    QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier,
+                      widgetPointForPixel(viewport, 100, 70));
+    CollapsibleSection *section = sectionTitled(&window, QStringLiteral("Scale and landmarks"));
+    auto *table = section->findChild<QTableWidget *>();
+    QCOMPARE(table->rowCount(), 1);
+
+    // Saved and reopened with the project.
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("s.svproj"));
+    QVERIFY(window.saveProjectTo(path));
+    actionLabelled(&window, QStringLiteral("New Project"))->trigger();
+    QCOMPARE(table->rowCount(), 0);
+    QVERIFY(window.openProjectFrom(path));
+    QCOMPARE(table->rowCount(), 1);
+
+    // The same picture again keeps it; another takes it off, and says so.
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    QCOMPARE(table->rowCount(), 1);
+    window.openReferenceImage(fixture(QStringLiteral("shift_target.tif")));
+    QCOMPARE(table->rowCount(), 0);
+    QVERIFY(logView(&window)->toPlainText().contains(QStringLiteral("they describe that picture")));
+}
+
 // --- approachability -------------------------------------------------------
 //
 // The rules already forbid a capability that can only be reached by knowing it
@@ -4687,7 +4827,6 @@ void TestWorkspaceWalkthrough::a_known_length_is_marked_where_the_screen_says_an
 
     QAction *mark = actionLabelled(&window, markKnownLengthLabel());
     QVERIFY2(mark, "nothing marks a known length");
-    QVERIFY(!mark->isEnabled());
     CollapsibleSection *reference = sectionTitled(&window, QStringLiteral("Reference"));
     if (reference->isCollapsed())
         reference->findChild<QToolButton *>()->click();

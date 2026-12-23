@@ -1795,6 +1795,33 @@ part4_body = """
     frames taken faster than that cannot be told apart by it.
   </p>
 
+  <h2>A scale, and places you can find on the part</h2>
+  <p>
+    Everything SurView measures is in pixels, and stays that way in the
+    file. To say what a pixel is worth, open <strong>Scale and
+    landmarks</strong> on the Analysis panel, press <strong>Mark Known
+    Length</strong>, click the two ends of something whose real length you
+    know, and type that length in millimeters. The file then carries the
+    scale beside the field, with where it was marked. A longer length gives
+    a finer scale: the ends are marked to the whole pixel, so 100 pixels is
+    good to about one per cent.
+  </p>
+  <p>
+    With one camera, a scale holds only in the plane it was marked in. A
+    ruler held in front of the specimen gives the scale of the ruler. Mark
+    something on the specimen's own surface.
+  </p>
+  <p>
+    <strong>Mark Landmark</strong> names a place that can be found both in
+    the photograph and on the part: a hole's center, a corner, a scribed
+    mark. A program that lays the field over a model of the part matches
+    them by name, and needs at least two, far apart. The list underneath
+    lets you change the name and type the position, to a fraction of a
+    pixel. None of this changes the measurement, so it can be done after
+    the run. Opening a different reference image takes the scale and the
+    landmarks off, because they describe the picture they were marked on.
+  </p>
+
   <h2>Provenance travels with the file, captured at the moment that matters</h2>
   <p>
     A trustworthy result carries an account of how it was made: both
@@ -2456,6 +2483,8 @@ appendix_body = """
       <tr><td>Plot a quantity against frame</td><td><strong>Plot</strong> panel</td></tr>
       <tr><td>See provenance for an imported image</td><td><strong>Record</strong> panel</td></tr>
       <tr><td>Export a field</td><td>File menu: <code>.vtu</code> for ParaView and FreeCAD, or <code>.csv</code>. A sequence also gets a <code>.pvd</code> that opens every frame as one animation</td></tr>
+      <tr><td>Give the exported field a scale in millimeters</td><td><strong>Analysis</strong> panel, "Scale and landmarks" group: <strong>Mark Known Length</strong>, then type its real length</td></tr>
+      <tr><td>Name places to lay the field over the part by</td><td><strong>Analysis</strong> panel, "Scale and landmarks" group: <strong>Mark Landmark</strong></td></tr>
       <tr><td>Say when each frame was taken</td><td><strong>Analysis</strong> panel, "Frame times" group</td></tr>
       <tr><td>Measure a target photographed after the camera moved</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Reference and target from separate sessions</strong></td></tr>
       <tr><td>Fit a camera that also tilted between the sessions</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Camera tilted between the sessions (perspective)</strong></td></tr>

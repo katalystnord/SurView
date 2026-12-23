@@ -5,6 +5,7 @@
 #include "core/FieldLayout.h"
 #include "core/DisplacementArrows.h"
 #include "core/ImageRecord.h"
+#include "core/Landmark.h"
 #include "core/Roi.h"
 #include "core/Series.h"
 #include "core/SubsetOverlay.h"
@@ -20,7 +21,10 @@
 
 // Full definitions are required for the vtkNew<> members below: moc instantiates
 // this class's destructor, and vtkNew's destructor needs the complete type.
+#include <vector>
+
 #include <vtkActor.h>
+#include <vtkBillboardTextActor3D.h>
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkImageActor.h>
 #include <vtkInteractorStyleImage.h>
@@ -112,8 +116,15 @@ public:
     void beginProbePlacement();
     // And a known length (core/Roi.h): two points whose distance did not
     // change between two sessions. The bar asks for its ends.
-    void beginKnownLengthPlacement();
+    // What the bar asks for follows what the length is for: one that did not
+    // change `acrossSessions`, or one whose real length is known.
+    void beginKnownLengthPlacement(bool acrossSessions);
     bool isPlacingKnownLength() const { return m_gaugePlacing && m_placingKnown; }
+    // One click: a named place (core/Landmark.h).
+    void beginLandmarkPlacement();
+    bool isPlacingLandmark() const { return m_gaugePlacing && m_placingLandmark; }
+    // Draw the landmarks, each with its name beside it.
+    void showLandmarks(const QVector<Landmark> &landmarks);
     // Draw the probe, with a tick at each place it is sampled for a grid of
     // `step`. An invalid probe draws nothing.
     void showProbe(const LineProbe &probe, int step);
@@ -242,6 +253,7 @@ signals:
     void extensometerPlaced(double ax, double ay, double bx, double by);
     void extensometerPlacingChanged(bool placing);
     void knownLengthPlaced(const QPoint &a, const QPoint &b);
+    void landmarkPlaced(const QPoint &at);
     // Both ends of a line probe have been placed, in image pixels.
     void probePlaced(double ax, double ay, double bx, double by);
 
@@ -464,6 +476,12 @@ private:
     QVector<Extensometer> m_gaugesShown;
     bool m_placingProbe = false;     // the two clicks are a probe, not a gauge
     bool m_placingKnown = false;     // the two clicks are a known length
+    bool m_knownAcrossSessions = false;
+    bool m_placingLandmark = false;  // the one click is a landmark
+    vtkNew<vtkPolyData> m_landmarkGeometry;
+    vtkNew<vtkPolyDataMapper> m_landmarkMapper;
+    vtkNew<vtkActor> m_landmarkActor;
+    std::vector<vtkSmartPointer<vtkBillboardTextActor3D>> m_landmarkNames;
     LineProbe m_probeShown;
     QVector<QPointF> m_probeSamples;
     vtkNew<vtkPolyData> m_probeGeometry;

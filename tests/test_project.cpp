@@ -130,6 +130,9 @@ Project sampleProject(const QString &dir)
     project.roi.knownLength.marked = true;
     project.roi.knownLength.a = QPoint(171, 12);
     project.roi.knownLength.b = QPoint(23, 88);
+    project.roi.knownLength.millimeters = 12.625;
+    project.landmarks = {{QStringLiteral("left hole"), 31.25, 118.5},
+                         {QStringLiteral("corner"), 170.0, 4.0}};
 
     project.referenceUpdate.enabled = true;
     project.referenceUpdate.znccThreshold = 0.85;
@@ -247,6 +250,12 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QCOMPARE(int(loaded.project.settings.strainMeasure),
              int(saved.settings.strainMeasure));
 
+    QCOMPARE(loaded.project.landmarks.size(), 2);
+    for (int i = 0; i < 2; i++) {
+        QCOMPARE(loaded.project.landmarks.at(i).name, saved.landmarks.at(i).name);
+        QCOMPARE(loaded.project.landmarks.at(i).x, saved.landmarks.at(i).x);
+        QCOMPARE(loaded.project.landmarks.at(i).y, saved.landmarks.at(i).y);
+    }
     QCOMPARE(int(loaded.project.frameTimes.source), int(saved.frameTimes.source));
     QCOMPARE(loaded.project.frameTimes.pattern, saved.frameTimes.pattern);
     QCOMPARE(loaded.project.frameTimes.framesPerSecond, saved.frameTimes.framesPerSecond);

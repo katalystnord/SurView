@@ -2,6 +2,7 @@
 
 #include "core/Correlation.h"
 #include "core/FrameTime.h"
+#include "core/Landmark.h"
 #include "core/ImageRecord.h"
 
 #include <QString>
@@ -37,6 +38,11 @@ struct FieldProvenance
     FrameTime time;
     FrameTimeSource timeSource = FrameTimeSource::None;
     QString timeStatement;
+
+    // What ties the field to the part, at export too and for the same reason:
+    // the measurement does not depend on either. See core/Landmark.h.
+    KnownLength scale;
+    QVector<Landmark> landmarks;
 
     QString applicationVersion;
     QString enginePin;   // the OpenCorr commit this build is pinned to

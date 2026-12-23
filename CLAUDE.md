@@ -1125,6 +1125,20 @@ the provenance rule above.
 - **An even spacing counts imported targets, not measured frames**: a target
   that could not be read still took up its interval.
 
+**A scale and named landmarks tie the field to the part, and touch nothing in
+it** (2026-12-23; `core/Landmark.h`, spec section 3). Read at export, like the
+frame times. The known length has two uses, and only alignment between separate
+sessions makes it part of a run; as a scale, marking it leaves the field alone.
+
+- ⚑ **A wrong scale cannot be seen in a file**, so what could make one is taken
+  away: a length marked anew loses the millimeters typed for the last, and a
+  different reference image loses the scale and every landmark. Each is logged.
+- ⚑ **Marks are placed on the reference, never on a target**: a click is read in
+  reference pixels whatever is on screen, so on a target it would be off by the
+  displacement itself. The two mark tools show the reference first.
+- **Landmark names are unique, ignoring case and spacing**, because the other
+  program finds them by name.
+
 Provenance is not greppable, and that is a property of the format rather than
 an oversight: the file is written in binary mode, so field data is base64 and
 compressed on disk. Read it with ParaView's Information panel, or any VTK

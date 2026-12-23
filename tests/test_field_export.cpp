@@ -199,6 +199,7 @@ private slots:
     void a_field_that_is_no_frame_of_a_sequence_claims_no_frame_number();
     void how_far_each_strain_fit_reached_travels_with_the_field();
     void a_frame_says_when_it_was_taken_only_when_that_is_known();
+    void a_scale_and_landmarks_are_written_only_when_there_are_any();
     void a_series_file_lists_its_frames_in_order_with_their_times();
 };
 
@@ -726,6 +727,42 @@ void TestFieldExport::a_series_file_lists_its_frames_in_order_with_their_times()
 
     QVERIFY(!writeSeriesPvd(dir.filePath(QStringLiteral("no/such/run.pvd")), files, QString())
                  .isEmpty());
+}
+
+void TestFieldExport::a_scale_and_landmarks_are_written_only_when_there_are_any()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("f.vtu"));
+    FieldProvenance provenance = provenanceFor();
+    provenance.scale.marked = true;
+    provenance.scale.a = QPoint(13, 17);
+    provenance.scale.b = QPoint(43, 57);
+    QVERIFY(writeFieldVtu(path, twoByTwo(), provenance).isEmpty());
+    auto grid = readBack(path);
+    for (const char *name : {"mm_per_px", "scale_source", "landmark_names", "landmark_px"})
+        QVERIFY2(!grid->GetFieldData()->GetAbstractArray(name), name);
+    const double u = grid->GetPointData()->GetArray("displacement")->GetComponent(0, 0);
+
+    provenance.scale.millimeters = 12.5;
+    provenance.landmarks = {{QStringLiteral("left hole"), 31.25, 118.5},
+                            {QString::fromUtf8("h\xc3\xb6rn"), 170.0, 4.0}};
+    QVERIFY(writeFieldVtu(path, twoByTwo(), provenance).isEmpty());
+    grid = readBack(path);
+    QCOMPARE(fieldNumber<vtkFloatArray>(grid, "mm_per_px"), 0.25);
+    QVERIFY(fieldText(grid, "scale_source").contains(QStringLiteral("12.5 mm")));
+    auto *names = vtkStringArray::SafeDownCast(
+        grid->GetFieldData()->GetAbstractArray("landmark_names"));
+    auto *places = grid->GetFieldData()->GetArray("landmark_px");
+    QVERIFY(names && places);
+    QCOMPARE(int(names->GetNumberOfValues()), 2);
+    QCOMPARE(int(places->GetNumberOfTuples()), 2);
+    QCOMPARE(int(places->GetNumberOfComponents()), 2);
+    QCOMPARE(QString::fromStdString(names->GetValue(1)), provenance.landmarks.at(1).name);
+    QCOMPARE(places->GetComponent(0, 0), 31.25);
+    QCOMPARE(places->GetComponent(0, 1), 118.5);
+    QCOMPARE(places->GetComponent(1, 0), 170.0);
+    // ⚑ The field itself is untouched: the scale stands beside it.
+    QCOMPARE(grid->GetPointData()->GetArray("displacement")->GetComponent(0, 0), u);
 }
 
 QTEST_MAIN(TestFieldExport)

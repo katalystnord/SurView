@@ -239,8 +239,9 @@ double KnownLength::length() const
 
 QString KnownLength::describe() const
 {
-    return tr("known length %1 px, (%2, %3) to (%4, %5)")
+    return tr("known length %1 px%2, (%3, %4) to (%5, %6)")
         .arg(length(), 0, 'f', 1)
+        .arg(millimeters > 0.0 ? tr(" = %1 mm").arg(millimeters, 0, 'g', 9) : QString())
         .arg(a.x())
         .arg(a.y())
         .arg(b.x())

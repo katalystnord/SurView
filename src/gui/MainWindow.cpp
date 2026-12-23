@@ -61,6 +61,9 @@
 #include <QTime>
 #include <QToolBar>
 #include <QToolButton>
+#include <QHeaderView>
+#include <QSignalBlocker>
+#include <QTableWidget>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -196,6 +199,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_viewport, &ImageViewport::probePlaced, this, &MainWindow::onProbePlaced);
     connect(m_viewport, &ImageViewport::knownLengthPlaced, this,
             &MainWindow::onKnownLengthPlaced);
+    connect(m_viewport, &ImageViewport::landmarkPlaced, this, &MainWindow::onLandmarkPlaced);
     connect(m_viewport, &ImageViewport::fieldChannelChanged, this,
             [this](FieldChannel) { updateProfileContext(); });
     connect(m_viewport, &ImageViewport::extensometerPlacingChanged, this,
@@ -377,16 +381,34 @@ void MainWindow::createActions()
     // ground can be marked: what the camera's scale is (core/Roi.h).
     m_actMarkKnownLength = new QAction(markKnownLengthLabel(), this);
     m_actMarkKnownLength->setStatusTip(
-        tr("Click the two ends of a length that did not change between the sessions, "
-           "such as a scale bar or two fiducials. Where no ground is marked, the "
-           "camera's scale is taken from it, so the specimen's uniform stretch is "
-           "measured."));
+        tr("Click the two ends of a length you know, such as a scale bar or two "
+           "fiducials. Its real length gives the exported field a scale. Between "
+           "separate sessions, where no ground is marked, the camera's scale is taken "
+           "from it, so it must be a length that did not change."));
     connect(m_actMarkKnownLength, &QAction::triggered, this,
-            [this] { m_viewport->beginKnownLengthPlacement(); });
+            [this] {
+                showReferenceToMark();
+                m_viewport->beginKnownLengthPlacement(m_separateSessions->isChecked());
+            });
     m_actRemoveKnownLength = new QAction(removeKnownLengthLabel(), this);
     m_actRemoveKnownLength->setStatusTip(tr("Take the known length off the reference"));
     connect(m_actRemoveKnownLength, &QAction::triggered, this,
             &MainWindow::removeKnownLength);
+
+    m_actMarkLandmark = new QAction(tr("Mark Landmark"), this);
+    m_actMarkLandmark->setStatusTip(
+        tr("Click a place that can also be found on the part, to export it by name"));
+    connect(m_actMarkLandmark, &QAction::triggered, this,
+            [this] {
+                showReferenceToMark();
+                m_viewport->beginLandmarkPlacement();
+            });
+    m_actRemoveLandmark = new QAction(tr("Remove Landmark"), this);
+    m_actRemoveLandmark->setStatusTip(
+        tr("Take the landmark selected in the Analysis panel's list off the reference"));
+    connect(m_actRemoveLandmark, &QAction::triggered, this,
+            &MainWindow::removeSelectedLandmark);
+
     groundMenu->addSeparator();
     groundMenu->addAction(m_actMarkKnownLength);
     groundMenu->addAction(m_actRemoveKnownLength);
@@ -546,6 +568,8 @@ void MainWindow::createMenus()
     groundSub->addSeparator();
     groundSub->addAction(m_actMarkKnownLength);
     groundSub->addAction(m_actRemoveKnownLength);
+    analysisMenu->addAction(m_actMarkLandmark);
+    analysisMenu->addAction(m_actRemoveLandmark);
     analysisMenu->addAction(m_actRemoveShape);
     analysisMenu->addAction(m_actAutoRoi);
     analysisMenu->addAction(m_actClearRoi);
@@ -659,6 +683,7 @@ Project MainWindow::currentProject() const
     project.referenceUpdate = currentReferencePolicy();
     project.frameTimes = currentFrameTimeSettings();
     project.extensometers = m_gauges;
+    project.landmarks = m_landmarks;
     project.probe = m_probe;
     return project;
 }
@@ -760,6 +785,8 @@ void MainWindow::clearSession()
     m_frames.clear();
     m_plannedFrames.clear();
     m_gauges.clear();
+    m_landmarks.clear();
+    showLandmarks();
     m_probe = LineProbe();
     m_viewport->showProbe(m_probe, 0);
     m_displayedFrame = -1;
@@ -826,6 +853,18 @@ bool MainWindow::openProjectFrom(const QString &path)
     // isValid(), which takes an added shape, reopened either as nothing.
     if (loaded.project.roi.hasShapes() || loaded.project.roi.knownLength.isValid())
         onRoiDrawn(loaded.project.roi);
+    // After the reference, whose arrival takes off whatever was marked on the
+    // one before. One a hand-edited file spoiled costs itself, not the session.
+    for (const Landmark &mark : loaded.project.landmarks) {
+        const QString problem =
+            landmarkProblem(m_landmarks, -1, mark,
+                            QSize(m_referenceRecord.width, m_referenceRecord.height));
+        if (problem.isEmpty())
+            m_landmarks.append(mark);
+        else
+            log(tr("A landmark in the project was left out: %1").arg(problem));
+    }
+    showLandmarks();
 
     log(tr("Opened project %1.").arg(QFileInfo(path).fileName()));
 
@@ -1403,7 +1442,61 @@ QWidget *MainWindow::createAnalysisPanel()
     // when the section was folded with the rest.
     column->addWidget(m_recoverySection);
 
-    // Last, because it is the one section here that changes nothing measured.
+    // Last, these two, because they change nothing measured.
+    auto *scaleGroup = new QWidget(panel);
+    auto *scaleColumn = new QVBoxLayout(scaleGroup);
+    scaleColumn->setContentsMargins(0, 0, 0, 0);
+    // Buttons on the menu's own actions, so the two can never disagree about
+    // what is possible.
+    const auto buttonsFor = [&](std::initializer_list<QAction *> actions) {
+        auto *row = new QHBoxLayout;
+        for (QAction *action : actions) {
+            auto *button = new QToolButton;
+            button->setDefaultAction(action);
+            button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+            row->addWidget(button);
+        }
+        row->addStretch(1);
+        scaleColumn->addLayout(row);
+    };
+    buttonsFor({m_actMarkKnownLength, m_actRemoveKnownLength});
+    auto *scaleForm = new QFormLayout;
+    m_realLength = new QDoubleSpinBox;
+    m_realLength->setDecimals(6);
+    m_realLength->setRange(0.0, 1000000.0);
+    m_realLength->setStepType(QAbstractSpinBox::AdaptiveDecimalStepType);
+    m_realLength->setSuffix(tr(" mm"));
+    m_realLength->setSpecialValueText(tr("not given"));
+    scaleForm->addRow(tr("Real length"), m_realLength);
+    scaleColumn->addLayout(scaleForm);
+    m_scaleNote = new NoteLabel;
+    scaleColumn->addWidget(m_scaleNote);
+    buttonsFor({m_actMarkLandmark, m_actRemoveLandmark});
+    m_landmarkTable = new QTableWidget(0, 3);
+    m_landmarkTable->setHorizontalHeaderLabels({tr("Landmark"), tr("x, px"), tr("y, px")});
+    m_landmarkTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_landmarkTable->verticalHeader()->hide();
+    m_landmarkTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_landmarkTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    scaleColumn->addWidget(m_landmarkTable);
+    m_landmarkNote = new NoteLabel;
+    scaleColumn->addWidget(m_landmarkNote);
+
+    m_scaleSection = new CollapsibleSection(tr("Scale and landmarks"), panel);
+    m_scaleSection->setContent(scaleGroup);
+    // Folded: neither exists until it is marked.
+    m_scaleSection->setCollapsed(true);
+    column->addWidget(m_scaleSection);
+    connect(m_realLength, &QDoubleSpinBox::valueChanged, this, [this](double millimeters) {
+        m_roi.knownLength.millimeters = millimeters;
+        showRoiInProject();
+        updateScale();
+    });
+    connect(m_landmarkTable, &QTableWidget::cellChanged, this, &MainWindow::onLandmarkEdited);
+    connect(m_landmarkTable, &QTableWidget::itemSelectionChanged, this,
+            &MainWindow::updateActionStates);
+    showLandmarks();
+
     auto *timeGroup = new QWidget(panel);
     m_frameTimeForm = new QFormLayout(timeGroup);
     m_frameTimeForm->setContentsMargins(0, 0, 0, 0);
@@ -1902,15 +1995,152 @@ void MainWindow::onKnownLengthPlaced(const QPoint &a, const QPoint &b)
     known.b = b;
     if (!known.isValid())
         return;
+    // ⚑ A new mark starts with no real length. The one typed belonged to the
+    // length marked before, and kept it would scale this one wrongly with
+    // nothing in the file to show it.
     const bool replaced = m_roi.knownLength.isValid();
+    const bool scaled = mmPerPixel(m_roi.knownLength) > 0.0;
     m_roi.knownLength = known;
     showRoiInProject();
-    discardStaleResult();
+    if (knownLengthIsMeasuredWith())
+        discardStaleResult();
     updateActionStates();
-    log(tr("Marked %1%2. Where no ground is marked, a target from a separate session "
-           "takes its camera scale from it.")
+    log(tr("Marked %1%2.%3 %4")
             .arg(known.describe())
-            .arg(replaced ? tr(", in place of the one marked before") : QString()));
+            .arg(replaced ? tr(", in place of the one marked before") : QString())
+            .arg(scaled ? tr(" The real length given for that one went with it.") : QString())
+            .arg(m_separateSessions->isChecked()
+                     ? tr("Where no ground is marked, a target from a separate session takes "
+                          "its camera scale from it.")
+                     : tr("Type its real length under Scale and landmarks in the Analysis "
+                          "panel to give the exported field a scale.")));
+    if (!m_separateSessions->isChecked())
+        m_scaleSection->setCollapsed(false);
+}
+
+bool MainWindow::knownLengthIsMeasuredWith() const
+{
+    // Only between separate sessions does the run read it. As a scale it
+    // describes a field and changes nothing in it, so a field measured without
+    // it stays.
+    return m_separateSessions->isChecked()
+           || (!m_frames.isEmpty() && m_frames.first().provenance.settings.separateSessions);
+}
+
+void MainWindow::showReferenceToMark()
+{
+    // ⚑ A click is read in reference pixels whatever is on screen. On a target,
+    // where the same feature has moved, it would be marked off by exactly the
+    // displacement being measured.
+    if (m_viewport->record().filePath == m_referenceRecord.filePath)
+        return;
+    m_projectTree->setCurrentItem(m_referenceItem);
+    displayRecord(m_referenceRecord);
+    log(tr("Showing the reference image, which is where marks are placed."));
+}
+
+void MainWindow::onLandmarkPlaced(const QPoint &at)
+{
+    const Landmark mark{nextLandmarkName(m_landmarks), double(at.x()), double(at.y())};
+    m_landmarks.append(mark);
+    showLandmarks();
+    m_scaleSection->setCollapsed(false);
+    m_landmarkTable->selectRow(int(m_landmarks.size()) - 1);
+    log(tr("Marked landmark %1 at (%2, %3). Double-click it in the Analysis panel to give "
+           "it the name the part uses.").arg(mark.name).arg(at.x()).arg(at.y()));
+}
+
+void MainWindow::onLandmarkEdited(int row, int column)
+{
+    if (row < 0 || row >= m_landmarks.size())
+        return;
+    Landmark edited = m_landmarks.at(row);
+    const QString text = m_landmarkTable->item(row, column)->text().simplified();
+    QString problem;
+    if (column == 0) {
+        edited.name = text;
+    } else {
+        bool number = false;
+        // The user's own decimal sign first, then a point.
+        double value = locale().toDouble(text, &number);
+        if (!number)
+            value = text.toDouble(&number);
+        if (!number)
+            problem = tr("%1 is not a number.").arg(text);
+        (column == 1 ? edited.x : edited.y) = value;
+    }
+    if (problem.isEmpty()) {
+        problem = landmarkProblem(m_landmarks, row, edited,
+                                  QSize(m_referenceRecord.width, m_referenceRecord.height));
+    }
+    if (problem.isEmpty()) {
+        m_landmarks[row] = edited;
+    } else {
+        log(tr("Landmark %1 was not changed: %2").arg(m_landmarks.at(row).name, problem));
+        statusBar()->showMessage(problem, 8000);
+    }
+    // Either way: what was typed is shown as it was taken, or put back.
+    showLandmarks();
+    m_landmarkTable->selectRow(row);
+}
+
+void MainWindow::removeSelectedLandmark()
+{
+    const int row = m_landmarkTable->currentRow();
+    if (row < 0 || row >= m_landmarks.size())
+        return;
+    log(tr("Removed landmark %1.").arg(m_landmarks.at(row).name));
+    m_landmarks.removeAt(row);
+    showLandmarks();
+}
+
+void MainWindow::showLandmarks()
+{
+    m_viewport->showLandmarks(m_landmarks);
+    if (!m_landmarkTable)
+        return;
+    const QSignalBlocker blocked(m_landmarkTable);
+    QLocale numbers = locale();
+    numbers.setNumberOptions(QLocale::OmitGroupSeparator);
+    m_landmarkTable->setRowCount(int(m_landmarks.size()));
+    for (int row = 0; row < m_landmarks.size(); row++) {
+        const Landmark &mark = m_landmarks.at(row);
+        const QString cells[3] = {mark.name, numbers.toString(mark.x, 'g', 9),
+                                  numbers.toString(mark.y, 'g', 9)};
+        for (int column = 0; column < 3; column++)
+            m_landmarkTable->setItem(row, column, new QTableWidgetItem(cells[column]));
+    }
+    // As tall as its rows, up to a few: the panel around it already scrolls.
+    m_landmarkTable->setVisible(!m_landmarks.isEmpty());
+    const int rows = std::min(6, int(m_landmarks.size()));
+    m_landmarkTable->setFixedHeight(
+        m_landmarkTable->horizontalHeader()->sizeHint().height()
+        + rows * m_landmarkTable->verticalHeader()->defaultSectionSize() + 4);
+    updateActionStates();
+}
+
+void MainWindow::updateScale()
+{
+    const KnownLength &known = m_roi.knownLength;
+    {
+        const QSignalBlocker blocked(m_realLength);
+        m_realLength->setValue(known.millimeters);
+    }
+    m_realLength->setEnabled(known.isValid());
+    m_scaleNote->setText(scaleNote(known));
+    m_landmarkNote->setText(landmarksNote(int(m_landmarks.size())));
+    const double scale = mmPerPixel(known);
+    m_scaleSection->setSummary(
+        tr("%1, %2")
+            .arg(scale > 0.0 ? tr("1 px = %1 mm").arg(scale, 0, 'g', 4) : tr("no scale"))
+            .arg(m_landmarks.isEmpty()     ? tr("no landmarks")
+                 : m_landmarks.size() == 1 ? tr("1 landmark")
+                                           : tr("%1 landmarks").arg(m_landmarks.size())));
+}
+
+bool MainWindow::marksBelongTo(const FieldProvenance &provenance) const
+{
+    return provenance.reference.sha256 == m_referenceRecord.sha256;
 }
 
 void MainWindow::removeKnownLength()
@@ -1919,7 +2149,8 @@ void MainWindow::removeKnownLength()
         return;
     m_roi.knownLength = KnownLength();
     showRoiInProject();
-    discardStaleResult();
+    if (knownLengthIsMeasuredWith())
+        discardStaleResult();
     updateActionStates();
     log(tr("Known length removed."));
 }
@@ -2131,6 +2362,18 @@ void MainWindow::openReferenceImage(const QString &path)
         return;
     }
 
+    // ⚑ Another picture: the camera may stand elsewhere, so a scale and landmarks
+    // read off the last one would be wrong here and look right. The marked ends
+    // stay, as the region does, for a specimen photographed the same way.
+    if (m_referenceRecord.isValid() && m_viewport->record().sha256 != m_referenceRecord.sha256
+        && (mmPerPixel(m_roi.knownLength) > 0.0 || !m_landmarks.isEmpty())) {
+        m_roi.knownLength.millimeters = 0.0;
+        m_landmarks.clear();
+        showLandmarks();
+        showRoiInProject();
+        log(tr("The scale and landmarks marked on the last reference image were taken off: "
+               "they describe that picture. Mark them again on this one."));
+    }
     m_referenceRecord = m_viewport->record();
     // A new reference means the prepared speckle describes the wrong picture.
     m_speckleField = SpeckleField();
@@ -2313,10 +2556,10 @@ void MainWindow::displayRecord(const ImageRecord &record)
     // over an image that shares that grid and withheld from one that does not:
     // an outline over a differently sized picture would point at pixels it was
     // never about.
-    const bool sameGrid = (m_roi.hasShapes() || m_roi.knownLength.isValid()) && record.isValid()
-                          && record.width == m_referenceRecord.width
-                          && record.height == m_referenceRecord.height;
-    if (sameGrid)
+    const bool fits = record.isValid() && record.width == m_referenceRecord.width
+                      && record.height == m_referenceRecord.height;
+    m_viewport->showLandmarks(fits ? m_landmarks : QVector<Landmark>());
+    if (fits && (m_roi.hasShapes() || m_roi.knownLength.isValid()))
         m_viewport->showRoi(m_roi);
     else
         m_viewport->clearRoi();
@@ -2721,16 +2964,17 @@ void MainWindow::showRoiInProject()
     // the order. Whether it is used comes first on the line, as for ground,
     // and why not on a line of its own.
     if (m_roi.knownLength.isValid()) {
-        const bool used = groundInUse && !m_roi.hasGround();
+        const bool aligned = groundInUse && !m_roi.hasGround();
+        const bool used = aligned || mmPerPixel(m_roi.knownLength) > 0.0;
         auto *line = new QTreeWidgetItem(m_roiItem);
         line->setText(0, used ? m_roi.knownLength.describe()
                               : tr("not used: %1").arg(m_roi.knownLength.describe()));
-        line->setToolTip(0, tr("A length that did not change between the sessions. "
-                               "Where no ground is marked, a target from a separate "
-                               "session takes its camera scale from it. %1 takes it "
-                               "off.").arg(removeKnownLengthLabel()));
+        line->setToolTip(0, tr("With a real length given, it gives the exported field a "
+                               "scale. Between separate sessions, where no ground is "
+                               "marked, a target takes its camera scale from it. %1 "
+                               "takes it off.").arg(removeKnownLengthLabel()));
         const int inside = knownLengthEndsInsideRegion(m_roi);
-        if (used && inside > 0) {
+        if (aligned && inside > 0) {
             auto *warn = new QTreeWidgetItem(m_roiItem);
             warn->setText(0, inside == 1 ? tr("Known length: an end is in the region")
                                          : tr("Known length: both ends are in the region"));
@@ -2741,11 +2985,12 @@ void MainWindow::showRoiInProject()
             auto *why = new QTreeWidgetItem(m_roiItem);
             why->setText(0, groundInUse
                                 ? tr("Known length unused: the ground gives the scale")
-                                : tr("Known length unused: separate sessions off"));
+                                : tr("Known length unused: no real length given"));
             why->setToolTip(0, groundInUse
                                    ? tr("Ground measures the camera's scale itself, from "
                                         "far more of the picture than two points.")
-                                   : markGroundUnavailableNote());
+                                   : tr("Type its real length under Scale and landmarks in "
+                                        "the Analysis panel."));
         }
     }
     QStringList gestures;
@@ -2878,11 +3123,14 @@ void MainWindow::clearRoi()
 
     discardStaleResult();
     const bool hadGround = m_roi.hasGround() || m_roi.knownLength.marked;
+    const bool hadScale = mmPerPixel(m_roi.knownLength) > 0.0;
     m_roi = RegionOfInterest();
     showRoiInProject();
     log(hadGround ? tr("Region of interest and what was marked for separate sessions "
                        "cleared - the next run measures the whole image.")
                   : tr("Region of interest cleared - the next run measures the whole image."));
+    if (hadScale)
+        log(tr("  The known length and the scale it gave went with it."));
     statusBar()->showMessage(tr("Region of interest cleared"), 4000);
     updateActionStates();
 }
@@ -3442,12 +3690,27 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
     const FrameTimes times = frameTimes(currentFrameTimeSettings(),
                                         m_frames.first().provenance.reference, timed);
 
+    // The scale and landmarks marked now, unless the reference has been changed
+    // since the run: they would then describe another picture.
+    const bool marked = mmPerPixel(m_roi.knownLength) > 0.0 || !m_landmarks.isEmpty();
+    const bool marksApply = marked && marksBelongTo(m_frames.first().provenance);
+    if (marked && !marksApply) {
+        log(tr("The scale and landmarks were left out of the export: they are marked on %1, "
+               "and this field was measured on %2.")
+                .arg(m_referenceRecord.fileName,
+                     m_frames.first().provenance.reference.fileName));
+    }
+
     QStringList written;
     for (int frame = 0; frame < m_frames.size(); frame++) {
         FieldProvenance provenance = m_frames.at(frame).provenance;
         provenance.time = times.frames.at(frame);
         provenance.timeSource = times.source;
         provenance.timeStatement = times.statement;
+        if (marksApply) {
+            provenance.scale = m_roi.knownLength;
+            provenance.landmarks = m_landmarks;
+        }
 
         // ⚑ One file per frame, NUMBERED AND PADDED. A single file holding the
         // last frame would silently discard everything the sequence was run
@@ -3577,6 +3840,8 @@ void MainWindow::updateActionStates()
     // Called whenever the images change, which is what the times follow.
     if (m_frameTimeSection)
         updateFrameTimes();
+    if (m_scaleSection)
+        updateScale();
 
     const bool hasImage = m_viewport->hasImage();
     const bool running = m_workerThread != nullptr;
@@ -3627,7 +3892,12 @@ void MainWindow::updateActionStates()
     for (QAction *ground : m_actGroundShape)
         ground->setEnabled(canGround);
     const bool placing = m_viewport && m_viewport->isPlacingExtensometer();
-    m_actMarkKnownLength->setEnabled(canGround && !placing);
+    // Not only between separate sessions: any length gives an export its scale.
+    const bool canMark = hasReference && hasImage && !running && !drawing && !placing;
+    m_actMarkKnownLength->setEnabled(canMark);
+    m_actMarkLandmark->setEnabled(canMark);
+    m_actRemoveLandmark->setEnabled(m_landmarkTable && !m_landmarkTable->selectedItems().isEmpty()
+                                    && !running && !drawing);
     m_actRemoveKnownLength->setEnabled(m_roi.knownLength.marked && !running && !drawing);
     // ⚑ The status bar too, and with the reason: a greyed tool's tooltip is
     // not shown on every platform, and the status line is what a hover is

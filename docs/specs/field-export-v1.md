@@ -1,9 +1,8 @@
 # SurView field exports, version 1
 
 **Status: approved by David, 2026-12-23.** Built in SurView: sections
-2 and 4, except the values that wait on sections 3 and 5 (`mm_per_px`,
-`scale_source`, `frame_force_N` and its source). Sections 3, 5 and 6 are
-not built yet, on either side.
+2, 3 and 4, except the values that wait on section 5 (`frame_force_N` and
+its source). Sections 5 and 6 are not built yet, on either side.
 
 A measured field leaves SurView as a file and nothing else (tenet 6).
 Version 1 makes that file complete enough for GridForge to set a
@@ -116,9 +115,11 @@ record is kept as it was measured (tenet 10), and the conversion is the
 reader's, with its factor stated. What is new is that factor.
 
 The known length SurView already marks (`core/Roi.h`, `KnownLength`,
-today used for aligning a separate session) gains an optional real
+also used for aligning a separate session) has an optional real
 length in mm, typed by the user. When given, the file carries
-`mm_per_px` = mm / px and a `scale_source` naming the two ends.
+`mm_per_px` = mm / px and a `scale_source` naming the two ends and how
+finely they were marked. Neither is present otherwise. It can be given
+after the run, since nothing measured depends on it.
 
 ⚑ With one camera, a scale holds only in the plane where the length was
 marked. A length on a ruler held in front of the specimen scales the
@@ -134,7 +135,10 @@ user mark them on the reference image, each with a name ("left hole
 centre"), the way it marks a known length. The file carries them as
 field data: `landmark_names` (strings) and `landmark_px` (x, y in the
 frame of section 1), one entry each, in the same order. Like ground and
-the known length, they are no part of the region measured. The point on
+the known length, they are no part of the region measured. Both arrays
+are absent when there are none. Names are unique within a file, ignoring
+case and spacing, and a position may be a fraction of a pixel, since a
+hole's centre is worked out rather than clicked. The point on
 the part that each name stands for is GridForge's half (section 6).
 
 ## 4. Sequences
