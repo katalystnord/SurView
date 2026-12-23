@@ -81,6 +81,11 @@ Project sampleProject(const QString &dir)
 
     // Every one of the four, the unused ones included: switching the source back
     // and forth must not cost what was typed.
+    project.frameForces.source = FrameForceSource::RecordByTime;
+    project.frameForces.recordPath =
+        QStringLiteral(SURVIEW_TEST_FIXTURES "/tensense_record/manifest.tsrec");
+    project.frameForces.recordTimeAtZero = -12.75;
+    project.frameForces.typed = {{QStringLiteral("aa"), -3.5}, {QStringLiteral("bb"), 0.0}};
     project.frameTimes.source = FrameTimeSource::FrameInterval;
     project.frameTimes.pattern = QStringLiteral("cam_{ms}ms");
     project.frameTimes.framesPerSecond = 0.125;
@@ -250,6 +255,12 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QCOMPARE(int(loaded.project.settings.strainMeasure),
              int(saved.settings.strainMeasure));
 
+    QCOMPARE(int(loaded.project.frameForces.source), int(saved.frameForces.source));
+    QCOMPARE(QFileInfo(loaded.project.frameForces.recordPath).canonicalFilePath(),
+             QFileInfo(saved.frameForces.recordPath).canonicalFilePath());
+    QCOMPARE(loaded.project.frameForces.recordTimeAtZero, -12.75);
+    QCOMPARE(loaded.project.frameForces.typed, saved.frameForces.typed);
+    QVERIFY(loaded.recordChanged.isEmpty());
     QCOMPARE(loaded.project.landmarks.size(), 2);
     for (int i = 0; i < 2; i++) {
         QCOMPARE(loaded.project.landmarks.at(i).name, saved.landmarks.at(i).name);

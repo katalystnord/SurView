@@ -158,6 +158,21 @@ QString saveProject(const QString &path, const Project &project)
     times[QStringLiteral("secondsBetween")] = project.frameTimes.secondsBetween;
     root[QStringLiteral("frameTimes")] = times;
 
+    QJsonObject forces;
+    for (const FrameForceSourceChoice &choice : offeredFrameForceSources()) {
+        if (choice.source == project.frameForces.source)
+            forces[QStringLiteral("source")] = choice.key;
+    }
+    if (!project.frameForces.recordPath.isEmpty())
+        forces[QStringLiteral("record")] = imageEntry(base, project.frameForces.recordPath);
+    forces[QStringLiteral("recordTimeAtZero")] = project.frameForces.recordTimeAtZero;
+    QJsonObject typed;
+    for (auto it = project.frameForces.typed.cbegin(); it != project.frameForces.typed.cend(); ++it)
+        typed[it.key()] = it.value();
+    if (!typed.isEmpty())
+        forces[QStringLiteral("typed")] = typed;
+    root[QStringLiteral("frameForces")] = forces;
+
     QJsonArray landmarks;
     for (const Landmark &mark : project.landmarks) {
         QJsonObject entry;
@@ -329,6 +344,25 @@ ProjectLoad loadProject(const QString &path)
         times[QStringLiteral("framesPerSecond")].toDouble(frameTimes.framesPerSecond);
     frameTimes.secondsBetween =
         times[QStringLiteral("secondsBetween")].toDouble(frameTimes.secondsBetween);
+
+    const QJsonObject forces = root[QStringLiteral("frameForces")].toObject();
+    FrameForceSettings &frameForces = out.project.frameForces;
+    for (const FrameForceSourceChoice &choice : offeredFrameForceSources()) {
+        if (choice.key == forces[QStringLiteral("source")].toString())
+            frameForces.source = choice.source;
+    }
+    if (forces.contains(QStringLiteral("record"))) {
+        const Resolved record = resolve(base, forces[QStringLiteral("record")].toObject());
+        frameForces.recordPath = record.path;
+        if (record.changed)
+            out.recordChanged = record.path;
+    }
+    frameForces.recordTimeAtZero = forces[QStringLiteral("recordTimeAtZero")].toDouble();
+    const QJsonObject typed = forces[QStringLiteral("typed")].toObject();
+    for (auto it = typed.begin(); it != typed.end(); ++it) {
+        if (it.value().isDouble())
+            frameForces.typed.insert(it.key(), it.value().toDouble());
+    }
 
     for (const QJsonValue &value : root[QStringLiteral("landmarks")].toArray()) {
         const QJsonObject entry = value.toObject();

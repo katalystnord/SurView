@@ -682,6 +682,7 @@ Project MainWindow::currentProject() const
     project.settings = currentSettings();
     project.referenceUpdate = currentReferencePolicy();
     project.frameTimes = currentFrameTimeSettings();
+    project.frameForces = currentFrameForceSettings();
     project.extensometers = m_gauges;
     project.landmarks = m_landmarks;
     project.probe = m_probe;
@@ -809,6 +810,7 @@ void MainWindow::clearSession()
     m_resultsItem->takeChildren();
     // It describes the images that have just gone, so it goes with them.
     applyFrameTimeSettings(FrameTimeSettings());
+    applyFrameForceSettings(FrameForceSettings());
     showRoiInProject();
     updateSpeckleQuality();
     updateActionStates();
@@ -839,6 +841,7 @@ bool MainWindow::openProjectFrom(const QString &path)
 
     applySettings(loaded.project.settings, loaded.project.referenceUpdate);
     applyFrameTimeSettings(loaded.project.frameTimes);
+    applyFrameForceSettings(loaded.project.frameForces);
     m_gauges = loaded.project.extensometers;
     m_viewport->showExtensometers(m_gauges);
     m_probe = loaded.project.probe;
@@ -875,6 +878,9 @@ bool MainWindow::openProjectFrom(const QString &path)
     // only acceptable because it is reported.
     for (const QString &gone : loaded.missing)
         log(tr("  Missing since this project was saved: %1").arg(gone));
+    if (!loaded.recordChanged.isEmpty())
+        log(tr("  The test record has changed since this project was saved: %1")
+                .arg(loaded.recordChanged));
     for (const QString &changed : loaded.changed)
         log(tr("  Changed since this project was saved: %1").arg(changed));
 
@@ -1530,6 +1536,45 @@ QWidget *MainWindow::createAnalysisPanel()
     // Folded: it does nothing until a source is chosen inside it.
     m_frameTimeSection->setCollapsed(true);
     column->addWidget(m_frameTimeSection);
+
+    auto *forceGroup = new QWidget(panel);
+    m_forceForm = new QFormLayout(forceGroup);
+    m_forceForm->setContentsMargins(0, 0, 0, 0);
+    m_forceSource = new QComboBox;
+    for (const FrameForceSourceChoice &choice : offeredFrameForceSources())
+        m_forceSource->addItem(choice.name, int(choice.source));
+    m_forceForm->addRow(tr("Force on each frame"), m_forceSource);
+    m_forceRecordButton = new QPushButton;
+    m_forceForm->addRow(tr("Test record"), m_forceRecordButton);
+    m_forceClock = new QDoubleSpinBox;
+    m_forceClock->setDecimals(6);
+    m_forceClock->setRange(-10000000.0, 10000000.0);
+    m_forceClock->setSuffix(tr(" s"));
+    m_forceClock->setToolTip(tr("The testing machine and the camera each count from their own "
+                                "start. This is what the record's clock read at the moment "
+                                "the frame times call 0"));
+    m_forceForm->addRow(tr("Record's clock at frame time 0"), m_forceClock);
+    m_forceNote = new NoteLabel;
+    m_forceForm->addRow(m_forceNote);
+    m_forceTable = new QTableWidget(0, 2);
+    m_forceTable->setHorizontalHeaderLabels({tr("Frame"), tr("Force, N")});
+    m_forceTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_forceTable->verticalHeader()->hide();
+    m_forceForm->addRow(m_forceTable);
+    m_forcePaste = new QPushButton(tr("Paste Forces from Spreadsheet"));
+    m_forcePaste->setToolTip(tr("Fills the list downward from the selected frame, from one "
+                                "copied column in newtons"));
+    m_forceForm->addRow(m_forcePaste);
+
+    m_forceSection = new CollapsibleSection(tr("Frame forces"), panel);
+    m_forceSection->setContent(forceGroup);
+    m_forceSection->setCollapsed(true);
+    column->addWidget(m_forceSection);
+    connect(m_forceSource, &QComboBox::currentIndexChanged, this, &MainWindow::updateFrameTimes);
+    connect(m_forceClock, &QDoubleSpinBox::valueChanged, this, &MainWindow::updateFrameTimes);
+    connect(m_forceRecordButton, &QPushButton::clicked, this, &MainWindow::chooseTestRecord);
+    connect(m_forcePaste, &QPushButton::clicked, this, &MainWindow::pasteFrameForces);
+    connect(m_forceTable, &QTableWidget::cellChanged, this, &MainWindow::onFrameForceEdited);
     column->addStretch(1);
 
     applyFrameTimeSettings(FrameTimeSettings());
@@ -1629,6 +1674,165 @@ void MainWindow::updateFrameTimes()
     const FrameTimes times = frameTimes(settings, m_referenceRecord, frames);
     m_frameTimeNote->setText(frameTimesNote(times));
     m_frameTimeSection->setSummary(frameTimesSummary(times));
+    if (m_forceSection)
+        updateFrameForces(times, frames);
+}
+
+FrameForceSettings MainWindow::currentFrameForceSettings() const
+{
+    FrameForceSettings settings;
+    settings.source = FrameForceSource(m_forceSource->currentData().toInt());
+    settings.recordPath = m_testRecordPath;
+    settings.recordTimeAtZero = m_forceClock->value();
+    settings.typed = m_typedForces;
+    return settings;
+}
+
+void MainWindow::applyFrameForceSettings(const FrameForceSettings &settings)
+{
+    m_typedForces = settings.typed;
+    m_testRecord = TestRecord();
+    m_testRecordPath = settings.recordPath;
+    m_forceClock->setValue(settings.recordTimeAtZero);
+    m_forceSource->setCurrentIndex(m_forceSource->findData(int(settings.source)));
+    if (!settings.recordPath.isEmpty()) {
+        const QString problem = openTestRecord(settings.recordPath, m_testRecord);
+        if (!problem.isEmpty())
+            log(tr("The frames' forces could not be read: %1").arg(problem));
+    }
+    updateFrameTimes();
+}
+
+void MainWindow::updateFrameForces(const FrameTimes &times, const QVector<TimedFrame> &frames)
+{
+    const FrameForceSettings settings = currentFrameForceSettings();
+    const FrameForces forces = frameForces(settings, m_testRecord, times, frames);
+    const bool typed = settings.source == FrameForceSource::Typed;
+    const bool byTime = settings.source == FrameForceSource::RecordByTime;
+
+    m_forceForm->setRowVisible(m_forceRecordButton,
+                               byTime || settings.source == FrameForceSource::RecordByImage);
+    m_forceForm->setRowVisible(m_forceClock, byTime);
+    m_forceForm->setRowVisible(m_forcePaste, typed && !frames.isEmpty());
+    m_forceRecordButton->setText(m_testRecord.isOpen() ? m_testRecord.label
+                                                       : tr("Open Test Record…"));
+
+    // A route this record cannot serve stays listed, greyed, with the reason on
+    // it: gone, it would read as a thing SurView cannot do.
+    auto *model = qobject_cast<QStandardItemModel *>(m_forceSource->model());
+    for (const FrameForceSourceChoice &choice : offeredFrameForceSources()) {
+        const int row = m_forceSource->findData(int(choice.source));
+        const QString why = frameForceUnavailable(choice.source, m_testRecord);
+        m_forceSource->setItemText(row, why.isEmpty() ? choice.name
+                                                      : tr("%1 (%2)").arg(choice.name, why));
+        model->item(row)->setEnabled(why.isEmpty());
+    }
+
+    const QSignalBlocker blocked(m_forceTable);
+    m_forceImages.clear();
+    m_forceTable->setRowCount(int(frames.size()));
+    QLocale numbers = locale();
+    numbers.setNumberOptions(QLocale::OmitGroupSeparator);
+    for (int row = 0; row < frames.size(); row++) {
+        const ImageRecord &image = frames.at(row).image;
+        m_forceImages << image.sha256;
+        const FrameForce &force = forces.frames.at(row);
+        const QString cells[2] = {tr("%1: %2").arg(row + 1).arg(image.fileName),
+                                  force.known ? numbers.toString(force.newtons, 'g', 9)
+                                              : QString()};
+        for (int column = 0; column < 2; column++) {
+            QTableWidgetItem *item = m_forceTable->item(row, column);
+            if (!item) {
+                item = new QTableWidgetItem;
+                m_forceTable->setItem(row, column, item);
+            }
+            item->setText(cells[column]);
+            item->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled
+                           | (typed && column == 1 ? Qt::ItemIsEditable : Qt::NoItemFlags));
+        }
+    }
+    m_forceForm->setRowVisible(m_forceTable,
+                               settings.source != FrameForceSource::None && !frames.isEmpty());
+    m_forceTable->setFixedHeight(
+        m_forceTable->horizontalHeader()->sizeHint().height()
+        + std::min(8, int(frames.size())) * m_forceTable->verticalHeader()->defaultSectionSize()
+        + 4);
+    m_forceNote->setText(frameForcesNote(forces));
+    m_forceSection->setSummary(frameForcesSummary(forces));
+}
+
+void MainWindow::onFrameForceEdited(int row, int column)
+{
+    if (column != 1 || row < 0 || row >= m_forceImages.size())
+        return;
+    const QString text = m_forceTable->item(row, column)->text().trimmed();
+    double newtons = 0.0;
+    if (text.isEmpty()) {
+        m_typedForces.remove(m_forceImages.at(row));
+    } else if (readNumber(text, newtons)) {
+        m_typedForces.insert(m_forceImages.at(row), newtons);
+    } else {
+        const QString problem = tr("%1 is not a number, so frame %2 keeps the force it had.")
+                                    .arg(text).arg(row + 1);
+        log(problem);
+        statusBar()->showMessage(problem, 8000);
+    }
+    updateFrameTimes();
+}
+
+void MainWindow::pasteFrameForces()
+{
+    QString problem;
+    const QVector<double> forces =
+        pastedForces(QGuiApplication::clipboard()->text(), problem);
+    const int from = std::max(0, m_forceTable->currentRow());
+    // Refused whole rather than in part: a column one row too long is one that
+    // starts at the wrong frame.
+    if (problem.isEmpty() && from + forces.size() > m_forceImages.size()) {
+        problem = tr("%1 forces were copied, and there are %2 frames from frame %3 on.")
+                      .arg(forces.size()).arg(m_forceImages.size() - from).arg(from + 1);
+    }
+    if (!problem.isEmpty()) {
+        log(tr("Forces not pasted: %1").arg(problem));
+        statusBar()->showMessage(problem, 8000);
+        return;
+    }
+    for (int i = 0; i < forces.size(); i++) {
+        if (std::isnan(forces.at(i)))
+            m_typedForces.remove(m_forceImages.at(from + i));
+        else
+            m_typedForces.insert(m_forceImages.at(from + i), forces.at(i));
+    }
+    log(tr("Pasted forces for frames %1 to %2.").arg(from + 1).arg(from + forces.size()));
+    updateFrameTimes();
+}
+
+void MainWindow::chooseTestRecord()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Open test record"),
+        m_testRecordPath.isEmpty() ? QFileInfo(m_referenceRecord.filePath).absolutePath()
+                                   : m_testRecordPath,
+        tr("TenSense test record (manifest.tsrec manifest.tfrec *.tsrec *.tfrec)"));
+    if (!path.isEmpty())
+        openForceRecord(path);
+}
+
+bool MainWindow::openForceRecord(const QString &path)
+{
+    TestRecord record;
+    const QString problem = openTestRecord(path, record);
+    if (!problem.isEmpty()) {
+        // The one open before stays: a wrong pick should not cost it.
+        log(problem);
+        QMessageBox::warning(this, tr("Could not open the test record"), problem);
+        return false;
+    }
+    m_testRecord = record;
+    m_testRecordPath = record.path;
+    log(tr("Opened test record %1 for the frames' forces.").arg(record.label));
+    updateFrameTimes();
+    return true;
 }
 
 ReferenceUpdatePolicy MainWindow::currentReferencePolicy() const
@@ -2060,12 +2264,8 @@ void MainWindow::onLandmarkEdited(int row, int column)
     if (column == 0) {
         edited.name = text;
     } else {
-        bool number = false;
-        // The user's own decimal sign first, then a point.
-        double value = locale().toDouble(text, &number);
-        if (!number)
-            value = text.toDouble(&number);
-        if (!number)
+        double value = 0.0;
+        if (!readNumber(text, value))
             problem = tr("%1 is not a number.").arg(text);
         (column == 1 ? edited.x : edited.y) = value;
     }
@@ -3689,6 +3889,8 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
         timed.append(TimedFrame{measured.provenance.target, measured.provenance.imagePlace});
     const FrameTimes times = frameTimes(currentFrameTimeSettings(),
                                         m_frames.first().provenance.reference, timed);
+    const FrameForces forces =
+        frameForces(currentFrameForceSettings(), m_testRecord, times, timed);
 
     // The scale and landmarks marked now, unless the reference has been changed
     // since the run: they would then describe another picture.
@@ -3707,6 +3909,11 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
         provenance.time = times.frames.at(frame);
         provenance.timeSource = times.source;
         provenance.timeStatement = times.statement;
+        provenance.force = forces.frames.at(frame);
+        provenance.forceSourceKey = forces.sourceKey;
+        provenance.forceJoinKey = forces.joinKey;
+        provenance.forceRecord = forces.record;
+        provenance.forceStatement = forces.statement;
         if (marksApply) {
             provenance.scale = m_roi.knownLength;
             provenance.landmarks = m_landmarks;
@@ -3775,6 +3982,11 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
         }
         series = tr("  %1 opens them in ParaView as one animation. %2").arg(name, axis);
     }
+
+    // Asked for and not had by every frame: the file says it by leaving the
+    // force out, which is easily missed until it is needed.
+    if (forces.source != FrameForceSource::None && !forces.problem.isEmpty())
+        log(tr("Exporting without a force on every frame. %1").arg(forces.problem));
 
     // Named in full, and in the log rather than only in a status message that
     // disappears: files written to a path chosen in a dialog that has since

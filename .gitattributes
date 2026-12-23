@@ -1,0 +1,2 @@
+# Hashed by its own manifest: a rewritten line ending would make it a changed record.
+tests/fixtures/tensense_record/** -text

@@ -21,6 +21,7 @@ set(SURVIEW_UNIT_TESTS
     test_field_csv
     test_frame_time
     test_landmark
+    test_frame_force
     test_roi_engine_boundary
     test_roi_detect
     test_solver_choices

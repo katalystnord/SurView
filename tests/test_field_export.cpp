@@ -200,6 +200,7 @@ private slots:
     void how_far_each_strain_fit_reached_travels_with_the_field();
     void a_frame_says_when_it_was_taken_only_when_that_is_known();
     void a_scale_and_landmarks_are_written_only_when_there_are_any();
+    void a_frame_carries_its_force_and_how_it_was_joined_only_when_known();
     void a_series_file_lists_its_frames_in_order_with_their_times();
 };
 
@@ -763,6 +764,43 @@ void TestFieldExport::a_scale_and_landmarks_are_written_only_when_there_are_any(
     QCOMPARE(places->GetComponent(1, 0), 170.0);
     // ⚑ The field itself is untouched: the scale stands beside it.
     QCOMPARE(grid->GetPointData()->GetArray("displacement")->GetComponent(0, 0), u);
+}
+
+void TestFieldExport::a_frame_carries_its_force_and_how_it_was_joined_only_when_known()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("f.vtu"));
+    FieldProvenance provenance = provenanceFor();
+    // A record that did not reach this frame: named nowhere in its file.
+    provenance.forceSourceKey = QStringLiteral("test_record");
+    provenance.forceJoinKey = QStringLiteral("time");
+    provenance.forceRecord = QStringLiteral("r/manifest.tsrec, SHA-256 ab");
+    QVERIFY(writeFieldVtu(path, twoByTwo(), provenance).isEmpty());
+    auto grid = readBack(path);
+    for (const char *name : {"frame_force_N", "frame_force_source", "frame_force_join",
+                             "frame_force_record"})
+        QVERIFY2(!grid->GetFieldData()->GetAbstractArray(name), name);
+    QCOMPARE(fieldText(grid, "frame_force"), QStringLiteral("Not known."));
+
+    provenance.force = FrameForce{true, -1250.5};
+    provenance.forceStatement = QStringLiteral("From there.");
+    QVERIFY(writeFieldVtu(path, twoByTwo(), provenance).isEmpty());
+    grid = readBack(path);
+    QCOMPARE(fieldNumber<vtkFloatArray>(grid, "frame_force_N"), -1250.5);
+    QCOMPARE(fieldText(grid, "frame_force_source"), QStringLiteral("test_record"));
+    QCOMPARE(fieldText(grid, "frame_force_join"), QStringLiteral("time"));
+    QCOMPARE(fieldText(grid, "frame_force_record"), provenance.forceRecord);
+    QCOMPARE(fieldText(grid, "frame_force"), QStringLiteral("-1250.5 N. From there."));
+
+    // Typed: joined to nothing, and it says so by saying nothing.
+    provenance.forceSourceKey = QStringLiteral("typed");
+    provenance.forceJoinKey.clear();
+    provenance.forceRecord.clear();
+    QVERIFY(writeFieldVtu(path, twoByTwo(), provenance).isEmpty());
+    grid = readBack(path);
+    QCOMPARE(fieldText(grid, "frame_force_source"), QStringLiteral("typed"));
+    QVERIFY(!grid->GetFieldData()->GetAbstractArray("frame_force_join"));
+    QVERIFY(!grid->GetFieldData()->GetAbstractArray("frame_force_record"));
 }
 
 QTEST_MAIN(TestFieldExport)

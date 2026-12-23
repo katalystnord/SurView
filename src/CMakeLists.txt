@@ -16,6 +16,10 @@ add_library(surview_core STATIC
     core/CaptureTime.cpp
     core/CaptureTime.h
     core/FrameTime.cpp
+    core/FrameForce.cpp
+    core/FrameForce.h
+    core/TestRecord.cpp
+    core/TestRecord.h
     core/Landmark.cpp
     core/Landmark.h
     core/FrameTime.h

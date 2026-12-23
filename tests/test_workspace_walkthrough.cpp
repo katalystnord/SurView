@@ -68,6 +68,8 @@
 #include <QXmlStreamReader>
 #include <QTableWidget>
 #include <QPlainTextEdit>
+
+#include <cmath>
 #include <QFormLayout>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -449,6 +451,8 @@ private slots:
     void the_record_says_when_an_image_was_taken_or_that_it_does_not_say();
     void a_scale_and_landmarks_are_marked_after_a_run_and_reach_the_file();
     void a_mark_is_placed_on_the_reference_and_goes_with_it();
+    void a_test_record_gives_each_frame_its_force_by_time();
+    void forces_are_typed_or_pasted_for_each_frame_and_exported();
 
     void the_comparison_with_a_known_answer_says_why_it_is_unavailable_before_a_run();
     void an_example_that_states_its_own_answer_is_measured_against_it_on_screen();
@@ -3168,6 +3172,119 @@ void TestWorkspaceWalkthrough::a_mark_is_placed_on_the_reference_and_goes_with_i
     window.openReferenceImage(fixture(QStringLiteral("shift_target.tif")));
     QCOMPARE(table->rowCount(), 0);
     QVERIFY(logView(&window)->toPlainText().contains(QStringLiteral("they describe that picture")));
+}
+
+static double exportedForce(const QString &path)
+{
+    vtkNew<vtkXMLUnstructuredGridReader> reader;
+    reader->SetFileName(path.toLocal8Bit().constData());
+    reader->Update();
+    auto *force = reader->GetOutput()->GetFieldData()->GetArray("frame_force_N");
+    return force ? force->GetTuple1(0) : std::nan("");
+}
+
+void TestWorkspaceWalkthrough::a_test_record_gives_each_frame_its_force_by_time()
+{
+    QTemporaryDir copies;
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    window.addTargetImages(timedCopies(copies));
+    controlLabelled<QSpinBox>(&window, QStringLiteral("Grid step"))->setValue(20);
+    QAction *run = actionLabelled(&window, QStringLiteral("Run Correlation"));
+    run->trigger();
+    QVERIFY(QTest::qWaitFor([&] { return window.measuredFrames() == 2 && run->isEnabled(); },
+                            180000));
+
+    CollapsibleSection *section = sectionTitled(&window, QStringLiteral("Frame forces"));
+    QVERIFY(section);
+    section->setCollapsed(false);
+    auto *source = controlLabelled<QComboBox>(&window, QStringLiteral("Force on each frame"));
+    chooseText(source, QStringLiteral("by time"));
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("Open the test record")));
+    QVERIFY(window.openForceRecord(fixture(QStringLiteral("tensense_record/manifest.tsrec"))));
+    // The frames have no times yet, and the panel says where to give them.
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("Give them under Frame times")));
+    // The route this record cannot serve is listed, greyed, with the reason.
+    const int byImage = source->findText(QStringLiteral("by image"), Qt::MatchContains);
+    QVERIFY(source->itemText(byImage).contains(QStringLiteral("lists no images")));
+    QVERIFY(!(source->model()->flags(source->model()->index(byImage, 0)) & Qt::ItemIsEnabled));
+
+    sectionTitled(&window, QStringLiteral("Frame times"))->setCollapsed(false);
+    chooseText(controlLabelled<QComboBox>(&window, QStringLiteral("Time of each frame")),
+               QStringLiteral("file names"));
+    // 7 s is in the record; 90.5 s is past its end, and gets no force.
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("1 of 2 frames have a force, 5497.8 N")));
+    auto *clock = controlLabelled<QDoubleSpinBox>(
+        &window, QStringLiteral("Record's clock at frame time 0"));
+    QVERIFY(clock && clock->isVisible());
+    clock->setValue(-7.0);
+    auto *table = section->findChild<QTableWidget *>();
+    QCOMPARE(table->item(0, 1)->text(), QStringLiteral("0"));
+    QVERIFY(!(table->item(0, 1)->flags() & Qt::ItemIsEditable));
+    clock->setValue(3.0);
+
+    QTemporaryDir dir;
+    QVERIFY(window.exportFieldTo(dir.filePath(QStringLiteral("r.pvd"))));
+    QVERIFY(std::abs(exportedForce(dir.filePath(QStringLiteral("r_0001.vtu"))) - 7854.0) < 0.01);
+    QVERIFY(std::isnan(exportedForce(dir.filePath(QStringLiteral("r_0002.vtu")))));
+    QVERIFY(logView(&window)->toPlainText().contains(
+        QStringLiteral("without a force on every frame")));
+}
+
+void TestWorkspaceWalkthrough::forces_are_typed_or_pasted_for_each_frame_and_exported()
+{
+    QTemporaryDir copies;
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    window.addTargetImages(timedCopies(copies));
+    controlLabelled<QSpinBox>(&window, QStringLiteral("Grid step"))->setValue(20);
+    QAction *run = actionLabelled(&window, QStringLiteral("Run Correlation"));
+    run->trigger();
+    QVERIFY(QTest::qWaitFor([&] { return window.measuredFrames() == 2 && run->isEnabled(); },
+                            180000));
+
+    CollapsibleSection *section = sectionTitled(&window, QStringLiteral("Frame forces"));
+    section->setCollapsed(false);
+    chooseText(controlLabelled<QComboBox>(&window, QStringLiteral("Force on each frame")),
+               QStringLiteral("Typed"));
+    auto *table = section->findChild<QTableWidget *>();
+    QCOMPARE(table->rowCount(), 2);
+    QVERIFY(table->item(0, 0)->text().contains(QStringLiteral("creep_7s")));
+    table->item(1, 1)->setText(QStringLiteral("2500.5"));
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("1 of 2 frames have a force")));
+    table->item(1, 1)->setText(QStringLiteral("lots"));
+    QCOMPARE(table->item(1, 1)->text().toDouble(), 2500.5);
+
+    auto *paste = byVisibleText<QPushButton>(&window, QStringLiteral("Paste Forces"));
+    QVERIFY(paste && paste->isVisible());
+    table->setCurrentCell(1, 1);
+    QGuiApplication::clipboard()->setText(QStringLiteral("10\n20\n"));
+    paste->click();
+    QVERIFY2(logView(&window)->toPlainText().contains(QStringLiteral("Forces not pasted")),
+             "a column longer than the frames left was pasted");
+    QCOMPARE(table->item(1, 1)->text().toDouble(), 2500.5);
+    table->setCurrentCell(0, 1);
+    paste->click();
+    QCOMPARE(table->item(0, 1)->text(), QStringLiteral("10"));
+
+    QTemporaryDir dir;
+    QVERIFY(window.exportFieldTo(dir.filePath(QStringLiteral("t.pvd"))));
+    QCOMPARE(exportedForce(dir.filePath(QStringLiteral("t_0001.vtu"))), 10.0);
+    QCOMPARE(exportedForce(dir.filePath(QStringLiteral("t_0002.vtu"))), 20.0);
+
+    // Kept with the project, and gone with it.
+    const QString path = dir.filePath(QStringLiteral("s.svproj"));
+    QVERIFY(window.saveProjectTo(path));
+    actionLabelled(&window, QStringLiteral("New Project"))->trigger();
+    QCOMPARE(table->rowCount(), 0);
+    QVERIFY(window.openProjectFrom(path));
+    QCOMPARE(table->item(1, 1)->text(), QStringLiteral("20"));
 }
 
 // --- approachability -------------------------------------------------------

@@ -527,7 +527,12 @@ Understood well enough to start, large enough to need their own care.
      DONE 2026-12-23, under *Scale and landmarks* on the Analysis panel. Left
      open: typing a pixel size directly, for a calibrated lens or a microscope,
      and reading displacements in mm on screen.
-  4. **A force for each frame**, from the TenSense test record or typed.
+  4. ~~**A force for each frame**, from the TenSense test record or typed.~~
+     DONE 2026-12-23: from a record by image or by time, typed, or pasted from a
+     spreadsheet. Left open: finding the offset between the machine's clock and
+     the camera's from an event both saw, and plotting curves against force.
+     Joining by image is tested against TenSense's spec only, until TenSense
+     captures frames and writes such a record.
 
 - **Glare on the specimen itself.** Left over from decision 4. The first step
   is DONE (2026-10-10): every point carries the share of its reference subset

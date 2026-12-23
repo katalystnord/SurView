@@ -1139,6 +1139,20 @@ sessions makes it part of a run; as a scale, marking it leaves the field alone.
 - **Landmark names are unique, ignoring case and spacing**, because the other
   program finds them by name.
 
+**A frame's force comes from a TenSense test record or the user** (2026-12-23;
+`core/TestRecord.h`, `core/FrameForce.h`, spec section 5), read at export like
+the times.
+
+- ⚑ **Never extrapolated and never read across a gap.** A frame outside the
+  record gets no force, which a reader can see; a force held at the last sample
+  would look like a measurement.
+- ⚑ **A record file that no longer matches its manifest's hash is refused**, and
+  so is a commanded force.
+- **Typed forces belong to the image's SHA-256, not its row**, so they survive
+  targets being added or removed.
+- **The two clocks' offset is the user's to give**, as what the record's clock
+  read at frame time 0; it goes in the file.
+
 Provenance is not greppable, and that is a property of the format rather than
 an oversight: the file is written in binary mode, so field data is base64 and
 compressed on disk. Read it with ParaView's Information panel, or any VTK

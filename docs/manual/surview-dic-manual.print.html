@@ -100,7 +100,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     github.com/katalystnord/SurView
   </div>
 </div>
-<div class="contents"><h2>Contents</h2><div class="part">Part I. What DIC measures</div><ol><li><span class="pg">3</span><a href="#the-idea">1. Two photographs and a question</a></li><li><span class="pg">6</span><a href="#displacement-and-strain">2. Displacement is measured, strain is fitted</a></li><li><span class="pg">9</span><a href="#absence-not-zero">3. A rejected point is not a zero</a></li><li><span class="pg">11</span><a href="#coordinate-frame">4. One coordinate frame</a></li></ol><div class="part">Part II. Running a measurement</div><ol><li><span class="pg">13</span><a href="#region-and-holes">5. The region, and what a hole means</a></li><li><span class="pg">17</span><a href="#sequences">6. Sequences: order matters, reference matters</a></li><li><span class="pg">18</span><a href="#reference-updating">7. When the reference goes stale</a></li><li><span class="pg">20</span><a href="#recovery">8. Points that fail, and the pass that repairs them</a></li></ol><div class="part">Part III. How much to trust it</div><ol><li><span class="pg">23</span><a href="#two-questions">9. Two questions, never one score</a></li><li><span class="pg">26</span><a href="#reading-critically">10. Reading a field critically</a></li><li><span class="pg">28</span><a href="#known-answer">11. Checking against a known answer</a></li></ol><div class="part">Part IV. Beyond one field</div><ol><li><span class="pg">30</span><a href="#sequence-as-curve">12. Reading a sequence as a curve</a></li><li><span class="pg">33</span><a href="#leaving-the-application">13. The field leaving the application</a></li><li><span class="pg">36</span><a href="#separate-sessions">14. A reference and a target from separate sessions</a></li></ol><div class="part">Part V. Practice</div><ol><li><span class="pg">40</span><a href="#speckling">15. Speckling a specimen</a></li><li><span class="pg">42</span><a href="#subset-and-step">16. Choosing subset radius and grid step</a></li><li><span class="pg">44</span><a href="#lighting-and-imaging">17. Lighting and imaging</a></li></ol><div class="part">Reference</div><ol><li><span class="pg">46</span><a href="#glossary">Glossary</a></li><li><span class="pg">48</span><a href="#on-screen">Where to find it on screen</a></li><li><span class="pg">50</span><a href="#not-yet">What is not in this manual yet</a></li></ol></div>
+<div class="contents"><h2>Contents</h2><div class="part">Part I. What DIC measures</div><ol><li><span class="pg">3</span><a href="#the-idea">1. Two photographs and a question</a></li><li><span class="pg">6</span><a href="#displacement-and-strain">2. Displacement is measured, strain is fitted</a></li><li><span class="pg">9</span><a href="#absence-not-zero">3. A rejected point is not a zero</a></li><li><span class="pg">11</span><a href="#coordinate-frame">4. One coordinate frame</a></li></ol><div class="part">Part II. Running a measurement</div><ol><li><span class="pg">13</span><a href="#region-and-holes">5. The region, and what a hole means</a></li><li><span class="pg">17</span><a href="#sequences">6. Sequences: order matters, reference matters</a></li><li><span class="pg">18</span><a href="#reference-updating">7. When the reference goes stale</a></li><li><span class="pg">20</span><a href="#recovery">8. Points that fail, and the pass that repairs them</a></li></ol><div class="part">Part III. How much to trust it</div><ol><li><span class="pg">23</span><a href="#two-questions">9. Two questions, never one score</a></li><li><span class="pg">26</span><a href="#reading-critically">10. Reading a field critically</a></li><li><span class="pg">28</span><a href="#known-answer">11. Checking against a known answer</a></li></ol><div class="part">Part IV. Beyond one field</div><ol><li><span class="pg">30</span><a href="#sequence-as-curve">12. Reading a sequence as a curve</a></li><li><span class="pg">33</span><a href="#leaving-the-application">13. The field leaving the application</a></li><li><span class="pg">37</span><a href="#separate-sessions">14. A reference and a target from separate sessions</a></li></ol><div class="part">Part V. Practice</div><ol><li><span class="pg">41</span><a href="#speckling">15. Speckling a specimen</a></li><li><span class="pg">43</span><a href="#subset-and-step">16. Choosing subset radius and grid step</a></li><li><span class="pg">45</span><a href="#lighting-and-imaging">17. Lighting and imaging</a></li></ol><div class="part">Reference</div><ol><li><span class="pg">47</span><a href="#glossary">Glossary</a></li><li><span class="pg">49</span><a href="#on-screen">Where to find it on screen</a></li><li><span class="pg">51</span><a href="#not-yet">What is not in this manual yet</a></li></ol></div>
 
 <div class="part-body">
   <p class="kicker">Part I &middot; What DIC measures</p>
@@ -1496,6 +1496,29 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     landmarks off, because they describe the picture they were marked on.
   </p>
 
+  <h2>The force on each frame</h2>
+  <p>
+    To set a field beside a simulation, both have to be at the same load.
+    Under <strong>Frame forces</strong> on the Analysis panel, choose where
+    the force of each frame comes from.
+  </p>
+  <p>
+    <strong>Test record, by time</strong> reads a TenSense test record and
+    looks up each frame's time in it. The testing machine and the camera
+    each count from their own start, so you say what the record's clock
+    read at frame time 0. Get this wrong and every force is shifted, so
+    check the list underneath against a frame whose load you know.
+    <strong>Test record, by image</strong> needs no clocks: it is for a
+    record that lists the images themselves. <strong>Typed for each
+    frame</strong> takes the forces from you, one by one or pasted as a
+    column from a spreadsheet, in newtons.
+  </p>
+  <p>
+    A frame taken before the record starts or after it ends gets no force,
+    rather than the nearest one. Like the times and the scale, forces change
+    nothing that is measured and can be given after the run.
+  </p>
+
   <h2>Provenance travels with the file, captured at the moment that matters</h2>
   <p>
     A trustworthy result carries an account of how it was made: both
@@ -2151,6 +2174,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
       <tr><td>Plot a quantity against frame</td><td><strong>Plot</strong> panel</td></tr>
       <tr><td>See provenance for an imported image</td><td><strong>Record</strong> panel</td></tr>
       <tr><td>Export a field</td><td>File menu: <code>.vtu</code> for ParaView and FreeCAD, or <code>.csv</code>. A sequence also gets a <code>.pvd</code> that opens every frame as one animation</td></tr>
+      <tr><td>Say what force each frame was taken at</td><td><strong>Analysis</strong> panel, "Frame forces" group</td></tr>
       <tr><td>Give the exported field a scale in millimeters</td><td><strong>Analysis</strong> panel, "Scale and landmarks" group: <strong>Mark Known Length</strong>, then type its real length</td></tr>
       <tr><td>Name places to lay the field over the part by</td><td><strong>Analysis</strong> panel, "Scale and landmarks" group: <strong>Mark Landmark</strong></td></tr>
       <tr><td>Say when each frame was taken</td><td><strong>Analysis</strong> panel, "Frame times" group</td></tr>

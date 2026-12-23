@@ -1,0 +1,66 @@
+{
+    "calibration": [
+    ],
+    "channels": {
+        "extension": {
+            "calibration": null,
+            "kind": "measured",
+            "quantity": "extension",
+            "source": {
+                "column": "extension_mm",
+                "file": "source/ro-continuous.csv",
+                "time_column": "time_s",
+                "time_unit": "s",
+                "unit": "mm"
+            },
+            "timestamps": "source",
+            "unit": "m"
+        },
+        "force": {
+            "calibration": null,
+            "kind": "measured",
+            "quantity": "force",
+            "source": {
+                "column": "force_kN",
+                "file": "source/ro-continuous.csv",
+                "time_column": "time_s",
+                "time_unit": "s",
+                "unit": "kN"
+            },
+            "timestamps": "source",
+            "unit": "N"
+        }
+    },
+    "fixture": {
+        "kind": "grips"
+    },
+    "machine": {
+        "driver": "import",
+        "driver_version": "",
+        "name": ""
+    },
+    "mode": "tension",
+    "operator": "",
+    "profile": {
+        "id": "iso-6892-1-2019",
+        "sha256": "8a92b7ea8dd493c91a72dbfb6cc95471f04acf0e1b112c57f910a69f735e14fa",
+        "shipped": true,
+        "version": "0.1.0"
+    },
+    "specimen": {
+        "gauge_length": {
+            "unit": "m",
+            "value": 0.05
+        },
+        "geometry": {
+            "area": {
+                "unit": "m2",
+                "value": 7.854e-05
+            },
+            "shape": "given-area"
+        },
+        "id": "",
+        "material": "",
+        "notes": ""
+    }
+}

@@ -34,6 +34,7 @@ class QTreeWidget;
 class QTreeWidgetItem;
 class ComparisonWindow;
 class CollapsibleSection;
+class QPushButton;
 class QTableWidget;
 class QFormLayout;
 class ImageViewport;
@@ -85,6 +86,8 @@ public:
     // Save and open a session by path. The same route the File menu takes,
     // exposed for the reason exportFieldTo() is: everything except choosing the
     // file should be drivable without a modal dialog in the way.
+    // Takes the forces from the test record at `path`; says why when it cannot.
+    bool openForceRecord(const QString &path);
     bool saveProjectTo(const QString &path);
     bool openProjectFrom(const QString &path);
 
@@ -247,6 +250,12 @@ private:
     FrameTimeSettings currentFrameTimeSettings() const;
     void applyFrameTimeSettings(const FrameTimeSettings &settings);
     void updateFrameTimes();
+    FrameForceSettings currentFrameForceSettings() const;
+    void applyFrameForceSettings(const FrameForceSettings &settings);
+    void updateFrameForces(const FrameTimes &times, const QVector<TimedFrame> &frames);
+    void onFrameForceEdited(int row, int column);
+    void pasteFrameForces();
+    void chooseTestRecord();
     // Rebuilds the list and the drawing: whenever the landmarks themselves change.
     void showLandmarks();
     // The scale's field, both notes and the section's summary.
@@ -389,6 +398,19 @@ private:
     CollapsibleSection *m_strainSection = nullptr;
     CollapsibleSection *m_referenceSection = nullptr;
     CollapsibleSection *m_recoverySection = nullptr;
+
+    CollapsibleSection *m_forceSection = nullptr;
+    QFormLayout *m_forceForm = nullptr;
+    QComboBox *m_forceSource = nullptr;
+    QPushButton *m_forceRecordButton = nullptr;
+    QDoubleSpinBox *m_forceClock = nullptr;
+    QPushButton *m_forcePaste = nullptr;
+    NoteLabel *m_forceNote = nullptr;
+    QTableWidget *m_forceTable = nullptr;
+    TestRecord m_testRecord;
+    QString m_testRecordPath;               // kept even when it could not be opened
+    QHash<QString, double> m_typedForces;   // by image SHA-256
+    QStringList m_forceImages;              // the table's rows, by SHA-256
 
     CollapsibleSection *m_scaleSection = nullptr;
     QDoubleSpinBox *m_realLength = nullptr;

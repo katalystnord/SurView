@@ -1822,6 +1822,29 @@ part4_body = """
     landmarks off, because they describe the picture they were marked on.
   </p>
 
+  <h2>The force on each frame</h2>
+  <p>
+    To set a field beside a simulation, both have to be at the same load.
+    Under <strong>Frame forces</strong> on the Analysis panel, choose where
+    the force of each frame comes from.
+  </p>
+  <p>
+    <strong>Test record, by time</strong> reads a TenSense test record and
+    looks up each frame's time in it. The testing machine and the camera
+    each count from their own start, so you say what the record's clock
+    read at frame time 0. Get this wrong and every force is shifted, so
+    check the list underneath against a frame whose load you know.
+    <strong>Test record, by image</strong> needs no clocks: it is for a
+    record that lists the images themselves. <strong>Typed for each
+    frame</strong> takes the forces from you, one by one or pasted as a
+    column from a spreadsheet, in newtons.
+  </p>
+  <p>
+    A frame taken before the record starts or after it ends gets no force,
+    rather than the nearest one. Like the times and the scale, forces change
+    nothing that is measured and can be given after the run.
+  </p>
+
   <h2>Provenance travels with the file, captured at the moment that matters</h2>
   <p>
     A trustworthy result carries an account of how it was made: both
@@ -2483,6 +2506,7 @@ appendix_body = """
       <tr><td>Plot a quantity against frame</td><td><strong>Plot</strong> panel</td></tr>
       <tr><td>See provenance for an imported image</td><td><strong>Record</strong> panel</td></tr>
       <tr><td>Export a field</td><td>File menu: <code>.vtu</code> for ParaView and FreeCAD, or <code>.csv</code>. A sequence also gets a <code>.pvd</code> that opens every frame as one animation</td></tr>
+      <tr><td>Say what force each frame was taken at</td><td><strong>Analysis</strong> panel, "Frame forces" group</td></tr>
       <tr><td>Give the exported field a scale in millimeters</td><td><strong>Analysis</strong> panel, "Scale and landmarks" group: <strong>Mark Known Length</strong>, then type its real length</td></tr>
       <tr><td>Name places to lay the field over the part by</td><td><strong>Analysis</strong> panel, "Scale and landmarks" group: <strong>Mark Landmark</strong></td></tr>
       <tr><td>Say when each frame was taken</td><td><strong>Analysis</strong> panel, "Frame times" group</td></tr>

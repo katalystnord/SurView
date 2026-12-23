@@ -1,8 +1,8 @@
 # SurView field exports, version 1
 
 **Status: approved by David, 2026-12-23.** Built in SurView: sections
-2, 3 and 4, except the values that wait on section 5 (`frame_force_N` and
-its source). Sections 5 and 6 are not built yet, on either side.
+2 to 5, with one route of section 5 left open (finding the clocks' offset
+from an event both saw). Section 6, GridForge's half, is not built yet.
 
 A measured field leaves SurView as a file and nothing else (tenet 6).
 Version 1 makes that file complete enough for GridForge to set a
@@ -201,7 +201,10 @@ the test record and takes each frame's force from it.
   time base: the offset between them is given by the user, or found from
   one event visible to both (the first frame of movement against the
   start of the force rise), and written into the file with how it was
-  found. `frame_force_join` = `time`. Not offered when the record keeps no
+  found. Built: given by the user, as what the record's clock read at
+  frame time 0. Not built: finding it from an event. A frame outside the
+  record, or beside a sample with no force, gets none; nothing is
+  extrapolated. `frame_force_join` = `time`. Not offered when the record keeps no
   time at all (a machine export with no time column, or a record from
   before TenSense kept one): the choice is shown, disabled, with that
   reason.
@@ -218,8 +221,16 @@ time works for those tests too. It is the machine's clock, never one
 TenSense vouches for, and its zero is the machine's: the offset to the
 camera's clock is found as above.
 
-**B. Typed in SurView.** A force per frame, entered by the user, for a
-test with no record SurView can read. `frame_force_source` = `typed`.
+**B. Typed in SurView.** A force per frame, entered by the user or
+pasted as a column from a spreadsheet, for a test with no record SurView
+can read. `frame_force_source` = `typed`.
+
+`frame_force_N`, `frame_force_source`, `frame_force_join` and
+`frame_force_record` are absent from a frame with no known force. The
+sentence `frame_force` is always there, and says "Not known." when it is
+not. SurView refuses a record whose force channel or frame list no longer
+matches the SHA-256 in its manifest, or whose force was commanded rather
+than measured.
 
 **C. Neither: GridForge's frame-to-time table.** When a frame carries no
 `frame_force_N`, GridForge's compare step uses an explicit table mapping

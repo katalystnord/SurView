@@ -1,0 +1,52 @@
+{
+    "application": {
+        "build": "v0.3.0-9-g506b4f7481be-dirty",
+        "name": "TenSense",
+        "version": "0.3.0"
+    },
+    "created": "2026-12-16T22:10:44Z",
+    "files": [
+        {
+            "path": "source/ro-continuous.csv",
+            "role": "source",
+            "sha256": "d05dbf333b8b84f97ca35c749e9625bbe10ac01aeb413711a0fcb95becab71d9"
+        },
+        {
+            "channel": "force",
+            "path": "channels/force.csv",
+            "role": "channel",
+            "sha256": "4d9c67563102171e6b3a650489ddcd24d172250aa3b73c08ce9ab7dea53098d9"
+        },
+        {
+            "channel": "extension",
+            "path": "channels/extension.csv",
+            "role": "channel",
+            "sha256": "3ae8047f4b7e99197b4d10bcd80394038e45f5911006a21b2fe4f5ba3ce202f2"
+        },
+        {
+            "path": "test.json",
+            "role": "metadata",
+            "sha256": "da9cdc21685d62f0fba4db7f93813e61e67d4aadbf766125d2efc68a587b9e54"
+        },
+        {
+            "path": "results/results.json",
+            "role": "results",
+            "sha256": "601ba51e309620d85324c2d3a9e98ea27f38757390a9c045353813aa9bc1c8f9"
+        },
+        {
+            "path": "results/results.csv",
+            "role": "results",
+            "sha256": "431583600d914b91b2322f5c279b8d120c50c5ac359736a5156872d56b41afb2"
+        },
+        {
+            "path": "results/curve.vtp",
+            "role": "results",
+            "sha256": "6e788d28d729519325173730c12b845467af21a8dfccfe99db24c21c3c8a3e8c"
+        }
+    ],
+    "format": "tensense-record",
+    "start": {
+        "host_utc": null
+    },
+    "version": "1.0"
+}

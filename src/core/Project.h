@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Correlation.h"
+#include "core/FrameForce.h"
 #include "core/FrameTime.h"
 #include "core/Landmark.h"
 #include "core/ReferenceUpdate.h"
@@ -39,6 +40,7 @@ struct Project
     // Where the frames' times come from. No new file version for it: a SurView
     // that does not know it measures exactly the same thing.
     FrameTimeSettings frameTimes;
+    FrameForceSettings frameForces;
 
     // Named places on the reference. No new file version, as above.
     QVector<Landmark> landmarks;
@@ -68,6 +70,9 @@ struct ProjectLoad
     // Images that are there and no longer hold the pixels they did when the
     // project was saved.
     QStringList changed;
+
+    // The test record the forces come from is not the one it was, for the log.
+    QString recordChanged;
 
     bool ok() const { return failure.isEmpty(); }
 };

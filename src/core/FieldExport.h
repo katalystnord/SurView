@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Correlation.h"
+#include "core/FrameForce.h"
 #include "core/FrameTime.h"
 #include "core/Landmark.h"
 #include "core/ImageRecord.h"
@@ -38,6 +39,13 @@ struct FieldProvenance
     FrameTime time;
     FrameTimeSource timeSource = FrameTimeSource::None;
     QString timeStatement;
+
+    // The force it was taken at, likewise (core/FrameForce.h).
+    FrameForce force;
+    QString forceSourceKey;
+    QString forceJoinKey;
+    QString forceRecord;
+    QString forceStatement;
 
     // What ties the field to the part, at export too and for the same reason:
     // the measurement does not depend on either. See core/Landmark.h.
