@@ -1102,9 +1102,16 @@ as a backlog with everything in it.
     into the point (0, 0, 0), which looks like a real point.
   - No epipolar error per measured point, no reliability for stereo points, no
     reprojection error per calibration image and no way to leave one out.
-  - The decisions, each with what others do, are David's and open: import a
-    calibration first or make one here; who removes a bad calibration image;
-    how left and right images are paired; which axes are the default.
+  - ⚑ **Calibration is made in SurView (David, 2026-12-23)**: a calibration from
+    somewhere else is a number nobody here can vouch for. The model is
+    PageLifter's, ours: a board drawn from the same definition that finds it
+    (PatternFab makes the board, its roadmap already has the entry; SurView
+    reads the board's own file, tenet 6), three marks that settle which way it
+    lies, two bars to measure after making it, several shots combined, and a
+    saved calibration that can be checked against the board later. What stereo adds: a rigid flat board, the
+    lens, the second camera, and a check on photos the calculation never saw.
+  - Still David's and open: who removes a bad calibration photo; how left and
+    right images are paired; which axes are the default.
   - **pyALDIC-3D 1.6.0, run and not only read (2026-12-23).** BSD-3-Clause,
     Python, essentially one author, seven stars, first published in July 2026.
     Two cameras, calibration through export, a guide of 14 chapters. Its own
