@@ -1026,7 +1026,7 @@ here so that the two lists above stay readable as lists of work rather than
 as a backlog with everything in it.
 
 - **Stereo and 3D.** Now the largest gap in the tool, and the engine side of it
-  is mostly done, but not the strain: see *What the engine still needs* below
+  is mostly done; what is not is under *What the engine still needs* below
   (corrected 2026-12-23). Confirmed by reading the fork rather than our own notes:
   `Calibration` (intrinsics, extrinsics, projection matrix, undistortion maps),
   `CameraCalibrator` (our port from DICe: checkerboard AND dot-target detection,
@@ -1057,7 +1057,8 @@ as a backlog with everything in it.
      needs exactly that shape and would otherwise arrive as a parallel universe
      beside the stereo one.
 
-  3. **What of the six strain components is actually MEASURED.** `POI2DS`
+  3. **What of the six strain components is actually MEASURED** (settled
+     2026-12-23: exx, eyy and exy along the surface, the other three absent). `POI2DS`
      carries a `StrainVector3D` with exx, eyy, ezz, exy, eyz and ezx, but a
      surface method cannot see through the thickness. Whether ezz is measured,
      inferred from an incompressibility assumption, or simply left zero has to
@@ -1087,22 +1088,40 @@ as a backlog with everything in it.
   Research into VIC-3D, ARAMIS, DICe, DuoDIC, pyALDIC-3D, pyvale and the iDICs
   Good Practices Guide, and a check of the fork's own source.
 
-  - ⚑ **`Strain::compute(POI2DS*)` is wrong on any surface that is not square to
-    the camera.** It fits the movement against x, y AND z, but on a surface z
-    follows from x and y, so the fit cannot tell them apart. Measured in the
-    engine, on a plate stretched by exactly 0.0100 with noise of 1 um in plane
-    and 3 um in depth: 0.0100 +- 0.0003 facing the camera, 0.0069 +- 0.0234 at
-    20 degrees, 0.0046 +- 0.0519 at 40. Fitted in the plate's own plane, the
-    same points give 0.0100 +- 0.0004 and +- 0.0006. Its ezz is noise at every
-    angle (+- 0.18). The remedy is a tangent plane, and to report the in-plane
-    components only.
-  - `Stereovision::reconstruct()` turns a failed match into the point (0, 0, 0),
-    which looks like a real point.
+  - ⚑ **Fixed 2026-12-23: surface strain was wrong on any surface not square to
+    the camera.** From the original OpenCorr, where it has been since the strain
+    was added in November 2021. `Strain::compute(POI2DS*)` fitted the movement
+    against x, y AND z, but on a surface z follows from x and y, so the fit
+    could not tell them apart. On a plate stretched by exactly 0.0100, with
+    noise of 1 um in plane and 3 um in depth: 0.0069 +- 0.0234 at 20 degrees
+    and 0.0046 +- 0.0519 at 40; its ezz was noise at every angle (+- 0.18). Now
+    fitted in the plane that touches the surface: 0.0100 +- 0.0004 and
+    +- 0.0006. ezz, eyz and ezx are not-a-number, because nothing is measured
+    across the surface, which settles item 3 above.
+  - **Fixed the same day**: `Stereovision::reconstruct()` turned a failed match
+    into the point (0, 0, 0), which looks like a real point.
   - No epipolar error per measured point, no reliability for stereo points, no
     reprojection error per calibration image and no way to leave one out.
   - The decisions, each with what others do, are David's and open: import a
     calibration first or make one here; who removes a bad calibration image;
     how left and right images are paired; which axes are the default.
+  - **pyALDIC-3D 1.6.0, run and not only read (2026-12-23).** BSD-3-Clause,
+    Python, essentially one author, seven stars, first published in July 2026.
+    Two cameras, calibration through export, a guide of 14 chapters. Its own
+    self-test and its real sample both ran. On that sample (4348 points, strain
+    up to 0.26) our corrected surface strain and theirs differ by a median of
+    0.0002 and by under 0.0014 at 90 per cent of the points, though the two
+    average over differently shaped neighborhoods.
+    - Worth learning from: a median distance from the epipolar lines, checked on
+      every run, which noticed one camera turned by 0.05 degrees vertically; a
+      check of where the lens model is extrapolated, drawn on the image; a
+      verification pair the calibration never saw; reasons for lost points with
+      a likely cause.
+    - What it does not do: no noise floor or uncertainty for any point, on
+      screen or in its files. And the same camera turned 0.3 degrees SIDEWAYS
+      passed without a word while every depth came out 13 mm short of 800. The
+      epipolar distance cannot see that direction, for anyone, so ours has to
+      say so and offer a known length as the check that can.
   - Test data that may ship: DuoDIC's sample set (Apache-2.0 repository), a
     speckled cylinder on a stage. The Stereo-DIC Challenge states no license.
 
