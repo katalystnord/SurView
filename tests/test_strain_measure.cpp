@@ -51,7 +51,7 @@ CorrelationSettings baseSettings()
     settings.convergence = 0.001;
 
     settings.strainEnabled = true;
-    // Three grid steps across, which holds 29 points at this spacing -- an
+    // Three grid steps across, which holds 25 points at this spacing -- an
     // ordinary choice, not one tuned until the test passed.
     settings.strainRadius = 36.0;
     settings.strainMinPoints = 6;
@@ -114,6 +114,8 @@ private slots:
     void the_run_reports_the_subregion_and_measure_it_actually_used();
     void no_strain_is_reported_where_the_displacement_it_describes_was_not();
     void the_points_left_out_of_every_fit_are_the_ones_that_correlated_too_poorly();
+    void the_reach_of_an_interior_fit_is_the_farthest_point_the_panel_counts();
+    void a_fit_the_engine_took_outside_the_subregion_says_how_far_it_reached();
 };
 
 void TestStrainMeasure::a_rigid_translation_is_not_a_strain()
@@ -331,6 +333,85 @@ void TestStrainMeasure::no_strain_is_reported_where_the_displacement_it_describe
     // And the count the run reports can no longer exceed the count it is
     // reported against, which is what made the defect visible.
     QVERIFY(result.strainFitted <= result.converged);
+}
+
+namespace {
+
+// Farthest lattice point strictly closer than `radius`: worked out here, not
+// asked of core/StrainFit.h, so the two are independent accounts of one rule.
+double farthestInside(double radius, int step)
+{
+    double farthest = 0.0;
+    for (int i = 0; i * step < radius; i++) {
+        for (int j = 0; j * step < radius; j++) {
+            const double distance = std::hypot(double(i * step), double(j * step));
+            if (distance < radius)
+                farthest = std::max(farthest, distance);
+        }
+    }
+    return farthest;
+}
+
+}  // namespace
+
+void TestStrainMeasure::the_reach_of_an_interior_fit_is_the_farthest_point_the_panel_counts()
+{
+    // ⚑ THE CASE THAT HOLDS OUR COUNT TO THE ENGINE'S. 36 px on a 12 px step
+    // puts lattice points exactly on the radius, which is where the panel and
+    // the engine disagreed until 2026-12-23: the panel counted them, the engine
+    // never used them, and at the defaults that was 81 points stated for 69
+    // fitted. 37 px takes them in, so the same case sees both sides.
+    //
+    // NEGATIVE CHECKS (2026-12-23), each red: the engine made to report the
+    // radius as its reach, and our count put back to including the boundary.
+    for (double radius : {36.0, 37.0}) {
+        CorrelationSettings settings = baseSettings();
+        settings.strainRadius = radius;
+        const CorrelationResult result = runOnce(settings);
+
+        const double expected = farthestInside(radius, settings.gridStep);
+        double farthest = 0.0;
+        int atFullReach = 0;
+        for (const CorrelationPoint &point : result.points) {
+            if (!point.strainFitted) {
+                QVERIFY2(std::isnan(point.strainReach),
+                         "a point with no fit states how far its fit reached");
+                continue;
+            }
+            farthest = std::max(farthest, double(point.strainReach));
+            if (std::abs(double(point.strainReach) - expected) < 1e-3)
+                atFullReach++;
+        }
+        QVERIFY2(std::abs(farthest - expected) < 1e-3,
+                 qPrintable(QStringLiteral("radius %1: a fit reached %2 px, expected %3")
+                                .arg(radius).arg(farthest).arg(expected)));
+        QVERIFY(atFullReach > 50);
+        // And the gauge the panel states runs along an axis to the same edge.
+        QCOMPARE(gridPointsInSubregion(radius, settings.gridStep), radius > 36.0 ? 29 : 25);
+    }
+}
+
+void TestStrainMeasure::a_fit_the_engine_took_outside_the_subregion_says_how_far_it_reached()
+{
+    // A subregion holding one point, and a fit that needs five: the engine
+    // fetches the nearest five instead. The strain it returns looks like any
+    // other, and the reach is the only thing in the result that says it was
+    // averaged over more ground than the radius beside it.
+    CorrelationSettings settings = baseSettings();
+    settings.strainRadius = 6.0;
+    settings.strainMinPoints = 5;
+    const CorrelationResult result = runOnce(settings);
+
+    QVERIFY(result.strainFitted > 100);
+    int fitted = 0;
+    for (const CorrelationPoint &point : result.points) {
+        if (!point.strainFitted)
+            continue;
+        fitted++;
+        QVERIFY2(double(point.strainReach) >= double(settings.gridStep),
+                 qPrintable(QStringLiteral("reach %1 px").arg(point.strainReach)));
+    }
+    QCOMPARE(fitted, result.strainFitted);
 }
 
 QTEST_MAIN(TestStrainMeasure)

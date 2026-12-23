@@ -640,7 +640,7 @@ void TestSequenceRunner::re_anchoring_does_not_change_the_answer_on_a_specimen_t
 
     // The later frames, each measured against the one before it.
     for (int frame = 1; frame < 3; frame++) {
-        double worst = 0.0, worstStrain = 0.0, sum = 0.0;
+        double worst = 0.0, worstStrain = 0.0, worstReach = 0.0, sum = 0.0;
         int compared = 0, strainCompared = 0;
         for (const CorrelationPoint &a : anchored.at(frame).points) {
             if (!a.converged)
@@ -656,6 +656,13 @@ void TestSequenceRunner::re_anchoring_does_not_change_the_answer_on_a_specimen_t
                     worstStrain = std::max({worstStrain, double(std::abs(a.exx - f.exx)),
                                             double(std::abs(a.eyy - f.eyy)),
                                             double(std::abs(a.exy - f.exy))});
+                    // Fitted at the original positions, so it reaches as far.
+                    // Not-a-number would slip through a max, so it is refused.
+                    // NEGATIVE CHECK (2026-12-23): red with the reach of the
+                    // fit on the original positions not handed back.
+                    QVERIFY(a.strainReach > 0.f && f.strainReach > 0.f);
+                    worstReach = std::max(worstReach,
+                                          double(std::abs(a.strainReach - f.strainReach)));
                     strainCompared++;
                 }
             }
@@ -670,6 +677,7 @@ void TestSequenceRunner::re_anchoring_does_not_change_the_answer_on_a_specimen_t
         QVERIFY2(sum / compared < 0.005, qPrintable(QString::number(sum / compared)));
         QVERIFY2(worst < 0.03, qPrintable(QString::number(worst)));
         QVERIFY2(worstStrain < 5e-4, qPrintable(QString::number(worstStrain)));
+        QVERIFY2(worstReach < 1e-3, qPrintable(QString::number(worstReach)));
     }
 }
 

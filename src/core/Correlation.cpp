@@ -882,8 +882,10 @@ void CorrelationRunner::run()
                 emit progress(start + count, total, stageName);
             }
             if (!m_seeding.isEmpty()) {
-                for (int i = 0; i < total; i++)
+                for (int i = 0; i < total; i++) {
                     queue[size_t(i)].strain = fitted[size_t(i)].strain;
+                    queue[size_t(i)].strain_reach = fitted[size_t(i)].strain_reach;
+                }
             }
 
             result.strainRequested = true;
@@ -1007,6 +1009,7 @@ void CorrelationRunner::run()
                         point.exx = poi.strain.exx;
                         point.eyy = poi.strain.eyy;
                         point.exy = poi.strain.exy;
+                        point.strainReach = poi.strain_reach;
                         result.strainFitted++;
                     }
                 } else {

@@ -33,16 +33,18 @@ QString strainMeasureName(StrainMeasure measure)
     return QString();
 }
 
+bool usedByStrainFit(double dx, double dy, double radius)
+{
+    return dx * dx + dy * dy < radius * radius;
+}
+
 int gridPointsInSubregion(double radius, int gridStep)
 {
     if (gridStep <= 0 || radius < 0.0)
         return 0;
 
     // Counted, not estimated. The lattice is walked out to the furthest ring
-    // the radius can touch and each point tested against the radius itself,
-    // in the squared form the engine's own search uses -- so a point sitting
-    // exactly on the boundary lands on the same side here as it does there.
-    const double squaredRadius = radius * radius;
+    // the radius can touch and each point tested against the radius itself.
     const int reach = int(std::floor(radius / gridStep));
 
     int inside = 0;
@@ -50,7 +52,7 @@ int gridPointsInSubregion(double radius, int gridStep)
         for (int column = -reach; column <= reach; column++) {
             const double dx = double(column) * gridStep;
             const double dy = double(row) * gridStep;
-            if (dx * dx + dy * dy <= squaredRadius)
+            if (usedByStrainFit(dx, dy, radius))
                 inside++;
         }
     }

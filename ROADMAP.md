@@ -508,6 +508,21 @@ a design pass first.
 Things that change a measurement, or that everything after them depends on.
 Understood well enough to start, large enough to need their own care.
 
+- **Field export, version 1** (`docs/specs/field-export-v1.md`, approved
+  2026-12-23), so GridForge can set a CalculiX prediction beside a measured
+  field. Every part is additive to today's files. In order:
+
+  1. ~~**The settings as values a program can read**, and how far each strain
+     fit reached.~~ DONE 2026-12-23. ⚑ Found on the way: the panel, the
+     subregion drawing and the strain gauge length counted points exactly on
+     the subregion radius, which the engine never uses. At the defaults that
+     was 81 points and an 83 px gauge stated for 69 and 73. The strains were
+     never affected, only what was said about them.
+  2. **Export Sequence**: one file per frame plus a `.pvd`, each frame with its
+     time where one is known.
+  3. **A physical scale** from the known length, and **named landmarks**.
+  4. **A force for each frame**, from the TenSense test record or typed.
+
 - **Glare on the specimen itself.** Left over from decision 4. The first step
   is DONE (2026-10-10): every point carries the share of its reference subset
   at the darkest or brightest value the image holds (`core/Clipping.h`),

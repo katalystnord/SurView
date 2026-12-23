@@ -17,6 +17,7 @@
 #include <vtkErrorCode.h>
 #include <vtkFieldData.h>
 #include <vtkFloatArray.h>
+#include <vtkIntArray.h>
 #include <vtkNew.h>
 #include <vtkPointData.h>
 #include <vtkPoints.h>
@@ -54,6 +55,47 @@ void state(vtkUnstructuredGrid *grid, const char *name, const QString &value)
     array->SetName(name);
     array->InsertNextValue(value.toStdString());
     grid->GetFieldData()->AddArray(array);
+}
+
+// The same facts for a program: one value under its own name, with its type.
+// The names and meanings are docs/specs/field-export-v1.md, section 2.
+constexpr int kFormatVersion = 1;
+
+void stateInt(vtkUnstructuredGrid *grid, const char *name, int value)
+{
+    vtkNew<vtkIntArray> array;
+    array->SetName(name);
+    array->InsertNextValue(value);
+    grid->GetFieldData()->AddArray(array);
+}
+
+void stateFloat(vtkUnstructuredGrid *grid, const char *name, double value)
+{
+    vtkNew<vtkFloatArray> array;
+    array->SetName(name);
+    array->InsertNextValue(float(value));
+    grid->GetFieldData()->AddArray(array);
+}
+
+// Never translated, unlike strainMeasureName(): a program matches on it.
+QString strainMeasureKey(StrainMeasure measure)
+{
+    switch (measure) {
+    case StrainMeasure::Cauchy:
+        return QStringLiteral("cauchy");
+    case StrainMeasure::GreenLagrange:
+        return QStringLiteral("green_lagrange");
+    }
+    return QString();
+}
+
+// What the reach array is, for both files.
+QString strainReachStatement()
+{
+    return QObject::tr("strain_fit_reach_px is the distance from each point to "
+                       "the farthest point its strain was fitted from. Where it "
+                       "is beyond the subregion radius, the subregion held too "
+                       "few points and the nearest ones were used instead.");
 }
 
 vtkSmartPointer<vtkFloatArray> namedArray(const char *name, int components,
@@ -173,6 +215,7 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     auto exx = namedArray("strain_exx", 1, count);
     auto eyy = namedArray("strain_eyy", 1, count);
     auto exy = namedArray("strain_exy", 1, count);
+    auto reach = namedArray("strain_fit_reach_px", 1, count);
 
     for (vtkIdType i = 0; i < count; i++) {
         const CorrelationPoint &point = result.points.at(mesh.pointSource.at(int(i)));
@@ -208,6 +251,7 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
             exx->SetTuple1(i, fitted ? point.exx : nothing);
             eyy->SetTuple1(i, fitted ? point.eyy : nothing);
             exy->SetTuple1(i, fitted ? point.exy : nothing);
+            reach->SetTuple1(i, fitted ? point.strainReach : nothing);
         }
     }
 
@@ -230,6 +274,7 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
         grid->GetPointData()->AddArray(exx);
         grid->GetPointData()->AddArray(eyy);
         grid->GetPointData()->AddArray(exy);
+        grid->GetPointData()->AddArray(reach);
     }
 
     // --- how it was made ----------------------------------------------------
@@ -274,13 +319,14 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
           withStrain
               ? QObject::tr("%1, fitted over a %2 px subregion from at least %3 "
                             "points, excluding any point correlating below %4. "
-                            "Fitted at %5 of %6 points.")
-                    .arg(strainMeasureName(result.strainMeasure))
-                    .arg(result.strainRadius, 0, 'g', 4)
-                    .arg(settings.strainMinPoints)
-                    .arg(double(kStrainFitCorrelationFloor), 0, 'g', 2)
-                    .arg(result.strainFitted)
-                    .arg(result.total())
+                            "Fitted at %5 of %6 points. ")
+                        .arg(strainMeasureName(result.strainMeasure))
+                        .arg(result.strainRadius, 0, 'g', 4)
+                        .arg(settings.strainMinPoints)
+                        .arg(double(kStrainFitCorrelationFloor), 0, 'g', 2)
+                        .arg(result.strainFitted)
+                        .arg(result.total())
+                    + strainReachStatement()
               : QObject::tr("Not fitted."));
 
     // How far the values are averaged across the specimen: the other half of
@@ -326,6 +372,23 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
               .arg(result.secondsElapsed, 0, 'f', 2)
               .arg(result.cancelled ? QObject::tr(", run stopped early")
                                     : QString()));
+
+    // --- the same, for a program --------------------------------------------
+    stateInt(grid, "format_version", kFormatVersion);
+    state(grid, "coordinates", QStringLiteral("reference_px_y_down"));
+    stateInt(grid, "subset_radius_px", settings.subsetRadius);
+    stateInt(grid, "grid_step_px", settings.gridStep);
+    if (provenance.frame > 0)
+        stateInt(grid, "frame", provenance.frame);
+    // Absent when strain was not fitted, like the arrays they describe.
+    if (withStrain) {
+        state(grid, "strain_measure", strainMeasureKey(result.strainMeasure));
+        state(grid, "strain_shear", QStringLiteral("tensor"));
+        state(grid, "strain_fit", QStringLiteral("plane"));
+        stateFloat(grid, "strain_fit_radius_px", result.strainRadius);
+        stateInt(grid, "strain_fit_min_points", settings.strainMinPoints);
+        stateFloat(grid, "strain_fit_zncc_floor", double(kStrainFitCorrelationFloor));
+    }
 
     // --- write --------------------------------------------------------------
     vtkNew<vtkXMLUnstructuredGridWriter> writer;
@@ -426,13 +489,14 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                                    "from at least %3 points, excluding any "
                                    "point correlating below %4. Fitted at %5 of "
                                    "%6 points. Strain is FITTED from the "
-                                   "neighbours of a point, not measured at it.")
-                           .arg(strainMeasureName(result.strainMeasure))
-                           .arg(result.strainRadius, 0, 'g', 4)
-                           .arg(settings.strainMinPoints)
-                           .arg(double(kStrainFitCorrelationFloor), 0, 'g', 2)
-                           .arg(result.strainFitted)
-                           .arg(result.total())
+                                   "neighbours of a point, not measured at it. ")
+                               .arg(strainMeasureName(result.strainMeasure))
+                               .arg(result.strainRadius, 0, 'g', 4)
+                               .arg(settings.strainMinPoints)
+                               .arg(double(kStrainFitCorrelationFloor), 0, 'g', 2)
+                               .arg(result.strainFitted)
+                               .arg(result.total())
+                           + strainReachStatement()
                      : QObject::tr("strain: not fitted."));
     csvNote(out, QObject::tr("spatial resolution: %1")
                      .arg(averagingStatement(result, settings)));
@@ -478,7 +542,7 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
     // distinction the .vtu makes by omitting the arrays.
     if (withStrain) {
         columns << QStringLiteral("exx") << QStringLiteral("eyy")
-                << QStringLiteral("exy");
+                << QStringLiteral("exy") << QStringLiteral("strain_fit_reach_px");
     }
     out << columns.join(QLatin1Char(',')) << '\n';
 
@@ -514,7 +578,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
         if (withStrain) {
             row << csvValue(point.strainFitted, double(point.exx))
                 << csvValue(point.strainFitted, double(point.eyy))
-                << csvValue(point.strainFitted, double(point.exy));
+                << csvValue(point.strainFitted, double(point.exy))
+                << csvValue(point.strainFitted, double(point.strainReach));
         }
         out << row.join(QLatin1Char(',')) << '\n';
     }

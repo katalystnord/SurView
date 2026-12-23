@@ -16,9 +16,10 @@
 //
 // NEGATIVE CHECK (2026-10-07), four mutations, each caught:
 //   - the subset without its centre pixel (2r): 5 cases red.
-//   - 2R in place of the lattice span: ONE case red, the lopsided one. At the
-//     default 25 px on a 5 px step the two agree exactly, so the headline
-//     case cannot see it -- a fixture that agrees with itself.
+//   - 2R in place of the lattice span: ONE case red, the lopsided one, while
+//     this file still counted a point on the radius itself as inside. Since
+//     2026-12-23 it does not, as the engine never did, and the headline case at
+//     the default 25 px on a 5 px step sees it too.
 //   - dropping the check for the engine reaching outside the subregion: 1 red.
 //   - a gauge stated for a subregion holding only its centre: 1 red.
 // Against a stub returning zero and empty text, two cases pass either way:
@@ -51,9 +52,12 @@ void TestSpatialResolution::a_displacement_is_averaged_over_its_whole_subset_cen
 
 void TestSpatialResolution::a_strain_gauge_spans_its_outermost_fitted_points_plus_one_subset()
 {
-    // 25 px at a 5 px step reaches five steps out each way: 50 px between the
-    // outermost points, and each of those is itself a 33 px average.
-    QCOMPARE(strainGaugeLength(25.0, 5, 16), 83);
+    // 25 px at a 5 px step reaches FOUR steps out each way, since the engine
+    // leaves out a point exactly on the radius: 40 px between the outermost
+    // points, and each of those is itself a 33 px average. Any wider and the
+    // fifth step is in.
+    QCOMPARE(strainGaugeLength(25.0, 5, 16), 73);
+    QCOMPARE(strainGaugeLength(25.1, 5, 16), 83);
 }
 
 void TestSpatialResolution::a_radius_between_grid_points_reaches_only_the_points_inside_it()
@@ -69,18 +73,19 @@ void TestSpatialResolution::a_subregion_holding_only_its_centre_states_no_strain
     // A plane cannot be fitted through one point, so there is no length to
     // state, and stating one subset would claim a strain was measured.
     QCOMPARE(strainGaugeLength(4.0, 5, 16), 0);
+    QCOMPARE(strainGaugeLength(5.0, 5, 16), 0);
 }
 
 void TestSpatialResolution::a_subregion_the_engine_would_reach_outside_states_no_length()
 {
-    // 5 px at a 5 px step holds 5 points; asked for 9, the engine fetches the
+    // 6 px at a 5 px step holds 5 points; asked for 9, the engine fetches the
     // nearest 9 from wherever they are, so the subregion is not what is
     // averaged over and its length must not be stated as though it were.
-    const QString note = strainResolutionNote(5.0, 5, 16, 9);
+    const QString note = strainResolutionNote(6.0, 5, 16, 9);
     QVERIFY2(!note.contains(QLatin1String("43 px")), qPrintable(note));
     QVERIFY2(note.contains(QLatin1String("outside")), qPrintable(note));
 
-    const QString enough = strainResolutionNote(5.0, 5, 16, 5);
+    const QString enough = strainResolutionNote(6.0, 5, 16, 5);
     QVERIFY2(enough.contains(QLatin1String("43 px")), qPrintable(enough));
 }
 
@@ -92,8 +97,8 @@ void TestSpatialResolution::the_note_says_the_length_is_averaged_over_not_resolv
              qPrintable(displacement));
 
     const QString strain = strainResolutionNote(25.0, 5, 16, 5);
-    QVERIFY2(strain.contains(QLatin1String("83 px")), qPrintable(strain));
-    QVERIFY2(strain.contains(QLatin1String("50 px")), qPrintable(strain));
+    QVERIFY2(strain.contains(QLatin1String("73 px")), qPrintable(strain));
+    QVERIFY2(strain.contains(QLatin1String("40 px")), qPrintable(strain));
     QVERIFY2(strain.contains(QLatin1String("not the smallest")), qPrintable(strain));
 }
 

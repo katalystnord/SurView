@@ -1,6 +1,7 @@
 #include "core/SubsetOverlay.h"
 
 #include "core/PoiGrid.h"
+#include "core/StrainFit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -47,18 +48,17 @@ SubsetOverlay subsetOverlayAt(double x, double y, int imageWidth, int imageHeigh
     overlay.hasSubregion = true;
     overlay.subregionRadius = strainRadius;
 
-    // The same lattice walk gridPointsInSubregion() counts, in the same squared
-    // form, so the dots on the picture and the number in the panel cannot
-    // disagree about the same subregion. What is dropped here and not there is
-    // only what the run itself would drop: a point off the grid's extent, or one
-    // the region excludes.
-    const double squaredRadius = strainRadius * strainRadius;
+    // The same lattice walk gridPointsInSubregion() counts, by the same rule,
+    // so the dots on the picture and the number in the panel cannot disagree
+    // about the same subregion. What is dropped here and not there is only what
+    // the run itself would drop: a point off the grid's extent, or one the
+    // region excludes.
     const int reach = int(std::floor(strainRadius / gridStep));
     for (int row = -reach; row <= reach; row++) {
         for (int column = -reach; column <= reach; column++) {
             const double dx = double(column) * gridStep;
             const double dy = double(row) * gridStep;
-            if (dx * dx + dy * dy > squaredRadius)
+            if (!usedByStrainFit(dx, dy, strainRadius))
                 continue;
 
             const double px = overlay.centreX + dx;

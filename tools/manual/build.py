@@ -1749,6 +1749,25 @@ part4_body = """
     guess and does not draw the field mirrored without any way to notice.
   </p>
 
+  <h2>Said twice: once for a person, once for a program</h2>
+  <p>
+    The <code>.vtu</code> file states how it was made in sentences, and
+    beside them it states the facts another program needs as plain values
+    under fixed names: the subset radius, the grid step, the frame number,
+    and exactly how strain was fitted. A program that sets a simulation
+    beside the measurement has to average its prediction over the same
+    ground, and it cannot read a sentence to find out what that ground was.
+  </p>
+  <p>
+    One of them is a number for every point. Where the strain subregion
+    held too few points, the fit used the nearest ones instead, however far
+    away they were, and that strain is averaged over more of the specimen
+    than the stated radius. <code>strain_fit_reach_px</code> gives the
+    distance to the farthest point each fit used, in both the
+    <code>.vtu</code> and the <code>.csv</code>: a value beyond the
+    subregion radius marks such a point.
+  </p>
+
   <h2>Provenance travels with the file, captured at the moment that matters</h2>
   <p>
     A trustworthy result carries an account of how it was made: both
@@ -2101,7 +2120,7 @@ part5_body = """
     fitted from the points inside the strain subregion, each of which is
     itself a subset's average, so it covers the span between the outermost
     points the fit uses plus one subset: the <em>virtual strain gauge</em>,
-    83 px at the defaults. Both lengths are the scale of the averaging, not
+    73 px at the defaults. Both lengths are the scale of the averaging, not
     the smallest feature that is measured at full size. A feature at that
     scale is measured, but smaller than it is: on a displacement wave of
     known size, a 33 px subset keeps 90 per cent of its amplitude only once

@@ -174,7 +174,7 @@ void TestSubsetOverlay::the_points_drawn_are_the_ones_the_panel_counts()
     // two statements of one number that can disagree are worse than one.
     //
     // NEGATIVE CHECK: taking the subregion as a SQUARE rather than a circle
-    // reads 81 points against the panel's 49, and this goes red.
+    // reads 81 points against the panel's 45, and this goes red.
     //
     // ⚑ WHAT IT DOES NOT CATCH, checked and recorded rather than assumed:
     // rounding the lattice reach UP instead of down changes nothing at all,
@@ -366,10 +366,11 @@ void TestSubsetOverlay::a_neighbour_exactly_on_the_grids_own_edge_is_one_of_its_
     QVERIFY(extent.valid);
     QCOMPARE(extent.step, step);
 
+    // The radius is half a pixel more: a point exactly ON it is not used.
     const double reach = 2.0;
     const SubsetOverlay near =
         overlayAt(double(extent.firstX) + reach, double(extent.firstY) + reach,
-                  16, step, true, reach);
+                  16, step, true, reach + 0.5);
     QVERIFY(near.valid && near.hasSubregion);
 
     bool touchesFirstX = false;
@@ -388,7 +389,7 @@ void TestSubsetOverlay::a_neighbour_exactly_on_the_grids_own_edge_is_one_of_its_
     // The far bounds are a separate pair of comparisons in the code.
     const SubsetOverlay far =
         overlayAt(double(extent.lastX) - reach, double(extent.lastY) - reach,
-                  16, step, true, reach);
+                  16, step, true, reach + 0.5);
     QVERIFY(far.valid && far.hasSubregion);
 
     bool touchesLastX = false;
@@ -420,9 +421,12 @@ void TestSubsetOverlay::a_strain_subregion_of_exactly_no_radius_is_not_a_subregi
     const SubsetOverlay negative = overlayAt(320.0, 240.0, 16, 10, true, -5.0);
     QVERIFY2(!negative.hasSubregion, "nor is one of negative radius");
 
-    // One step across is the smallest that holds anything beyond the centre.
-    const SubsetOverlay small = overlayAt(320.0, 240.0, 16, 10, true, 10.0);
-    QVERIFY2(small.hasSubregion, "a subregion one grid step across is drawn");
+    // Just past one step is the smallest that holds anything beyond the
+    // centre: at one step exactly the engine uses none of the four around it.
+    const SubsetOverlay exact = overlayAt(320.0, 240.0, 16, 10, true, 10.0);
+    QCOMPARE(int(exact.neighbours.size()), 1);
+    const SubsetOverlay small = overlayAt(320.0, 240.0, 16, 10, true, 10.5);
+    QVERIFY2(small.hasSubregion, "a subregion just over one grid step is drawn");
     QVERIFY2(small.neighbours.size() > 1, "and holds more than its own centre");
 }
 

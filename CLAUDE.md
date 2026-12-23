@@ -172,7 +172,15 @@ invisible unless deliberately surfaced, and that this codebase now handles:
   to a KNN search for the nearest N points, however far outside the subregion
   they lie, and returns a field that looks exactly as complete as a good one.
   `core/StrainFit.h` counts the lattice points a subregion actually holds and
-  the Analysis panel says so live, while the numbers are being chosen.
+  the Analysis panel says so live, while the numbers are being chosen. After a
+  run, each point carries how far its fit really reached (`strainReach`, from
+  the fork's `POI2D::strain_reach`), exported as `strain_fit_reach_px`.
+- ⚑ **A point exactly ON the subregion radius is not used.** The engine keeps
+  `distance < radius`, and until 2026-12-23 our count said `<=` with a comment
+  crediting nanoflann for it: at the defaults the panel, the drawing and the
+  gauge length stated 81 points and 83 px where the fit used 69 and 73.
+  `usedByStrainFit()` is the one rule now, and a case holds it to the reach the
+  engine reports rather than to a comment.
 - **Points correlating below 0.9 are excluded from every fit** (the engine's own
   default). Stated in the panel and counted in the run report, because a sparse
   strain map over a dense displacement map otherwise reads as a fault.
@@ -791,12 +799,12 @@ Rules, each with a case and a negative check:
 
 Two things found by looking at the screen, neither by a test:
 
-- ⚑ **The subregion was a solid magenta blob.** 81 points at a 5 px step drawn
+- ⚑ **The subregion was a solid magenta blob.** 69 points at a 5 px step drawn
   as screen-sized dots merged into a disc that hid both the speckle underneath
   and the circle around it -- a correct drawing, unreadable. Marks are now
   crosses sized in IMAGE pixels, so they cannot touch at any zoom, and they are
   drawn only while the grid is at least 5 widget px open. At a view fitted to
-  the window a whole neighbourhood is 43 px wide, and 81 marks in 43 px is
+  the window a whole neighbourhood is 43 px wide, and 69 marks in 43 px is
   unreadable however they are drawn; they appear as the view is zoomed in, and
   the panel's count is exact either way. The gate measures the spacing through
   the renderer's own projection, never through a second copy of the camera
@@ -1092,6 +1100,13 @@ not re-deriving, plus one trap:
   STARTS, not read back from the panel at export time: the panel keeps taking
   input after a run finishes, and reading it later writes a file stating, with
   a SHA-256 beside it, a configuration that never measured anything.
+
+**The facts a comparison must reproduce are values as well as sentences**
+(2026-12-23): `format_version`, the subset radius, grid step, frame and the
+whole strain fit, as typed field data named in `docs/specs/field-export-v1.md`,
+section 2. The sentences are for people and may be reworded or translated; the
+names and values are a contract with other programs, so change them only with
+the spec. A value the run has no answer to is absent, never a placeholder.
 
 Provenance is not greppable, and that is a property of the format rather than
 an oversight: the file is written in binary mode, so field data is base64 and

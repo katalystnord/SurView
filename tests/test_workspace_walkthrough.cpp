@@ -75,6 +75,7 @@
 #include <vtkAxis.h>
 #include <vtkChartXY.h>
 #include <vtkFieldData.h>
+#include <vtkIntArray.h>
 #include <vtkRenderWindow.h>
 #include <vtkTextProperty.h>
 #include <vtkTextRenderer.h>
@@ -862,7 +863,14 @@ void TestWorkspaceWalkthrough::the_panel_warns_when_the_strain_subregion_cannot_
 
     // And it goes away again when the settings become satisfiable, rather than
     // staying up as permanent background noise.
+    //
+    // ⚑ Not yet at a radius of exactly one grid step: the engine uses none of
+    // the four points sitting ON it, finds one, and fetches the rest from
+    // outside. Until 2026-12-23 the panel counted those four and said nothing.
     strainMinimum->setValue(4);
+    QVERIFY2(somethingOnScreenSays(&window, QStringLiteral("nearest")),
+             "a subregion holding only its own centre drew no warning");
+    strainRadius->setValue(20.5);
     QVERIFY2(!somethingOnScreenSays(&window, QStringLiteral("nearest")),
              "the warning stayed up after the settings were made satisfiable");
 }
@@ -2201,6 +2209,17 @@ void TestWorkspaceWalkthrough::exporting_a_sequence_writes_one_numbered_file_for
     // Numbered so that they sort into frame order as filenames, which is how
     // ParaView groups them: unpadded, frame 10 would open before frame 2.
     QVERIFY(precedesInSequence(written.at(0), written.at(1)));
+
+    // And each says which frame it is, one-based like the run log beside it.
+    for (int i = 0; i < 2; i++) {
+        vtkNew<vtkXMLUnstructuredGridReader> reader;
+        reader->SetFileName(dir.filePath(written.at(i)).toLocal8Bit().constData());
+        reader->Update();
+        auto *frame = vtkIntArray::SafeDownCast(
+            reader->GetOutput()->GetFieldData()->GetAbstractArray("frame"));
+        QVERIFY2(frame, "an exported frame does not say which frame it is");
+        QCOMPARE(int(frame->GetValue(0)), i + 1);
+    }
 }
 
 

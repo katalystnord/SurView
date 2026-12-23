@@ -1105,11 +1105,11 @@ void ImageViewport::refreshSettingsPreview()
         // drawn only while the grid is open enough on screen to tell them apart.
         //
         // Both halves were found by looking at the screen. As screen-sized dots
-        // the 81 points of a 25 px subregion at a 5 px step merged into one
+        // the 69 points of a 25 px subregion at a 5 px step merged into one
         // solid magenta disc, hiding the speckle underneath and the circle
         // around it. Sized in image pixels they can no longer touch, but at a
         // view fitted to the window that whole neighbourhood is 43 px wide, and
-        // 81 marks in 43 px is unreadable however they are drawn. So they
+        // 69 marks in 43 px is unreadable however they are drawn. So they
         // appear as the view is zoomed in, and until then the circle and the
         // count on the panel say what the picture cannot.
         const double arm = std::max(0.5, std::min(m_previewGridStep * 0.3, 3.0));

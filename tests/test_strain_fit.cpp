@@ -19,6 +19,14 @@
 //   - `a_nonsense_grid_step_counts_nothing_rather_than_dividing_by_zero` passes
 //     against a function that counts nothing at all. It guards a crash, not an
 //     answer.
+//
+// ⚑ CORRECTED 2026-12-23. This file used to pin a point exactly on the radius
+// as INSIDE, saying nanoflann keeps it. It does not: RadiusResultSet::addPoint()
+// asks `dist < radius`, and a probe at the defaults (25 px, 5 px step) finds 69
+// points where the panel stated 81. The cases below were changed first and
+// watched go red against the inclusive count. What holds the rule to the engine
+// rather than to this comment is test_strain_measure's
+// `the_reach_of_an_interior_fit_is_the_farthest_point_the_panel_counts`.
 
 #include "core/StrainFit.h"
 
@@ -31,14 +39,14 @@ class TestStrainFit : public QObject
 private slots:
     void the_centre_point_counts_toward_what_the_fit_can_see();
     void a_subregion_holds_the_lattice_points_inside_it();
-    void a_point_exactly_on_the_boundary_is_inside();
+    void a_point_exactly_on_the_boundary_is_outside_as_it_is_to_the_engine();
     void a_subregion_covering_one_step_is_too_small();
     void an_exactly_sufficient_subregion_draws_no_warning();
     void the_warning_names_what_the_engine_will_do_instead();
     void the_warning_speaks_for_the_best_case_only();
     void a_nonsense_grid_step_counts_nothing_rather_than_dividing_by_zero();
     void every_offered_strain_measure_has_a_name();
-    void a_subregion_of_no_radius_holds_its_centre_and_nothing_else();
+    void a_subregion_of_no_radius_holds_nothing_as_the_engine_finds_nothing();
 };
 
 void TestStrainFit::the_centre_point_counts_toward_what_the_fit_can_see()
@@ -52,40 +60,42 @@ void TestStrainFit::the_centre_point_counts_toward_what_the_fit_can_see()
 
 void TestStrainFit::a_subregion_holds_the_lattice_points_inside_it()
 {
-    // Step 10, radius 10: the centre and its four edge-sharing neighbours.
+    // Step 10, radius 11: the centre and its four edge-sharing neighbours.
     // The diagonal ones are 14.1 px away and fall outside.
-    QCOMPARE(gridPointsInSubregion(10.0, 10), 5);
+    QCOMPARE(gridPointsInSubregion(11.0, 10), 5);
 
     // Widen past the diagonal and they arrive: 3x3 minus nothing.
     QCOMPARE(gridPointsInSubregion(15.0, 10), 9);
 
-    // Radius 20 is two steps: the 3x3 block, plus the four points two steps
+    // Radius 21 is just past two steps: the 3x3 block, plus the four points two steps
     // out along the axes. The ones two steps out diagonally, and the knight's
     // moves at 22.4 px, are outside. 9 + 4 = 13.
-    QCOMPARE(gridPointsInSubregion(20.0, 10), 13);
+    QCOMPARE(gridPointsInSubregion(21.0, 10), 13);
 }
 
-void TestStrainFit::a_point_exactly_on_the_boundary_is_inside()
+void TestStrainFit::a_point_exactly_on_the_boundary_is_outside_as_it_is_to_the_engine()
 {
-    // nanoflann's radius search keeps points at exactly the radius, so a
-    // subregion of exactly one step does include the four neighbours at one
-    // step. Off-by-one here would move the warning by a whole ring of points.
-    QCOMPARE(gridPointsInSubregion(12.0, 12), 5);
-    QCOMPARE(gridPointsInSubregion(11.999, 12), 1);
+    // nanoflann's radius search keeps points strictly CLOSER than the radius,
+    // so a subregion of exactly one step holds only its centre. Off by one
+    // here moves the warning by a whole ring of points, and a radius that is a
+    // whole number of steps is the ordinary choice: it is the default.
+    QCOMPARE(gridPointsInSubregion(12.0, 12), 1);
+    QCOMPARE(gridPointsInSubregion(12.001, 12), 5);
+    QCOMPARE(gridPointsInSubregion(25.0, 5), 69);
 }
 
 void TestStrainFit::a_subregion_covering_one_step_is_too_small()
 {
     // Five points, and the fit wants six: the engine will abandon the
     // subregion and take the nearest six instead, wherever they are.
-    const QString warning = strainSubregionWarning(10.0, 10, 6);
+    const QString warning = strainSubregionWarning(11.0, 10, 6);
     QVERIFY(!warning.isEmpty());
 }
 
 void TestStrainFit::an_exactly_sufficient_subregion_draws_no_warning()
 {
     // The same subregion, one fewer neighbour required: nothing to say.
-    QVERIFY(strainSubregionWarning(10.0, 10, 5).isEmpty());
+    QVERIFY(strainSubregionWarning(11.0, 10, 5).isEmpty());
 }
 
 void TestStrainFit::the_warning_names_what_the_engine_will_do_instead()
@@ -93,7 +103,7 @@ void TestStrainFit::the_warning_names_what_the_engine_will_do_instead()
     // A warning that says only "too small" leaves the user believing nothing
     // was measured. Something WAS measured -- over a different neighbourhood
     // than the one on screen -- and that is the part they cannot see.
-    const QString warning = strainSubregionWarning(10.0, 10, 8);
+    const QString warning = strainSubregionWarning(11.0, 10, 8);
 
     QVERIFY(warning.contains(QStringLiteral("5")));   // what the subregion holds
     QVERIFY(warning.contains(QStringLiteral("8")));   // what the fit needs
@@ -105,7 +115,7 @@ void TestStrainFit::the_warning_speaks_for_the_best_case_only()
     // The count is for a point with a full grid all around it. Points at the
     // edge of the image, or of a region, always have fewer -- so the warning
     // must not be read as "everywhere else is fine".
-    const QString warning = strainSubregionWarning(10.0, 10, 8);
+    const QString warning = strainSubregionWarning(11.0, 10, 8);
     QVERIFY(warning.contains(QStringLiteral("best case")));
 }
 
@@ -136,16 +146,15 @@ void TestStrainFit::every_offered_strain_measure_has_a_name()
 }
 
 
-void TestStrainFit::a_subregion_of_no_radius_holds_its_centre_and_nothing_else()
+void TestStrainFit::a_subregion_of_no_radius_holds_nothing_as_the_engine_finds_nothing()
 {
     // The boundary of the refusal, which the case above steps over: it offers
     // -1 and -5, and a guard at "negative" and one at "not positive" both
-    // reject those. A radius of exactly zero is not nonsense -- it is a
-    // subregion containing the point it is centred on, which is one point and
-    // therefore far too few to fit a plane through. Counting it as zero would
-    // say the same thing for the wrong reason, and the panel states this
-    // number to a reader deciding what to set.
-    QCOMPARE(gridPointsInSubregion(0.0, 10), 1);
+    // reject those. At a radius of exactly zero the engine's strict search
+    // finds not even the point it is centred on, and any radius above it finds
+    // that one point.
+    QCOMPARE(gridPointsInSubregion(0.0, 10), 0);
+    QCOMPARE(gridPointsInSubregion(0.001, 10), 1);
 
     // And it is genuinely too few, so the panel still warns.
     QVERIFY(!strainSubregionWarning(0.0, 10, 6).isEmpty());

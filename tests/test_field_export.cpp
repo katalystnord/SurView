@@ -35,6 +35,12 @@
 // empty, each red. NOT caught here: the statement cut to the report's first
 // line, since everything this case asks for is in that line; test_field_csv and
 // test_separate_sessions catch it.
+//
+// NEGATIVE CHECK (2026-12-23), the values a program reads, each red: the fit
+// radius taken from the panel's settings instead of the run's; the strain fit
+// stated for a run that fitted none; the reach written where there was no fit.
+// The frame number is held by the walkthrough's sequence export, red when
+// counted from zero.
 
 #include "core/Correlation.h"
 #include "core/FieldExport.h"
@@ -50,6 +56,8 @@
 #include <vtkCellData.h>
 #include <vtkDataArray.h>
 #include <vtkFieldData.h>
+#include <vtkFloatArray.h>
+#include <vtkIntArray.h>
 #include <vtkNew.h>
 #include <vtkPointData.h>
 #include <vtkStringArray.h>
@@ -82,6 +90,7 @@ CorrelationResult twoByTwo()
         point.eyy = -0.002f;
         point.exy = 0.0005f;
         point.strainFitted = true;
+        point.strainReach = 20.f + i;
         result.points.append(point);
     }
     for (int i = 0; i < 4; i++) {
@@ -135,6 +144,16 @@ QString fieldText(vtkUnstructuredGrid *grid, const char *name)
     return QString::fromStdString(array->GetValue(0));
 }
 
+// One value a program reads, or not-a-number when the file does not carry it.
+template <typename Array>
+double fieldNumber(vtkUnstructuredGrid *grid, const char *name)
+{
+    auto *array = Array::SafeDownCast(grid->GetFieldData()->GetAbstractArray(name));
+    if (!array || array->GetNumberOfValues() != 1)
+        return std::nan("");
+    return double(array->GetValue(0));
+}
+
 // Everything the file says, as one string. Used where the assertion is that a
 // fact is stated SOMEWHERE in the provenance rather than under a particular key.
 QString allFieldText(vtkUnstructuredGrid *grid)
@@ -172,6 +191,11 @@ private slots:
     void a_result_with_nothing_in_it_is_refused_with_a_reason();
     void a_path_that_cannot_be_written_is_reported_rather_than_swallowed();
     void the_file_says_how_the_target_was_aligned_to_the_reference();
+    void a_program_can_read_the_settings_a_comparison_must_reproduce();
+    void the_values_and_the_sentences_say_the_same_thing();
+    void a_run_without_strain_states_no_strain_fit_to_a_program();
+    void a_field_that_is_no_frame_of_a_sequence_claims_no_frame_number();
+    void how_far_each_strain_fit_reached_travels_with_the_field();
 };
 
 void TestFieldExport::a_written_field_reads_back_as_the_points_and_cells_it_was_made_of()
@@ -504,6 +528,140 @@ void TestFieldExport::the_file_says_how_the_target_was_aligned_to_the_reference(
                  && stated.contains(QStringLiteral("1.07000"))
                  && stated.contains(QStringLiteral("280 x 240")),
              qPrintable(stated));
+}
+
+// --- the values a program reads: docs/specs/field-export-v1.md, section 2 ----
+
+namespace {
+
+// Every setting different from its default and from every other, so a value
+// written from the wrong setting, or from a constant, cannot pass.
+FieldProvenance lopsidedProvenance()
+{
+    FieldProvenance provenance = provenanceFor();
+    provenance.settings.subsetRadius = 19;
+    provenance.settings.gridStep = 7;
+    provenance.settings.strainMinPoints = 11;
+    provenance.settings.strainRadius = 99.0;   // the panel's, NOT the run's
+    provenance.frame = 3;
+    return provenance;
+}
+
+CorrelationResult lopsidedResult()
+{
+    CorrelationResult result = twoByTwo();
+    result.strainRadius = 31.5;
+    result.strainMeasure = StrainMeasure::GreenLagrange;
+    return result;
+}
+
+}  // namespace
+
+void TestFieldExport::a_program_can_read_the_settings_a_comparison_must_reproduce()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("field.vtu"));
+    QCOMPARE(writeFieldVtu(path, lopsidedResult(), lopsidedProvenance()), QString());
+    auto grid = readBack(path);
+
+    QCOMPARE(fieldNumber<vtkIntArray>(grid, "format_version"), 1.0);
+    QCOMPARE(fieldText(grid, "coordinates"), QStringLiteral("reference_px_y_down"));
+    QCOMPARE(fieldNumber<vtkIntArray>(grid, "subset_radius_px"), 19.0);
+    QCOMPARE(fieldNumber<vtkIntArray>(grid, "grid_step_px"), 7.0);
+    QCOMPARE(fieldNumber<vtkIntArray>(grid, "frame"), 3.0);
+    QCOMPARE(fieldText(grid, "strain_measure"), QStringLiteral("green_lagrange"));
+    QCOMPARE(fieldText(grid, "strain_shear"), QStringLiteral("tensor"));
+    QCOMPARE(fieldText(grid, "strain_fit"), QStringLiteral("plane"));
+    QCOMPARE(fieldNumber<vtkFloatArray>(grid, "strain_fit_radius_px"), 31.5);
+    QCOMPARE(fieldNumber<vtkIntArray>(grid, "strain_fit_min_points"), 11.0);
+    QCOMPARE(float(fieldNumber<vtkFloatArray>(grid, "strain_fit_zncc_floor")),
+             kStrainFitCorrelationFloor);
+
+    CorrelationResult cauchy = lopsidedResult();
+    cauchy.strainMeasure = StrainMeasure::Cauchy;
+    QCOMPARE(writeFieldVtu(path, cauchy, lopsidedProvenance()), QString());
+    QCOMPARE(fieldText(readBack(path), "strain_measure"), QStringLiteral("cauchy"));
+}
+
+void TestFieldExport::the_values_and_the_sentences_say_the_same_thing()
+{
+    // The same facts twice, once for a person and once for a program. Two
+    // statements of one number that can disagree are worse than one.
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("field.vtu"));
+    QCOMPARE(writeFieldVtu(path, lopsidedResult(), lopsidedProvenance()), QString());
+    auto grid = readBack(path);
+
+    const auto number = [&grid](double value) { return QString::number(value, 'g', 4); };
+    const QString correlation = fieldText(grid, "correlation");
+    QVERIFY2(correlation.contains(QStringLiteral("subset radius %1 px").arg(
+                 number(fieldNumber<vtkIntArray>(grid, "subset_radius_px")))),
+             qPrintable(correlation));
+    QVERIFY2(correlation.contains(QStringLiteral("grid step %1 px").arg(
+                 number(fieldNumber<vtkIntArray>(grid, "grid_step_px")))),
+             qPrintable(correlation));
+
+    const QString strain = fieldText(grid, "strain");
+    QVERIFY2(strain.contains(QStringLiteral("over a %1 px subregion").arg(
+                 number(fieldNumber<vtkFloatArray>(grid, "strain_fit_radius_px")))),
+             qPrintable(strain));
+    QVERIFY2(strain.contains(QStringLiteral("at least %1 points").arg(
+                 number(fieldNumber<vtkIntArray>(grid, "strain_fit_min_points")))),
+             qPrintable(strain));
+    QVERIFY2(strain.contains(QStringLiteral("correlating below %1").arg(
+                 QString::number(fieldNumber<vtkFloatArray>(grid, "strain_fit_zncc_floor"),
+                                 'g', 2))),
+             qPrintable(strain));
+    QVERIFY2(strain.contains(QStringLiteral("Green-Lagrange")), qPrintable(strain));
+    const QString frame = fieldText(grid, "coordinate_frame");
+    QVERIFY2(frame.contains(QStringLiteral("y down")), qPrintable(frame));
+}
+
+void TestFieldExport::a_run_without_strain_states_no_strain_fit_to_a_program()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("field.vtu"));
+    CorrelationResult result = lopsidedResult();
+    result.strainRequested = false;
+    QCOMPARE(writeFieldVtu(path, result, lopsidedProvenance()), QString());
+    auto grid = readBack(path);
+
+    for (const char *name : {"strain_measure", "strain_shear", "strain_fit",
+                             "strain_fit_radius_px", "strain_fit_min_points",
+                             "strain_fit_zncc_floor"})
+        QVERIFY2(!grid->GetFieldData()->GetAbstractArray(name), name);
+    QVERIFY(!grid->GetPointData()->GetArray("strain_fit_reach_px"));
+    // What does not depend on strain is still there.
+    QCOMPARE(fieldNumber<vtkIntArray>(grid, "subset_radius_px"), 19.0);
+}
+
+void TestFieldExport::a_field_that_is_no_frame_of_a_sequence_claims_no_frame_number()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("field.vtu"));
+    QCOMPARE(writeFieldVtu(path, twoByTwo(), provenanceFor()), QString());
+    QVERIFY(!readBack(path)->GetFieldData()->GetAbstractArray("frame"));
+}
+
+void TestFieldExport::how_far_each_strain_fit_reached_travels_with_the_field()
+{
+    // Where the subregion held too few points the engine fits over the nearest
+    // ones however far away, so the stated radius is not what was averaged
+    // over, and only this says so.
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("field.vtu"));
+    CorrelationResult result = twoByTwo();
+    result.points[1].strainFitted = false;
+    QCOMPARE(writeFieldVtu(path, result, provenanceFor()), QString());
+    auto grid = readBack(path);
+
+    auto *reach = grid->GetPointData()->GetArray("strain_fit_reach_px");
+    QVERIFY2(reach, "the file does not say how far each strain fit reached");
+    QCOMPARE(reach->GetComponent(0, 0), 20.0);
+    QVERIFY(std::isnan(reach->GetComponent(1, 0)));
+    QCOMPARE(reach->GetComponent(3, 0), 23.0);
+    QVERIFY2(fieldText(grid, "strain").contains(QStringLiteral("strain_fit_reach_px")),
+             "the file does not say what strain_fit_reach_px is");
 }
 
 QTEST_MAIN(TestFieldExport)

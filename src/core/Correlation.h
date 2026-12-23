@@ -13,6 +13,7 @@
 #include <QVector>
 
 #include <atomic>
+#include <limits>
 
 // SurView's point of contact with the OpenCorr engine, together with
 // RoiDetect.cpp -- the only two files that include an OpenCorr header or name an
@@ -166,6 +167,13 @@ struct CorrelationPoint
     float eyy = 0.f;
     float exy = 0.f;
     bool  strainFitted = false;
+
+    // How far from this point the farthest point its strain was fitted from
+    // lies, px. Below the subregion radius where the subregion held enough
+    // points; possibly beyond it where it did not and the engine took the nearest
+    // points instead, which nothing else in the result says. Not-a-number
+    // where there was no fit.
+    float strainReach = std::numeric_limits<float>::quiet_NaN();
 
     // --- how far this point can be trusted ----------------------------------
     // Two different questions, deliberately not combined into one score.

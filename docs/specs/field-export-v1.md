@@ -1,7 +1,9 @@
 # SurView field exports, version 1
 
-**Status: DRAFT, for David's review (2026-12-16).** Not yet built on
-either side.
+**Status: approved by David, 2026-12-23.** Built in SurView: section 2,
+except the values that wait on sections 3 to 5 (`mm_per_px`,
+`scale_source`, `frame_time_s`, `frame_force_N` and their sources).
+Sections 3 to 6 are not built yet, on either side.
 
 A measured field leaves SurView as a file and nothing else (tenet 6).
 Version 1 makes that file complete enough for GridForge to set a
@@ -71,7 +73,7 @@ programs, and a test checks that the two agree.
 | `strain_measure` | string | `cauchy` or `green_lagrange` (absent when strain was not fitted) |
 | `strain_shear` | string | `tensor`: `strain_exy` = ½(∂u/∂y + ∂v/∂x), plus the quadratic terms under `green_lagrange` |
 | `strain_fit` | string | `plane` for SurView: see below. Another producer names its own method (e.g. `quadratic`, `gaussian_weighted`) |
-| `strain_fit_radius_px` | float | the subregion radius |
+| `strain_fit_radius_px` | float | the subregion radius; a point exactly on it is NOT used |
 | `strain_fit_min_points` | int | fewest neighbours a fit accepts |
 | `strain_fit_zncc_floor` | float | neighbours correlating below this are left out (0.9 today) |
 | `mm_per_px` | float | **only when a scale was given** (section 3) |
@@ -83,17 +85,29 @@ programs, and a test checks that the two agree.
 
 **The strain fit, stated exactly**, so a reader can reproduce it (it is
 the engine's `Strain`, `oc_strain.cpp`, read 2026-12-16): at each point,
-take the neighbours within `strain_fit_radius_px` whose zncc is at least
+take the measured points strictly closer than `strain_fit_radius_px`,
+the point itself included, and of those the ones whose zncc is at least
 the floor; fit u and v separately as planes, a + b(x - x0) + c(y - y0),
-by unweighted least squares; the gradients are the planes' slopes. A
-neighbourhood of rank below 3 gives no strain. ⚑ When fewer than
-`strain_fit_min_points` lie inside the radius, the engine quietly falls
-back to the nearest points however far away they are, so that point's
-strain is averaged over more ground than the stated radius. Version 1
-therefore adds a point array `strain_fit_reach_px`: the distance to the
-farthest neighbour the fit actually used, not-a-number where there was
-no fit. This needs the fork's `Strain` to report it (a small fork
-change).
+by unweighted least squares; the gradients are the planes' slopes. Fewer
+than `strain_fit_min_points` left after the floor, or a neighbourhood of
+rank below 3, gives no strain, and a point whose own displacement was not
+measured is given none either.
+
+⚑ **Strictly closer, and it matters at the defaults.** The engine keeps
+`distance < radius`, and a radius that is a whole number of grid steps
+puts points exactly on it: 25 px on a 5 px step fits 69 points, where
+counting the boundary in gives 81. Found 2026-12-23 while building this;
+SurView's own panel had been stating 81. A reader reproducing the fit
+with `<=` fits a different field.
+
+⚑ When fewer than `strain_fit_min_points` lie inside the radius, counted
+BEFORE the zncc floor is applied, the engine quietly takes that many
+nearest points instead, however far away they are, so that point's strain
+is averaged over more ground than the stated radius. Version 1 therefore
+adds a point array `strain_fit_reach_px`: the distance to the farthest
+neighbour the fit actually used, not-a-number where there was no fit
+(the fork's `POI2D::strain_reach`). The CSV carries it as a column of the
+same name.
 
 ## 3. A physical scale, when there is one
 

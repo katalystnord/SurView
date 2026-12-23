@@ -3,6 +3,8 @@
 #include "core/Clipping.h"
 #include "core/Correlation.h"
 
+#include <limits>
+
 float trackedX(const TrackedPoint &point)
 {
     return point.x0 + point.bankedU;
@@ -151,6 +153,7 @@ CorrelationResult composeTotalField(const QVector<TrackedPoint> &tracked,
             // unknown is a measurement of the wrong pixels.
             point.converged = false;
             point.strainFitted = false;
+            point.strainReach = std::numeric_limits<float>::quiet_NaN();
             point.noiseFloorMeasured = false;
             point.conditioningMeasured = false;
             point.clippedShareMeasured = false;

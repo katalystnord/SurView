@@ -23,12 +23,22 @@ struct FieldProvenance
     ImageRecord target;
     CorrelationSettings settings;
 
+    // Which frame of the run this is, one-based as the run log and the results
+    // list number it. Zero when the field is no frame of a sequence.
+    int frame = 0;
+
     QString applicationVersion;
     QString enginePin;   // the OpenCorr commit this build is pinned to
 };
 
 // Writes `result` to `path`. Returns an empty string on success, otherwise the
 // reason, phrased for a user and naming the file.
+//
+// The file states every fact about the run twice: as a sentence for a person,
+// and, for the ones a comparison has to reproduce, as a typed value for a
+// program. docs/specs/field-export-v1.md section 2 is the list of the latter
+// and what each means; a value the run has no answer to is absent, never a
+// placeholder.
 //
 // Refuses a result with no points rather than writing an empty file: an empty
 // export succeeds, and the emptiness is then discovered somewhere else.

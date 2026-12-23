@@ -2921,6 +2921,7 @@ void MainWindow::runCorrelation()
         provenance.reference = m_referenceRecord;
         provenance.target = m_targetRecords.at(index);
         provenance.settings = settings;
+        provenance.frame = int(m_plannedFrames.size()) + 1;
         provenance.applicationVersion = QStringLiteral(SURVIEW_VERSION);
         provenance.enginePin = QStringLiteral(SURVIEW_OPENCORR_PIN);
         m_plannedFrames.append(provenance);

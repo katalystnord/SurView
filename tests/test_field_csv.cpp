@@ -70,6 +70,7 @@ CorrelationResult plainResult()
         point.eyy = -6.0e-4f;
         point.exy = 2.0e-5f;
         point.strainFitted = true;
+        point.strainReach = 22.5f;
         point.noiseFloor = 0.0034f;
         point.noiseFloorMeasured = true;
         point.conditioning = 0.27f;
@@ -396,6 +397,11 @@ void TestFieldCsv::an_unfitted_strain_is_empty_rather_than_three_zeros()
     QCOMPARE(cell(text, 1, QStringLiteral("eyy")), QString());
     QCOMPARE(cell(text, 1, QStringLiteral("exy")), QString());
     QVERIFY(!cell(text, 0, QStringLiteral("exx")).isEmpty());
+    // How far the fit reached belongs to the fit, and goes with it.
+    QCOMPARE(cell(text, 1, QStringLiteral("strain_fit_reach_px")), QString());
+    QCOMPARE(cell(text, 0, QStringLiteral("strain_fit_reach_px")).toDouble(), 22.5);
+    QVERIFY2(text.contains(QStringLiteral("strain_fit_reach_px is the distance")),
+             "the file does not say what strain_fit_reach_px is");
 }
 
 void TestFieldCsv::an_unestablished_reliability_is_empty_rather_than_a_flattering_zero()

@@ -47,6 +47,16 @@ QString strainMeasureName(StrainMeasure measure);
 // from and the count it excludes is worth reporting.
 constexpr float kStrainFitCorrelationFloor = 0.9f;
 
+// Whether a point `dx`, `dy` px away is used by a fit over `radius` px.
+//
+// ⚑ STRICTLY closer, because that is the engine's rule: nanoflann's radius
+// search keeps `distance < radius`, so a point exactly on the radius is left
+// out. A radius that is a whole number of grid steps is the ordinary choice and
+// the default (25 px on a 5 px step), and counting the boundary in stated 81
+// points where the engine fits 69. One rule, asked by the count, the drawing
+// and the gauge length alike.
+bool usedByStrainFit(double dx, double dy, double radius);
+
 // How many grid points fall inside a subregion of `radius` px centred on a
 // grid point, when the grid is spaced `gridStep` px apart -- the centre point
 // included, because the engine's own neighbour count includes it.

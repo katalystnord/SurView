@@ -20,8 +20,10 @@ int strainGaugeLength(double strainRadius, int gridStep, int subsetRadius)
         return 0;
 
     // The outermost points on an axis are the same ones gridPointsInSubregion()
-    // counts: whole steps out, no further than the radius.
-    const int reach = int(std::floor(strainRadius / gridStep));
+    // counts: whole steps out, by the fit's own rule for which are used.
+    int reach = int(std::floor(strainRadius / gridStep));
+    while (reach > 0 && !usedByStrainFit(double(reach) * gridStep, 0.0, strainRadius))
+        reach--;
     if (reach < 1)
         return 0;
     return 2 * reach * gridStep + subset;
