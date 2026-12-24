@@ -425,6 +425,25 @@ is the reference image and not the moment the weight was hung; a constant load
 has to be typed for every frame; two cameras must keep the calibration they
 have, since a disturbed pair cannot be aligned on ground.
 
+Markers and warping, raised by David 2026-12-24 for tests taken far apart.
+Measured the same day on simulated photographs (720 x 560 px, all of it flat
+speckled ground, no lens distortion, perspective fit on, second-order subsets):
+
+- The alignment there is held: 0.006 px at worst over the picture for a camera
+  tilted by up to 60 degrees, turned by up to 180, or 0.45 times as large, and
+  under uneven light; 0.017 px with half the speckle stained over; 0.025 px
+  when blurred by 1.5 px.
+- Four coded markers alone (ArUco, 54 px) gave 0.01 to 0.46 px, and staining
+  left one or none of them readable, and one alone was 6 to 55 px out across
+  the picture, where the speckle still held.
+- ⚑ Warping the photograph to fit and then measuring on it made every
+  comparison worse, by about a tenth to more than twice. So warp to LOOK, never to
+  measure.
+
+What markers are for, then: ground that carries no speckle, telling specimens
+and corners apart, and a known scale. Not tried: ground that is a narrow strip,
+or that lies in another plane than the specimen, which no flat fit can put right.
+
 ## Now
 
 Small, well understood, and each one changes what a person sees the next
