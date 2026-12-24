@@ -3,8 +3,9 @@
 #include <QCoreApplication>
 #include <QFile>
 
-#include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
+
+#include "oc_image.h"
 
 #include <algorithm>
 #include <cmath>
@@ -20,8 +21,7 @@ QString tr(const char *text)
 
 QImage photoToLookAt(const QString &path)
 {
-    const cv::Mat file = cv::imread(QFile::encodeName(path).toStdString(),
-                                    cv::IMREAD_GRAYSCALE | cv::IMREAD_ANYDEPTH);
+    const cv::Mat file = opencorr::readStored(QFile::encodeName(path).toStdString());
     if (file.empty())
         return QImage();
     cv::Mat values;

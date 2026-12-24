@@ -348,13 +348,23 @@ void RecordPanel::setRecord(const ImageRecord &record)
     // they hand the rows over, and an image held the other way round is one
     // whose every later coordinate -- a region's corners, a measured point --
     // would refer to the wrong row.
+    // ⚑ An orientation tag is not obeyed, on screen or in the measurement (the
+    // engine's readStored()): it is the camera's guess at how it was held, and
+    // one pointing straight down guesses differently from shot to shot. Until
+    // 2026-12-24 the engine obeyed it and the screen did not.
+    const QString turned = record.captured.orientation == 1
+        ? QString()
+        : tr(". The file asks to be shown turned or mirrored (orientation %1 of 8), "
+             "which SurView does not do: the picture and the measurement both use the "
+             "pixels where the file has them")
+              .arg(record.captured.orientation);
     m_rowOrder->setText(
-        record.rowsReversedByDecoder
+        (record.rowsReversedByDecoder
             ? tr("the decoder returned the rows bottom-up; held in the file's "
                  "own order, row 0 at the top. A reordering only - no pixel "
                  "value is changed by it")
             : tr("the file's own order, row 0 at the top, exactly as the "
-                 "decoder returned it"));
+                 "decoder returned it")) + turned);
 
     m_conversions->setText(tr("none - pixels held exactly as decoded"));
     if (record.displayed) {

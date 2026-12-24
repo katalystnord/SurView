@@ -319,6 +319,7 @@ private slots:
     void on_a_bare_bench_the_target_is_aligned_on_its_code_markers();
     void a_tilt_is_found_from_four_code_markers();
     void a_backdrop_that_moved_is_told_by_the_markers_that_did_not();
+    void sessions_photographed_in_twelve_bits_are_measured_as_well_as_in_eight();
     void one_marker_that_was_knocked_does_not_overturn_the_ground();
     void speckled_ground_is_not_given_up_for_markers();
 };
@@ -1177,6 +1178,24 @@ void TestSeparateSessions::a_backdrop_that_moved_is_told_by_the_markers_that_did
         if (p.converged)
             worst = std::max(worst, double(std::hypot(p.u, p.v)));
     QVERIFY2(worst < 0.05, qPrintable(QString::number(worst)));
+}
+
+// 12 bits in a 16-bit file, as scientific cameras write it. Read down to 8 by its
+// type, as the engine did until 2026-12-24, it kept 14 levels, no feature was
+// found and the run was refused.
+void TestSeparateSessions::sessions_photographed_in_twelve_bits_are_measured_as_well_as_in_eight()
+{
+    const auto deep = [](const char *name) {
+        cv::Mat image = cv::imread(fixture(QString::fromLatin1(name)).toStdString(), cv::IMREAD_GRAYSCALE);
+        image.convertTo(image, CV_16U, 16.0);
+        return image;
+    };
+    const CorrelationResult result =
+        between(deep("session_reference.tif"), deep("session_target.tif"));
+    QVERIFY(result.total() > 0);
+    const Means m = measure(result);
+    QCOMPARE(m.solved, result.total());
+    QVERIFY2(m.displacementError < 0.01, qPrintable(QString::number(m.displacementError)));
 }
 
 void TestSeparateSessions::one_marker_that_was_knocked_does_not_overturn_the_ground()

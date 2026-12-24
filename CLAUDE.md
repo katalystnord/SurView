@@ -1269,6 +1269,13 @@ the times.
 - **The two clocks' offset is the user's to give**, as what the record's clock
   read at frame time 0; it goes in the file.
 
+⚑ **The engine reads a photograph at the file's own depth and as stored**
+(`readStored()` in the fork's `oc_image.h`, 2026-12-24). Until then OpenCV cut
+every file to 8 bits, so 12-bit camera data in a 16-bit file kept 14 gray levels
+while our log said "no conversion", and an orientation tag turned the picture
+measured but not the one on screen. Anything here that needs a photograph's
+pixels beside the viewport's reads them through `readStored()`, never `cv::imread`.
+
 Provenance is not greppable, and that is a property of the format rather than
 an oversight: the file is written in binary mode, so field data is base64 and
 compressed on disk. Read it with ParaView's Information panel, or any VTK

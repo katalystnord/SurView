@@ -3,9 +3,10 @@
 #include <QCoreApplication>
 #include <QFile>
 
-#include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/objdetect/aruco_detector.hpp>
+
+#include "oc_image.h"
 
 #include <algorithm>
 #include <cmath>
@@ -107,15 +108,15 @@ QPointF CodeMarker::center() const
 
 CodeMarkers readCodeMarkers(const QString &path)
 {
-    // Its own depth, stretched to the range it holds: 12-bit data in a 16-bit
-    // file, taken down by its type, would be all but black.
-    cv::Mat image = cv::imread(QFile::encodeName(path).toStdString(),
-                               cv::IMREAD_GRAYSCALE | cv::IMREAD_ANYDEPTH);
+    // By the engine's own reader, so a marker is where the engine has its pixels,
+    // and stretched to the range it holds: 12-bit data in a 16-bit file, taken
+    // down by its type, would be all but black.
+    const cv::Mat image = opencorr::readStored(QFile::encodeName(path).toStdString());
     CodeMarkers best;
     if (image.empty())
         return best;
     cv::Mat gray;
-    cv::normalize(image, gray, 0, 255, cv::NORM_MINMAX, CV_8U);
+    cv::normalize(opencorr::to8Bits(image), gray, 0, 255, cv::NORM_MINMAX);
 
     cv::aruco::DetectorParameters how;
     how.cornerRefinementMethod = cv::aruco::CORNER_REFINE_SUBPIX;

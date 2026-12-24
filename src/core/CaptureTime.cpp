@@ -15,6 +15,7 @@ constexpr quint32 kLongestText = 256;
 constexpr int kMostChunks = 4096;
 
 constexpr quint16 kExifPointer = 0x8769;
+constexpr quint16 kOrientation = 0x0112;
 constexpr quint16 kDateTimeOriginal = 0x9003;
 constexpr quint16 kOffsetTimeOriginal = 0x9011;
 constexpr quint16 kSubSecTimeOriginal = 0x9291;
@@ -100,6 +101,12 @@ CaptureTime fromTiff(QFile &file, qint64 base)
         return time;
 
     const QByteArray first = tiff.directory(unsignedAt(head, 4, 4, little));
+    const int turned = tiff.find(first, kOrientation);
+    if (turned >= 0) {
+        const quint32 value = unsignedAt(first, turned + 8, 2, little);
+        if (value >= 1 && value <= 8)
+            time.orientation = int(value);
+    }
     const int pointer = tiff.find(first, kExifPointer);
     if (pointer < 0)
         return time;

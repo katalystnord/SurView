@@ -2157,7 +2157,16 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     - a 16-bit image sitting in 0 to 5000 would render very nearly black
     - so the viewport stretches the intensity window for display. What
     correlation works from is the file's value, so that is what is
-    reported, with the stretch stated beside it.
+    reported, with the stretch stated beside it. A camera that records 10,
+    12 or 16 bits is worth saving at full depth: every level is used, and
+    on a test pair the same scene measured from 12 bits was twice as good
+    as from those 12 bits cut down to 8 by their file's type.
+  </p>
+  <p>
+    Some cameras also write how they think they were held, and ask for the
+    picture to be shown turned. SurView does not turn it: a camera pointing
+    straight down guesses differently from shot to shot, and the pixels are
+    where they are. The Record panel says when a file asks for it.
   </p>
   <div class="callout warn">
     <p class="callout-label">A pixel at the extreme is a warning, not a value</p>

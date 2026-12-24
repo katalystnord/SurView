@@ -29,6 +29,11 @@ struct CaptureTime
 
     int offsetSeconds = 0;   // east of UTC
     bool hasOffset = false;
+
+    // How the file asks to be turned for showing, 1 to 8 as EXIF counts them, 1
+    // being not at all. Beside the time because it is read from the same place;
+    // set whether or not a time is known.
+    int orientation = 1;
 };
 
 // Reads the header of a TIFF, JPEG or PNG. Not known when the file carries no

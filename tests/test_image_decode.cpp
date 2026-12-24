@@ -34,6 +34,10 @@
 #include <vtkImageData.h>
 #include <vtkSmartPointer.h>
 
+#include "oc_image.h"
+
+#include <cmath>
+
 namespace {
 
 constexpr int kMarker = 255;   // top-left 3x3
@@ -64,6 +68,7 @@ private slots:
     void an_unreadable_file_still_leaves_provenance();
     void the_pixels_sitting_at_each_extreme_are_counted();
     void a_picture_with_nothing_at_an_extreme_counts_none();
+    void a_file_that_asks_to_be_turned_is_shown_and_measured_as_stored();
 };
 
 // Shown to fail without the fix, which is the only thing that makes the green
@@ -223,6 +228,36 @@ void TestImageDecode::a_picture_with_nothing_at_an_extreme_counts_none()
     QVERIFY(record.pixelsAtDataMax > 0);
     QVERIFY2(record.pixelsAtDataMin + record.pixelsAtDataMax < record.pixelCount / 100,
              "an unclipped picture has almost nothing sitting at either extreme");
+}
+
+// ⚑ The other way the picture and the measurement can part. A camera writes how
+// it thinks it was held; the engine obeyed that and the screen did not, so a
+// region drawn on such a photograph was measured somewhere else on it, and with
+// a half turn even the size agreed. Fixtures: tools/make-turned-fixtures.py, one
+// 60 x 40 picture saved by Pillow asking for three different turns.
+// NEGATIVE CHECK (2026-12-24): the reader put back as it was, red here.
+void TestImageDecode::a_file_that_asks_to_be_turned_is_shown_and_measured_as_stored()
+{
+    const opencorr::Image2D upright(fixture(QStringLiteral("turned_not.png")).toStdString());
+    const std::pair<const char *, int> files[] = {
+        {"turned_not.png", 1}, {"turned_6.jpg", 6}, {"turned_3.tif", 3}, {"turned_8.png", 8}};
+    for (const auto &[name, orientation] : files) {
+        ImageRecord record;
+        const auto shown = decodeImage(fixture(QString::fromLatin1(name)), record);
+        const opencorr::Image2D measured(fixture(QString::fromLatin1(name)).toStdString());
+        QVERIFY(shown);
+        QCOMPARE(record.captured.orientation, orientation);
+        QCOMPARE(QSize(record.width, record.height), QSize(60, 40));
+        QCOMPARE(QSize(measured.width, measured.height), QSize(60, 40));
+        for (int y = 0; y < 40; y++) {
+            for (int x = 0; x < 60; x++) {
+                // JPEG is rounded, and by two decoders
+                QVERIFY2(std::abs(sampleAt(shown, x, y) - int(measured.eg_mat(y, x))) <= 2
+                             && std::abs(int(measured.eg_mat(y, x)) - int(upright.eg_mat(y, x))) <= 4,
+                         name);
+            }
+        }
+    }
 }
 
 QTEST_MAIN(TestImageDecode)
