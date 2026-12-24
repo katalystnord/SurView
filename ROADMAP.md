@@ -408,24 +408,13 @@ converge with a correlation of 0.96 to 1.00 and a displacement of zero.
   `a_field_measured_without_a_region_says_it_covers_the_whole_image`).
 - What a region cannot settle, glare ON the specimen, is under *Next*.
 
-**5. Drawing the ground the alignment set aside.** Raised 2026-10-17. After a
-run on ground, the report names every ground subset the fit set aside, how far
-from the fit each was found, and where the FARTHEST is; the rest are only
-counted. Drawn on the image they would answer "where did the ground move" at a
-glance. The catch: the fit also sets aside its own noise tail, subsets a few
-hundredths of a pixel off on perfectly stationary ground (on the session
-fixture, a clean rig sets aside a handful at under 0.1 px, while ground on the
-moving disc is set aside at 1.36 to 1.59 px against 0.0018 px rms). Drawn alike,
-clean ground would look as though it moved. The options, each honest in its
-own way:
-
-- Draw every one, sized or shaded by its offset against the largest, so the
-  noise tail is faint beside real movement and nothing needs a threshold.
-- Draw only those beyond a multiple of the kept subsets' rms, which is the
-  run's own number but a multiple chosen here.
-- Draw none, and keep the farthest's position in the report (today).
-
-The first needs no invented number and is the author's lean.
+**5. Drawing the ground the alignment set aside.** DONE 2026-12-24
+(`groundMarks()`): every patch set aside has a cross on the picture, and the
+farthest is given in figures. The fit sets aside its own noise tail too, a few
+hundredths of a pixel off, and nothing says from where on ground has moved, so
+there is no cutoff: the cross's size says how far off, full at 1 px. Not
+relative to the farthest, as first planned, which would mark perfectly still
+ground as boldly as ground that moved.
 
 ## Now
 
@@ -917,8 +906,7 @@ Understood well enough to start, large enough to need their own care.
     ⚑ Found on the way: a project holding only ground or a known length,
     with nothing added, reopened as nothing, since opening restored the region
     only when it was VALID. Ground and a known length each need no region.
-  - Still open: nothing of the plan. Possible next: draw the ground subsets
-    the fit set aside on the image, rather than naming only the farthest.
+  - Still open: nothing of the plan.
 
   ⚑ **Found by the spike, an engine trap:** `SIFT2D` reads an image's
   `cv_mat`, and an `Image2D` built in memory with only `eg_mat` filled gets zero

@@ -197,6 +197,9 @@ public:
     };
     const QVector<CautionMarkShown> &cautionMarksShown() const { return m_cautionMarks; }
 
+    // How many patches of ground are marked as left out of the alignment.
+    int groundMarksShown() const { return m_groundMarksShown; }
+
 signals:
     // The empty workspace's own first step was pressed. The viewport does not
     // import anything itself; it only offers the step where the step is
@@ -281,6 +284,7 @@ private:
     void refreshArrows();
     // The caution marks and their count; see core/Cautions.h.
     void refreshCautions();
+    void refreshGroundMarks();
     // The part of the image on screen, in image pixels, or null when all of it is.
     QRectF visibleImageRect() const;
     void updateFieldBar();
@@ -368,6 +372,10 @@ private:
     vtkNew<vtkPolyDataMapper> m_cautionMapper;
     vtkNew<vtkActor> m_cautionActor;
     vtkNew<vtkActor> m_cautionHalo;
+    int m_groundMarksShown = 0;
+    vtkNew<vtkActor> m_groundHalo;
+    vtkNew<vtkActor> m_groundMarkActor;
+    vtkNew<vtkBillboardTextActor3D> m_groundFarthest;
     bool m_cautionActorAdded = false;
 
     // What the preview is asked to draw, and where it last drew it.

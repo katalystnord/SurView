@@ -1037,6 +1037,10 @@ files say about it. Manual chapter 14.
   drawn, listed, adjusted and saved by the region's own means, but every
   membership, bounds, engine and carry path skips it, it does not move with
   the region, and auto-detect keeps it (`withMeasuredShapesReplaced()`).
+- **Ground the fit left out is marked on the picture** (`groundMarks()`,
+  2026-12-24), every patch, sized by how far off it was, full at 1 px. ⚑ Not
+  relative to the farthest: still ground leaves out a few hundredths of a
+  pixel of noise, and would be marked as boldly as ground that moved.
 - **The known length is a member of `RegionOfInterest`**, not a shape, for the
   same reason ground is in the region: it then reaches the run, every frame of
   a sequence, the screen and the project with no route of its own. The fork's

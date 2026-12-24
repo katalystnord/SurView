@@ -297,6 +297,7 @@ private slots:
     void a_sequence_across_sessions_measures_every_frame_not_only_the_first();
     void ground_that_moved_is_reported_by_where_it_is_and_how_far();
     void ground_clear_of_the_specimen_reports_nothing_moved_and_no_overlap();
+    void the_noise_of_still_ground_is_not_marked_as_boldly_as_movement();
     void a_known_length_end_on_the_specimen_is_said();
     void ground_too_narrow_for_a_subset_is_refused_saying_why();
     void a_tilted_camera_is_measured_through_the_perspective_fit_on_ground();
@@ -756,6 +757,18 @@ void TestSeparateSessions::ground_that_moved_is_reported_by_where_it_is_and_how_
              qPrintable(report));
     QVERIFY2(report.contains(markGroundLabel()), qPrintable(report));
 
+    // Marked where they are, the ones that moved at full size.
+    const QVector<GroundMark> marks = groundMarks(a);
+    QCOMPARE(marks.size(), a.groundMoved.size());
+    for (qsizetype i = 0; i < marks.size(); i++) {
+        QCOMPARE(marks.at(i).at, a.groundMoved.at(i).at);
+        QVERIFY(marks.at(i).size <= 1.0);
+        if (a.groundMoved.at(i).offset > 1.0)
+            QCOMPARE(marks.at(i).size, 1.0);
+    }
+    QVERIFY2(groundMarksNote(a).contains(QStringLiteral("the farthest %1 px").arg(farthest.offset, 0, 'f', 2)),
+             qPrintable(groundMarksNote(a)));
+
     // And it overlaps the region measured, counted before anything correlated.
     QVERIFY2(a.groundInsideRegion > 0 && a.groundInsideRegion < a.groundPixels,
              qPrintable(QStringLiteral("%1 of %2").arg(a.groundInsideRegion).arg(a.groundPixels)));
@@ -780,6 +793,22 @@ void TestSeparateSessions::ground_clear_of_the_specimen_reports_nothing_moved_an
     QVERIFY(a.groundPixels > 0);
     const QString report = alignmentReport(a).join(QLatin1Char('\n'));
     QVERIFY2(!report.contains(QStringLiteral("inside the region measured")), qPrintable(report));
+}
+
+void TestSeparateSessions::the_noise_of_still_ground_is_not_marked_as_boldly_as_movement()
+{
+    // Three patches a few hundredths of a pixel off, on ground that did not
+    // move: marked small, though one of them is the farthest there is.
+    SessionAlignmentRecord a;
+    a.fittedOn = SessionAlignmentRecord::Ground;
+    a.groundMoved = {{QPoint(10, 20), 0.03}, {QPoint(15, 20), 0.06}, {QPoint(20, 20), 0.01}};
+    const QVector<GroundMark> marks = groundMarks(a);
+    QCOMPARE(marks.size(), 3);
+    for (const GroundMark &mark : marks)
+        QVERIFY2(mark.size < 0.1, qPrintable(QString::number(mark.size)));
+    QVERIFY(marks.at(1).size > marks.at(0).size);
+    QVERIFY(groundMarksNote(a).contains(QStringLiteral("3 patches of ground")));
+    QVERIFY(groundMarksNote(SessionAlignmentRecord()).isEmpty());
 }
 
 void TestSeparateSessions::a_known_length_end_on_the_specimen_is_said()

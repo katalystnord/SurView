@@ -2178,6 +2178,9 @@ void ImageViewport::updateFieldBar()
     if (!m_fieldResult.restrictedToRoi)
         note = wholeImageMeasuredNote() + QLatin1Char(' ') + note;
 
+    if (const QString ground = groundMarksNote(m_fieldResult.alignment); !ground.isEmpty())
+        note += ground + QLatin1Char(' ');
+
     if (fieldChannelIsReliability(m_fieldChannel)) {
         if (m_fieldChannel == FieldChannel::NoiseFloor) {
             // A noise floor read on its own is unreadable. This puts it against
@@ -2227,6 +2230,7 @@ void ImageViewport::updateFieldBar()
     m_fieldNote->setText(note);
     refreshArrows();
     refreshCautions();
+    refreshGroundMarks();
 
     m_fieldBar->show();
     m_fieldBar->raise();
@@ -2320,6 +2324,7 @@ void ImageViewport::clearField()
         // Arrows describe the field; with no field they go too.
         refreshArrows();
         refreshCautions();
+        refreshGroundMarks();
     }
     // After the field is gone, so the fit no longer keeps clear of its bar or
     // its colour scale.
@@ -2686,6 +2691,67 @@ void ImageViewport::refreshCautions()
         m_renderer->AddActor(m_cautionActor);
         m_cautionActorAdded = true;
     }
+    m_renderWindow->Render();
+}
+
+void ImageViewport::refreshGroundMarks()
+{
+    for (vtkProp *actor : {static_cast<vtkProp *>(m_groundHalo), static_cast<vtkProp *>(m_groundMarkActor),
+                           static_cast<vtkProp *>(m_groundFarthest)})
+        m_renderer->RemoveActor(actor);
+    // With the field they were found beside, and gone with it.
+    const QVector<GroundMark> marks =
+        m_hasField ? groundMarks(m_fieldResult.alignment) : QVector<GroundMark>();
+    m_groundMarksShown = int(marks.size());
+    if (marks.isEmpty())
+        return;
+
+    constexpr double kDepth = -0.25;
+    // As the cautions are: neighbors at full size touch, and read as a patch.
+    const double full = 0.45 * std::max(4, m_fieldResult.step);
+    vtkNew<vtkPoints> points;
+    vtkNew<vtkCellArray> lines;
+    for (const GroundMark &mark : marks) {
+        const double r = std::max(0.08, mark.size) * full;
+        for (double slope : {-1.0, 1.0}) {
+            const vtkIdType ends[2] = {
+                points->InsertNextPoint(mark.at.x() - r, mark.at.y() - slope * r, kDepth),
+                points->InsertNextPoint(mark.at.x() + r, mark.at.y() + slope * r, kDepth)};
+            lines->InsertNextCell(2, ends);
+        }
+    }
+    vtkNew<vtkPolyData> crosses;
+    crosses->SetPoints(points);
+    crosses->SetLines(lines);
+    vtkNew<vtkPolyDataMapper> mapper;
+    mapper->SetInputData(crosses);
+
+    const struct { vtkActor *actor; double color[3]; double width; double depth; } drawn[] = {
+        {m_groundHalo, {0.08, 0.08, 0.10}, 4.0, 0.01}, {m_groundMarkActor, {1.0, 0.55, 0.10}, 2.0, 0.0}};
+    for (const auto &one : drawn) {
+        one.actor->SetMapper(mapper);
+        one.actor->GetProperty()->SetColor(one.color[0], one.color[1], one.color[2]);
+        one.actor->GetProperty()->SetLineWidth(one.width);
+        one.actor->GetProperty()->SetLighting(false);
+        one.actor->SetPosition(0.0, 0.0, one.depth);
+        m_renderer->AddActor(one.actor);
+    }
+
+    // The farthest in figures, in letters of one size at any zoom, so it is
+    // found where the crosses themselves are too small to see.
+    const QVector<MovedGround> &moved = m_fieldResult.alignment.groundMoved;
+    const MovedGround &farthest = *std::max_element(
+        moved.begin(), moved.end(),
+        [](const MovedGround &a, const MovedGround &b) { return a.offset < b.offset; });
+    m_groundFarthest->SetInput(qPrintable(tr("%1 px off").arg(farthest.offset, 0, 'f', 2)));
+    m_groundFarthest->SetPosition(farthest.at.x(), farthest.at.y(), kDepth);
+    m_groundFarthest->SetDisplayOffset(8, 8);
+    vtkTextProperty *text = m_groundFarthest->GetTextProperty();
+    text->SetFontSize(13);
+    text->SetColor(1.0, 0.72, 0.40);
+    text->SetBackgroundColor(0.08, 0.08, 0.12);
+    text->SetBackgroundOpacity(0.75);
+    m_renderer->AddActor(m_groundFarthest);
     m_renderWindow->Render();
 }
 

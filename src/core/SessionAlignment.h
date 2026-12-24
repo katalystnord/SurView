@@ -111,6 +111,20 @@ struct SessionAlignmentRecord
     bool isAligned() const { return fittedOn != NotAligned; }
 };
 
+// The ground the fit left out, as marked on the picture. ⚑ On perfectly still
+// ground the fit leaves out a few too, some hundredths of a pixel off, and
+// nothing says from where on ground has moved. So every one is marked, and its
+// size says how far off it was: full at one pixel and more. Sized against the
+// farthest instead, still ground would be marked as boldly as ground that moved.
+struct GroundMark
+{
+    QPoint at;
+    double size = 0.0;   // of a full mark, 0 to 1
+};
+QVector<GroundMark> groundMarks(const SessionAlignmentRecord &alignment);
+// Beside the picture, what the marks are; empty when there are none.
+QString groundMarksNote(const SessionAlignmentRecord &alignment);
+
 // The fewest ground subsets the alignment refines on: the engine's own minimum
 // (SessionAlignment2D::setMinimums, which SurView leaves at its default).
 inline constexpr int kMinGroundSubsets = 6;

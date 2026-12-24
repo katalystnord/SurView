@@ -52,6 +52,28 @@ QString groundRemedy()
 
 }  // namespace
 
+QVector<GroundMark> groundMarks(const SessionAlignmentRecord &alignment)
+{
+    QVector<GroundMark> marks;
+    for (const MovedGround &ground : alignment.groundMoved)
+        marks.append({ground.at, std::clamp(ground.offset, 0.0, 1.0)});
+    return marks;
+}
+
+QString groundMarksNote(const SessionAlignmentRecord &alignment)
+{
+    if (alignment.groundMoved.isEmpty())
+        return {};
+    double farthest = 0.0;
+    for (const MovedGround &ground : alignment.groundMoved)
+        farthest = std::max(farthest, ground.offset);
+    return tr("Orange crosses: %1 left out of the alignment, the farthest %2 px from it. "
+              "A cross is full size at 1 px and more; a speck is only noise.")
+        .arg(alignment.groundMoved.size() == 1 ? tr("1 patch of ground")
+                                               : tr("%1 patches of ground").arg(alignment.groundMoved.size()))
+        .arg(farthest, 0, 'f', 2);
+}
+
 QString alignmentLimitation(const SessionAlignmentRecord &alignment)
 {
     if (alignment.fittedOn != SessionAlignmentRecord::MeasuredRegion

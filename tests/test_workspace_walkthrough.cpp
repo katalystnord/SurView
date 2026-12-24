@@ -480,6 +480,7 @@ private slots:
     void a_target_from_another_session_is_measured_once_the_screen_says_how();
     void ground_is_marked_where_the_screen_says_and_the_run_is_aligned_on_it();
     void a_known_length_is_marked_where_the_screen_says_and_gives_the_scale();
+    void ground_that_moved_is_marked_on_the_picture();
     void ground_a_known_length_and_a_tilt_come_back_with_the_project();
     void a_tilted_camera_is_fitted_where_the_screen_says();
     void the_separate_sessions_switch_is_saved_with_the_project();
@@ -4882,6 +4883,9 @@ void TestWorkspaceWalkthrough::ground_is_marked_where_the_screen_says_and_the_ru
     QVERIFY(QTest::qWaitFor([&window] { return window.measuredFrames() >= 1; }, 120000));
     QVERIFY(QTest::qWaitFor([run] { return run->isEnabled(); }, 120000));
     QCOMPARE(window.lastResult().alignment.fittedOn, SessionAlignmentRecord::Ground);
+    // Nothing was left out, so nothing is marked or said to be.
+    QCOMPARE(viewport->groundMarksShown(), 0);
+    QVERIFY(!somethingOnScreenSays(&window, QStringLiteral("Orange crosses")));
     // The log says how the target was aligned, and on which ground.
     const QString logged = logView(&window)->toPlainText();
     QVERIFY2(logged.contains(QStringLiteral("aligned on the ground marked as stationary"))
@@ -5074,6 +5078,44 @@ void TestWorkspaceWalkthrough::a_known_length_is_marked_where_the_screen_says_an
     QVERIFY(!window.roi().knownLength.marked);
     QVERIFY(!projectLine(&window, QStringLiteral("Region of interest")).contains(QStringLiteral("known length")));
     QVERIFY(!remove->isEnabled());
+}
+
+void TestWorkspaceWalkthrough::ground_that_moved_is_marked_on_the_picture()
+{
+    // Ground marked on the disc as well, which moved between the sessions.
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.openReferenceImage(fixture(QStringLiteral("session_reference.tif")));
+    MessageReader warning;
+    warning.arm();
+    window.addTargetImages({fixture(QStringLiteral("session_target.tif"))});
+    CollapsibleSection *reference = sectionTitled(&window, QStringLiteral("Reference"));
+    if (reference->isCollapsed())
+        reference->findChild<QToolButton *>()->click();
+    byVisibleText<QCheckBox>(&window, separateSessionsLabel())->click();
+    auto *viewport = window.findChild<ImageViewport *>();
+    const auto draw = [&](const char *tool, const QRect &box) {
+        actionLabelled(&window, QString::fromLatin1(tool))->trigger();
+        for (const QPoint &corner : {box.topLeft(), box.bottomRight()})
+            QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier,
+                              widgetPointForPixel(viewport, corner.x(), corner.y()));
+    };
+    draw("Ground Rectangle", QRect(QPoint(3, 3), QPoint(46, 196)));
+    draw("Ground Rectangle", QRect(QPoint(194, 3), QPoint(236, 196)));
+    draw("Add Ellipse", QRect(QPoint(80, 60), QPoint(160, 140)));
+    draw("Ground Rectangle", QRect(QPoint(84, 66), QPoint(136, 134)));
+    QAction *run = actionLabelled(&window, QStringLiteral("Run Correlation"));
+    run->trigger();
+    QVERIFY(QTest::qWaitFor([&] { return window.measuredFrames() >= 1 && run->isEnabled(); }, 120000));
+
+    const int leftOut = int(window.lastResult().alignment.groundMoved.size());
+    QVERIFY(leftOut >= 4);
+    QCOMPARE(viewport->groundMarksShown(), leftOut);
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("Orange crosses: %1 patches").arg(leftOut)));
+    actionLabelled(&window, QStringLiteral("New Project"))->trigger();
+    QCOMPARE(viewport->groundMarksShown(), 0);
 }
 
 void TestWorkspaceWalkthrough::ground_a_known_length_and_a_tilt_come_back_with_the_project()
