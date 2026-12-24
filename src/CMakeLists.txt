@@ -21,6 +21,8 @@ add_library(surview_core STATIC
     core/ImagePairs.cpp
     core/ImagePairs.h
     core/StereoCalibration.cpp
+    core/StereoSurface.cpp
+    core/StereoSurface.h
     core/StereoCalibration.h
     core/CalibrationFile.cpp
     core/CalibrationFile.h

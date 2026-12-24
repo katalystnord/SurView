@@ -59,6 +59,7 @@ set(SURVIEW_UNIT_TESTS
     test_image_pairs
     test_stereo_calibration
     test_calibration_file
+    test_stereo_surface
 )
 
 foreach(test_name ${SURVIEW_UNIT_TESTS})

@@ -1133,7 +1133,12 @@ as a backlog with everything in it.
   - All three rings have to be in every photograph; other dots may be missing.
   - Built one way and David's to change: the program names a bad calibration
     photo and the user removes it; left and right are paired by the number in
-    the name. Still open: which axes are the default.
+    the name. Default axes (David, 2026-12-24):
+    a flat plane fitted to the specimen, x along its length. Built the same day
+    in `core/StereoSurface.h`, from matched pixels to millimeters with an
+    uncertainty; x follows the picture's horizontal when the region measured is
+    not clearly longer one way. Nothing calls it yet: the matching between the
+    two cameras, the project of two views and the screen come next.
   - **pyALDIC-3D 1.6.0, run and not only read (2026-12-23).** BSD-3-Clause,
     Python, essentially one author, seven stars, first published in July 2026.
     Two cameras, calibration through export, a guide of 14 chapters. Its own

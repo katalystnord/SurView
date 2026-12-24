@@ -1,0 +1,72 @@
+#pragma once
+
+#include "core/StereoCalibration.h"
+
+#include <QPointF>
+#include <QVector>
+
+#include <limits>
+#include <memory>
+
+// From where two cameras see a point to where it is, in millimeters.
+
+// In the left camera's frame unless said otherwise: x right, y down, z away.
+// Not-a-number where it was not measured, never zero.
+struct SpacePoint
+{
+    static constexpr double kNone = std::numeric_limits<double>::quiet_NaN();
+
+    double x = kNone, y = kNone, z = kNone;
+
+    // How far, in px (rms over both pictures), the point lies from where the
+    // two pictures had it. ⚑ Says a match is wrong only across the epipolar
+    // line. One slid ALONG it gives another depth and a mismatch of zero.
+    double mismatch = kNone;
+
+    // One standard deviation in mm, from the matching alone: an error of the
+    // calibration or a wrong check length is not in it. Kept in the left
+    // camera's frame; place() and movement() do not carry it.
+    double sigmaX = kNone, sigmaY = kNone, sigmaZ = kNone;
+
+    bool isMeasured() const { return z == z; }
+};
+
+class StereoSurface
+{
+public:
+    explicit StereoSurface(const StereoCalibration &calibration);
+    ~StereoSurface();
+
+    // The place that fits both pictures best, given how sure each match is
+    // (px, one standard deviation in x and in y).
+    SpacePoint locate(QPointF left, QPointF right, double leftSigma = 1.0, double rightSigma = 1.0) const;
+
+private:
+    struct Private;
+    std::unique_ptr<Private> d;
+};
+
+// The axes results are given along (David, 2026-12-24): a flat plane fitted to
+// the specimen, x along its length, z out of it toward the cameras, y the third.
+// Found once, on the reference, and kept for every frame, so that a specimen
+// that turns is seen to turn.
+struct SpecimenAxes
+{
+    double origin[3] = {0, 0, 0};   // the middle of the specimen
+    double x[3] = {0, 0, 0};
+    double y[3] = {0, 0, 0};
+    double z[3] = {0, 0, 0};
+
+    // Whether the region measured was clearly longer one way. If not, x follows
+    // the picture's horizontal.
+    bool lengthDecides = false;
+    double lean = 0.0;      // degrees x points up from the picture's horizontal
+    double flatness = 0.0;  // mm, rms distance of the points from the plane
+
+    bool isValid() const { return x[0] != 0 || x[1] != 0 || x[2] != 0; }
+
+    SpacePoint place(const SpacePoint &point) const;
+    SpacePoint movement(const SpacePoint &from, const SpacePoint &to) const;
+};
+
+SpecimenAxes specimenAxes(const QVector<SpacePoint> &points);
