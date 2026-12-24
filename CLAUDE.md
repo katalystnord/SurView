@@ -1204,6 +1204,27 @@ workspace has a third direction. Manual chapter 20.
 - ⚑ The map is drawn on the reference volume only, and half a step past the outermost
   points it ends.
 
+### Following separate marks (2026-12-24)
+
+*Analysis > Follow Separate Marks*: `core/Marks.h` (everything measured, no
+screen), `gui/MarksWindow` over `gui/MarkView`. On the project's photographs;
+its curves are drawn by the Plot panel, against the marks' own frames' times and
+forces. Marks and lengths are saved with the project. Manual chapter 21.
+
+- ⚑ **A dot is placed by its outline, a patch by correlation, and this was
+  measured.** Correlating a subset on a plain dot failed two times in three (a dot
+  looks the same however it is turned); a gray-weighted centroid was 0.3 px off in
+  other light, an ellipse through half-height crossings 0.013. A patch of speckle
+  correlates to 0.003 px.
+- ⚑ **Which dot is which is told by the pattern they make, never by nearest.**
+  Every dot of the reference takes part, followed or not. Two answers that fit
+  equally well mean no answer, unless one hardly moved (a seventh of the spacing):
+  a row with one dot flaked off its end fits one place along just as well.
+- **Marks that stand still take the camera out, in coordinates**: a similarity
+  from two, a tilt only from six and only where it follows them twice as well.
+- ⚑ **A change to the marks takes the result off**, and a run of photographs or
+  marks that have since changed is dropped (`m_generation`).
+
 ### The field leaving the application (2026-08-19)
 
 `Export Results (.vtu)` writes the measured field as a VTK unstructured grid,

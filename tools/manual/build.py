@@ -207,6 +207,7 @@ PARTS = [
         ("calibrating-two-cameras", "18. Calibrating two cameras"),
         ("measuring-with-two-cameras", "19. Measuring with two cameras"),
         ("inside-a-specimen", "20. Measuring inside a specimen"),
+        ("separate-marks", "21. Following separate marks"),
     ]),
     ("appendix", "Appendix", None),
 ]
@@ -333,7 +334,8 @@ index_body = """
       movement using two calibrated cameras, is Chapters 18 and 19, and what
       the rest says about patterns, subsets, strain and trust holds for it
       too. <strong>Volumetric DVC</strong>, which correlates through the
-      inside of a solid from tomography data, is Chapter 20.
+      inside of a solid from tomography data, is Chapter 20. Following single
+      dots and markers, where there is no pattern all over, is Chapter 21.
       <a href="part-1-what-dic-measures.html#two-dimensional-and-three">Chapter 1
       explains the difference</a>, because it decides which questions a
       measurement can answer at all.
@@ -554,7 +556,7 @@ part1_body = """
     <p class="callout-label">Which one this manual covers</p>
     <p>
       <strong>All three, but mostly the first.</strong> Two cameras are
-      Chapters 18 and 19, and volumes are Chapter 20. Everything else is
+      Chapters 18 and 19, volumes are Chapter 20, and single marks Chapter 21. Everything else is
       written for one camera: read anything there about displacement, strain,
       or reliability as in-plane unless it says otherwise.
     </p>
@@ -2826,6 +2828,84 @@ part5_body = """
     scans named by their SHA-256. Lengths are in voxels. If you enter the
     voxel's side, it is written beside them, and the readout gives millimeters
     too.
+  </p>
+
+  <h1 id="separate-marks">21. Following separate marks</h1>
+  <p class="lede">
+    Some things have no pattern all over, or one that was cut into pieces on
+    purpose. Then single marks are followed, each on its own: where every one
+    of them went, and how the distance between two of them changed.
+  </p>
+  <div class="status-note">
+    Tried on simulated photographs, whose answer is known exactly, and not yet
+    on photographs of a real specimen.
+  </div>
+
+  <h2>What can be a mark</h2>
+  <ul>
+    <li><strong>A dot</strong>, dark on light or light on dark, standing alone on
+      plain ground. It is placed by an ellipse fitted to its outline, to
+      about a hundredth of a pixel in the simulated photographs. It should be
+      at least 8 px across, and 15 is better.</li>
+    <li><strong>A code marker</strong>, as PatternFab makes them. Each carries
+      its number, so nothing has to be guessed however far it went.</li>
+    <li><strong>A patch of pattern</strong>, such as one island of a sticker
+      that was cut up so that it cannot stiffen the specimen. It is followed
+      by its picture, as a subset is, and may stand up to about 20 degrees
+      from how it stood in the reference. In the simulated photographs this was
+      the most exact of the three.</li>
+  </ul>
+
+  <h2>Doing it</h2>
+  <p>
+    Open the reference and the targets in the main window as always, then
+    choose <strong>Follow Separate Marks</strong> in the Analysis menu.
+    <strong>Find Dots and Code Markers</strong> finds those two kinds by
+    itself. Remove what is not a mark: on a speckled surface a round speckle
+    can look like a dot. <strong>Add by Clicking</strong> adds one where you
+    click, and is how islands are chosen; set the patch radius first, so that
+    the square stays inside the island.
+  </p>
+  <p>
+    Select two marks in the list, holding Ctrl, and press
+    <strong>Measure Between Two</strong> for the length between them. This is an
+    extensometer: its strain is the change in length over the first length.
+    Then press <strong>Follow</strong>. The curves are in the main window's Plot
+    panel, against frame, time or force, and
+    <strong>Save Table</strong> writes every mark in every photograph.
+  </p>
+
+  <h2>Marks that stand still</h2>
+  <p>
+    Tick <strong>Stands still</strong> for marks on the bench or the frame. With
+    two or more, the camera's own movement is taken out of all the others, also
+    when the camera came nearer or turned. With six or more a camera that was
+    tilted is noticed and taken out too. For a creep test photographed over
+    weeks, with the camera set up anew each time, this is what makes the
+    photographs comparable. The report says how well the still marks agree
+    with one another; if one of them was knocked, that number is large. With
+    only two, nothing checks them.
+  </p>
+  <p>
+    Marks that stand still must lie in the same plane as those that move, or
+    nearly. One far behind the specimen shifts differently when the camera is
+    moved, and that difference would be read as movement.
+  </p>
+
+  <h2>When a mark is not read</h2>
+  <p>
+    Dots look alike, so which is which is told by the pattern they make
+    together, compared with the reference and with the photograph before. A row of
+    equal dots, evenly spaced, that moved by about its own spacing could have
+    gone either way, and is then not read at all. Uneven spacing, or one
+    code marker among the dots, settles it. A mark that is hidden, came off or
+    cannot be told from another is said to be not found, with the reason; its
+    curve has a gap there and its cells in the table are empty.
+  </p>
+  <p>
+    The stated noise of a mark tells how well its outline or pattern
+    fitted. It knows nothing of a lens that bends lines, or of a mark that
+    peeled away from the surface it was put on.
   </p>
 
   {nav}

@@ -46,6 +46,11 @@ public:
     // When each frame was taken and the force on it, in the frames' order.
     void setTimesAndForces(const FrameTimes &times, const FrameForces &forces);
 
+    // The curves of separate marks (core/Marks.h), already read, with the times and
+    // forces of the photographs THEY were followed through: a run over the field may
+    // have covered others.
+    void setMarkCurves(const QVector<Series> &curves, const FrameTimes &times, const FrameForces &forces);
+
     // The line probe, and what it reads: the frame and the map on screen, so
     // the profile is always of the picture the reader is looking at. An
     // invalid probe takes the profile off the selector.
@@ -79,6 +84,9 @@ private:
 
     QVector<CorrelationResult> m_frames;
     QVector<Extensometer> m_gauges;
+    QVector<Series> m_markCurves;
+    FrameTimes m_markTimes;
+    FrameForces m_markForces;
     LineProbe m_probe;
     int m_profileFrame = 0;
     FieldChannel m_profileChannel = FieldChannel::DisplacementMagnitude;

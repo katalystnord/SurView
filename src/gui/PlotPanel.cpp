@@ -50,6 +50,7 @@ struct PlotChoice
 {
     int fieldIndex = -1;       // into offeredFieldSeries(), or -1
     int gaugeIndex = -1;       // into the gauge list, or -1
+    int markIndex = -1;        // into the marks' curves, or -1
     bool profile = false;      // the line probe's profile
     ExtensometerQuantity quantity = ExtensometerQuantity::Strain;
 };
@@ -156,15 +157,28 @@ void PlotPanel::setTimesAndForces(const FrameTimes &times, const FrameForces &fo
     updateNote();
 }
 
+void PlotPanel::setMarkCurves(const QVector<Series> &curves, const FrameTimes &times, const FrameForces &forces)
+{
+    m_markCurves = curves;
+    m_markTimes = times;
+    m_markForces = forces;
+    updateAgainst();
+    rebuildChoices();
+    redraw();
+    updateNote();
+}
+
 void PlotPanel::updateAgainst()
 {
+    const bool anyTime = m_times.known() > 0 || (!m_markCurves.isEmpty() && m_markTimes.known() > 0);
+    const bool anyForce = m_forces.known() > 0 || (!m_markCurves.isEmpty() && m_markForces.known() > 0);
     // Listed always, greyed with the place to go to: gone, it would read as a
     // thing SurView cannot do.
     const struct { SeriesAxis axis; QString name; bool ready; QString section; } rows[] = {
         {SeriesAxis::Frame, tr("Frame number"), true, QString()},
-        {SeriesAxis::Time, tr("Time"), m_times.known() > 0, tr("Frame times")},
-        {SeriesAxis::LogTime, tr("Time, logarithmic"), m_times.known() > 0, tr("Frame times")},
-        {SeriesAxis::Force, tr("Force"), m_forces.known() > 0, tr("Frame forces")}};
+        {SeriesAxis::Time, tr("Time"), anyTime, tr("Frame times")},
+        {SeriesAxis::LogTime, tr("Time, logarithmic"), anyTime, tr("Frame times")},
+        {SeriesAxis::Force, tr("Force"), anyForce, tr("Frame forces")}};
     auto *model = qobject_cast<QStandardItemModel *>(m_against->model());
     for (const auto &one : rows) {
         const int row = m_against->findData(int(one.axis));
@@ -238,9 +252,17 @@ void PlotPanel::rebuildChoices()
         }
     }
 
+    for (int i = 0; i < m_markCurves.size(); i++) {
+        PlotChoice choice;
+        choice.markIndex = i;
+        m_choice->addItem(tr("Marks: %1").arg(m_markCurves.at(i).name), QVariant::fromValue(choice));
+    }
+
     // Built from offeredFieldSeries(), the same list the tests walk, so the
     // selector cannot offer a curve nothing can produce.
-    const QVector<FieldSeriesChoice> field = offeredFieldSeries(!m_frames.isEmpty() && m_frames.first().twoCameras.used);
+    const QVector<FieldSeriesChoice> field = m_frames.isEmpty() && !m_markCurves.isEmpty()
+                                                 ? QVector<FieldSeriesChoice>()
+                                                 : offeredFieldSeries(!m_frames.isEmpty() && m_frames.first().twoCameras.used);
     for (int i = 0; i < field.size(); i++) {
         PlotChoice choice;
         choice.fieldIndex = i;
@@ -267,13 +289,16 @@ void PlotPanel::redraw()
     m_series = Series();
     m_fullYTitle.clear();
 
-    if (m_frames.isEmpty() || m_choice->currentIndex() < 0) {
+    if ((m_frames.isEmpty() && m_markCurves.isEmpty()) || m_choice->currentIndex() < 0) {
         m_view->renderWindow()->Render();
         return;
     }
 
     const PlotChoice choice = m_choice->currentData().value<PlotChoice>();
-    if (choice.profile) {
+    const bool marks = choice.markIndex >= 0 && choice.markIndex < m_markCurves.size();
+    if (marks) {
+        m_series = m_markCurves.at(choice.markIndex);
+    } else if (choice.profile) {
         if (m_probe.isValid() && m_profileFrame >= 0 && m_profileFrame < m_frames.size())
             m_series = probeProfile(m_probe, m_frames.at(m_profileFrame), m_profileChannel,
                                     m_profileFrame + 1);
@@ -289,7 +314,8 @@ void PlotPanel::redraw()
         m_series = fieldSeries(m_frames, field.at(choice.fieldIndex).channel,
                                field.at(choice.fieldIndex).aggregate);
     }
-    placeSeries(m_series, SeriesAxis(m_against->currentData().toInt()), m_times, m_forces);
+    placeSeries(m_series, SeriesAxis(m_against->currentData().toInt()), marks ? m_markTimes : m_times,
+                marks ? m_markForces : m_forces);
 
     const bool timed = m_series.axis == SeriesAxis::Time || m_series.axis == SeriesAxis::LogTime;
 
@@ -497,7 +523,7 @@ void PlotPanel::updateNote()
                                         .arg(m_fullYTitle)
                             : text);
     };
-    const bool anything = !m_frames.isEmpty();
+    const bool anything = !m_frames.isEmpty() || !m_markCurves.isEmpty();
     m_export->setEnabled(anything && m_series.measuredCount() > 0);
 
     // ⚑ No chart at all until there is something to draw in it. An empty
@@ -583,6 +609,10 @@ void PlotPanel::updateNote()
         return;
     }
 
+    if (measured == 0 && m_choice->currentData().value<PlotChoice>().markIndex >= 0) {
+        setNote(tr("Not found in any frame. The marks window says why, frame by frame."));
+        return;
+    }
     if (measured == 0) {
         // The gauge case that actually happens: both anchors, or one of them,
         // sit where the field has holes.

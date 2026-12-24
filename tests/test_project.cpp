@@ -142,6 +142,10 @@ Project sampleProject(const QString &dir)
     project.roi.knownLength.b = QPoint(23, 88);
     project.roi.knownLength.millimeters = 12.625;
     project.markerSideMm = 12.625;
+    project.marks = {{QStringLiteral("M1"), Mark::Dot, {10.25, 20.5}, 6.75, 0, true},
+                     {QStringLiteral("C7"), Mark::Code, {30.5, 21.5}, 12.5, 7, false},
+                     {QStringLiteral("left island"), Mark::Patch, {50, 22}, 18, 0, false}};
+    project.markGauges = {{2, 1}};
     project.landmarks = {{QStringLiteral("left hole"), 31.25, 118.5},
                          {QStringLiteral("corner"), 170.0, 4.0}};
 
@@ -271,6 +275,18 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QVERIFY(loaded.recordChanged.isEmpty());
     QCOMPARE(loaded.project.landmarks.size(), 2);
     QCOMPARE(loaded.project.markerSideMm, 12.625);
+    QCOMPARE(loaded.project.marks.size(), 3);
+    for (int i = 0; i < 3; i++) {
+        QCOMPARE(loaded.project.marks.at(i).name, saved.marks.at(i).name);
+        QCOMPARE(loaded.project.marks.at(i).kind, saved.marks.at(i).kind);
+        QCOMPARE(loaded.project.marks.at(i).at, saved.marks.at(i).at);
+        QCOMPARE(loaded.project.marks.at(i).radius, saved.marks.at(i).radius);
+        QCOMPARE(loaded.project.marks.at(i).number, saved.marks.at(i).number);
+        QCOMPARE(loaded.project.marks.at(i).still, saved.marks.at(i).still);
+    }
+    QCOMPARE(loaded.project.markGauges.size(), 1);
+    QCOMPARE(loaded.project.markGauges.first().a, 2);
+    QCOMPARE(loaded.project.markGauges.first().b, 1);
     for (int i = 0; i < 2; i++) {
         QCOMPARE(loaded.project.landmarks.at(i).name, saved.landmarks.at(i).name);
         QCOMPARE(loaded.project.landmarks.at(i).x, saved.landmarks.at(i).x);

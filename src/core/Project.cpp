@@ -227,6 +227,29 @@ QString saveProject(const QString &path, const Project &project)
     if (project.markerSideMm > 0.0)
         root[QStringLiteral("markerSideMm")] = project.markerSideMm;
 
+    QJsonArray marks;
+    for (const Mark &mark : project.marks) {
+        QJsonObject entry;
+        entry[QStringLiteral("name")] = mark.name;
+        entry[QStringLiteral("kind")] = mark.kind == Mark::Dot    ? QStringLiteral("dot")
+                                        : mark.kind == Mark::Code ? QStringLiteral("code")
+                                                                  : QStringLiteral("patch");
+        entry[QStringLiteral("x")] = mark.at.x();
+        entry[QStringLiteral("y")] = mark.at.y();
+        entry[QStringLiteral("radius")] = mark.radius;
+        if (mark.kind == Mark::Code)
+            entry[QStringLiteral("number")] = mark.number;
+        entry[QStringLiteral("still")] = mark.still;
+        marks.append(entry);
+    }
+    if (!marks.isEmpty())
+        root[QStringLiteral("marks")] = marks;
+    QJsonArray markGauges;
+    for (const MarkGauge &gauge : project.markGauges)
+        markGauges.append(QJsonArray{gauge.a, gauge.b});
+    if (!markGauges.isEmpty())
+        root[QStringLiteral("markLengths")] = markGauges;
+
     QJsonArray gauges;
     for (const Extensometer &gauge : project.extensometers) {
         QJsonObject entry;
@@ -435,6 +458,20 @@ ProjectLoad loadProject(const QString &path)
     }
 
     out.project.markerSideMm = std::max(0.0, root[QStringLiteral("markerSideMm")].toDouble());
+    for (const QJsonValue &value : root[QStringLiteral("marks")].toArray()) {
+        const QJsonObject entry = value.toObject();
+        Mark mark;
+        mark.name = entry[QStringLiteral("name")].toString();
+        const QString kind = entry[QStringLiteral("kind")].toString();
+        mark.kind = kind == QLatin1String("code") ? Mark::Code : kind == QLatin1String("patch") ? Mark::Patch : Mark::Dot;
+        mark.at = {entry[QStringLiteral("x")].toDouble(), entry[QStringLiteral("y")].toDouble()};
+        mark.radius = entry[QStringLiteral("radius")].toDouble();
+        mark.number = entry[QStringLiteral("number")].toInt();
+        mark.still = entry[QStringLiteral("still")].toBool();
+        out.project.marks.append(mark);
+    }
+    for (const QJsonValue &value : root[QStringLiteral("markLengths")].toArray())
+        out.project.markGauges.append({value.toArray().at(0).toInt(-1), value.toArray().at(1).toInt(-1)});
 
     const QJsonArray gauges = root[QStringLiteral("extensometers")].toArray();
     for (const QJsonValue &value : gauges) {

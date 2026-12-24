@@ -4,6 +4,7 @@
 #include "NoteLabel.h"
 #include "CalibrationWindow.h"
 #include "VolumeWindow.h"
+#include "MarksWindow.h"
 #include "ComparisonWindow.h"
 #include "FlipWindow.h"
 #include "SurfaceWindow.h"
@@ -656,6 +657,13 @@ void MainWindow::createMenus()
     analysisMenu->addAction(m_actSurface);
     analysisMenu->addAction(m_actFlip);
     analysisMenu->addSeparator();
+    QAction *separate = analysisMenu->addAction(tr("Follow Separate Marks…"));
+    separate->setStatusTip(tr("Dots, code markers and the islands of a cut sticker, each followed on its own"));
+    connect(separate, &QAction::triggered, this, [this] {
+        marksWindow()->show();
+        marksWindow()->raise();
+        marksWindow()->activateWindow();
+    });
     QAction *calibrate = analysisMenu->addAction(tr("Calibrate Two Cameras…"));
     calibrate->setStatusTip(tr("Find two cameras from photographs of a calibration board"));
     connect(calibrate, &QAction::triggered, this, [this] {
@@ -791,6 +799,10 @@ Project MainWindow::currentProject() const
     project.landmarks = m_landmarks;
     project.markerSideMm = m_markerSideMm;
     project.probe = m_probe;
+    if (m_marks) {
+        project.marks = m_marks->marks();
+        project.markGauges = m_marks->gauges();
+    }
     return project;
 }
 
@@ -992,6 +1004,8 @@ bool MainWindow::openProjectFrom(const QString &path)
             log(tr("A landmark in the project was left out: %1").arg(problem));
     }
     m_markerSideMm = loaded.project.markerSideMm;
+    if (!loaded.project.marks.isEmpty())
+        marksWindow()->setMarks(loaded.project.marks, loaded.project.markGauges);
     showLandmarks();
     updateScale();
 
@@ -2338,6 +2352,45 @@ void MainWindow::updatePlotAxes()
     FrameForces forces;
     measuredTimesAndForces(times, forces);
     m_plot->setTimesAndForces(times, forces);
+    updateMarkCurves();
+}
+
+MarksWindow *MainWindow::marksWindow()
+{
+    if (!m_marks) {
+        m_marks = new MarksWindow(this);
+        connect(m_marks, &MarksWindow::said, this, [this](const QString &what) { log(what); });
+        connect(m_marks, &MarksWindow::curvesChanged, this, &MainWindow::updateMarkCurves);
+        updateMarks();
+    }
+    return m_marks;
+}
+
+void MainWindow::updateMarks()
+{
+    if (!m_marks)
+        return;
+    QStringList targets;
+    for (const ImageRecord &target : m_targetRecords)
+        targets << target.filePath;
+    m_marks->setPhotographs(m_referenceRecord, targets);
+}
+
+void MainWindow::updateMarkCurves()
+{
+    if (!m_marks || !m_plot || !m_forceSource || !m_frameTimeSource)
+        return;
+    FrameTimes times;
+    FrameForces forces;
+    QVector<TimedFrame> timed;
+    for (int i = 0; i < m_targetRecords.size() && i < m_marks->frames().size(); i++)
+        timed.append(TimedFrame{m_targetRecords.at(i), i + 1});
+    if (!timed.isEmpty()) {
+        times = frameTimes(currentFrameTimeSettings(), m_referenceRecord, timed);
+        forces = frameForces(currentFrameForceSettings(), m_testRecord, times, m_referenceRecord, timed);
+    }
+    m_marks->setFrameTimes(times, forces);
+    m_plot->setMarkCurves(m_marks->curves(), times, forces);
 }
 
 void MainWindow::updatePlot()
@@ -4727,7 +4780,8 @@ void MainWindow::notImplemented(const QString &feature)
 
 void MainWindow::updateActionStates()
 {
-    // Called whenever the images change, which is what the times follow.
+    // Called whenever the images change, which is what the times and marks follow.
+    updateMarks();
     if (m_frameTimeSection)
         updateFrameTimes();
     if (m_scaleSection)

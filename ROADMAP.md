@@ -1333,57 +1333,22 @@ as a backlog with everything in it.
   works on DYNAMIC tests, needs optics, and halves the resolution. A different
   answer to a different question, noted so the two are not conflated.
 
-- **Sparse point tracking, alongside the dense field.** Tracking discrete
-  markers rather than a continuous speckle: locate each target and follow it,
-  instead of correlating subsets. A different algorithm class, not a degraded
-  one -- a well-formed circular target's centroid locates more precisely than a
-  subset does, and the trade is coverage for accuracy.
+- **Sparse point tracking, alongside the dense field: BUILT 2026-12-24.**
+  *Analysis > Follow Separate Marks* (CLAUDE.md, *Following separate marks*;
+  manual chapter 21): dots, code markers and the islands of a cut sticker, with
+  marks that stand still taking the camera's movement out. The open question here
+  was settled by measuring: outlines for dots, correlation for patches.
 
-  ⚑ **We are catching up here, not innovating.** Every commercial vendor sells
-  it: Dantec as Point Marker Tracking, ZEISS/GOM as PONTOS and inside ARAMIS,
-  Correlated Solutions as a VIC module that shows speckle and marker data
-  CONCURRENTLY in one dataset. No open DIC GUI has it. Two details worth taking
-  from them: GOM fits an ELLIPSE rather than a plain centroid, which is what
-  perspective foreshortening requires, and uses CODED markers so each carries a
-  unique identity across frames.
+  Every commercial vendor sells this (Dantec Point Marker Tracking, ZEISS/GOM
+  PONTOS and ARAMIS, a Correlated Solutions module). What theirs do and ours does
+  not yet:
 
-  Four uses, all already on our own table:
-
-  1. **A cut or islanded sticker**, where the pattern is deliberately divided so
-     it cannot stiffen the specimen. Its islands move independently, which is
-     fatal to subset correlation and native to marker tracking.
-  2. **The datum for the multi-view work above**, which is the thing named there
-     as most likely to produce beautiful wrong numbers. Reference points known
-     not to move, on the fixture rather than the specimen, ARE markers.
-  3. **Camera drift over a long test.** Track fixed markers, subtract the
-     rigid-body part. Directly serves creep, where a rig sits for days.
-  4. **Where speckle cannot be applied or displacements are large** -- big
-     structures, dirty environments, which is the commercial pitch for it.
-
-  What we already have, checked rather than assumed: the fork's
-  `CameraCalibrator` finds a board of dots, with sub-pixel centers and ring
-  markers for origin and axis. And `Strain`
-  neighbours through nanoflann over the POIs' actual positions rather than over
-  a lattice, so a scattered cloud feeds the existing strain fit unchanged;
-  `RegionFit2D` likewise, so the recovery pass would work on markers too.
-
-  ⚑ What that inventory does NOT include, stated because it looks like more than
-  it is: that detector is tuned for a CALIBRATION BOARD -- a regular grid, a
-  known count, donut markers giving orientation. Tracking arbitrary markers on a
-  specimen through deformation needs identity persistence frame to frame and no
-  assumption of a grid, and that is the actual work.
-
-  And one open question worth settling before any of it: whether centroid
-  fitting is needed at all, or whether running the EXISTING correlation on
-  subsets centred at each marker gets most of the value for a fraction of the
-  work. The vendors fit ellipses, which suggests centroids win on accuracy; the
-  cheap version should still be measured before it is dismissed.
-
-  ⚑ The real cost is on our side, not the engine's: **SurView's result model is
-  lattice-shaped.** `CorrelationPoint::gridIndex`, `gridColumns`/`gridRows`,
-  `layoutField()` and the quad-cell mesh all assume a rectangle. Markers are a
-  point cloud. That is the same generalisation the stereo project model needs,
-  which is two independent reasons to do it once and deliberately.
+  - With two cameras, so in millimeters and out of the plane.
+  - A strain FIELD fitted through many marks. The engine's `Strain` finds
+    neighbors by position and not on a lattice, so it would take them as they are;
+    SurView's result model (`gridIndex`, `layoutField()`, the quad mesh) would not.
+  - Shown over the dense field in one picture.
+  - Tried on photographs of a real specimen: everything so far is simulated.
 
 ## Later
 

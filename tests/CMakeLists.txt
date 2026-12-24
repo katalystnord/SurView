@@ -62,6 +62,7 @@ set(SURVIEW_UNIT_TESTS
     test_carried_cuts
     test_separate_sessions
     test_code_markers
+    test_marks
     test_photo_look
     test_calibration_board
     test_image_pairs
@@ -102,14 +103,17 @@ target_link_libraries(test_calibration_window PRIVATE surview_gui Qt6::Test)
 target_compile_definitions(test_calibration_window PRIVATE
     SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 add_test(NAME test_calibration_window COMMAND test_calibration_window)
+add_executable(test_marks_window test_marks_window.cpp)
+target_link_libraries(test_marks_window PRIVATE surview_gui Qt6::Test)
+add_test(NAME test_marks_window COMMAND test_marks_window)
 add_executable(test_volume_window test_volume_window.cpp)
 target_link_libraries(test_volume_window PRIVATE surview_gui Qt6::Test)
 add_test(NAME test_volume_window COMMAND test_volume_window)
-set_tests_properties(test_calibration_window test_volume_window PROPERTIES
+set_tests_properties(test_calibration_window test_volume_window test_marks_window PROPERTIES
     ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};QT_QPA_PLATFORM=offscreen")
 
 vtk_module_autoinit(
-    TARGETS ${SURVIEW_UNIT_TESTS} test_calibration_window test_volume_window
+    TARGETS ${SURVIEW_UNIT_TESTS} test_calibration_window test_volume_window test_marks_window
     MODULES ${VTK_LIBRARIES}
 )
 

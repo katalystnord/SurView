@@ -33,6 +33,8 @@
 #include "gui/ComparisonWindow.h"
 #include "gui/FlipWindow.h"
 #include "gui/MainWindow.h"
+#include "gui/MarksWindow.h"
+#include "mark_photos.h"
 
 #include "roi_helpers.h"
 
@@ -455,6 +457,7 @@ private slots:
     void the_frame_times_follow_the_images_and_say_what_is_missing();
     void the_record_says_when_an_image_was_taken_or_that_it_does_not_say();
     void a_scale_and_landmarks_are_marked_after_a_run_and_reach_the_file();
+    void separate_marks_are_drawn_against_force_and_come_back_with_the_project();
     void the_printed_size_of_code_markers_gives_the_scale();
     void a_mark_is_placed_on_the_reference_and_goes_with_it();
     void a_test_record_gives_each_frame_its_force_by_time();
@@ -3311,6 +3314,70 @@ static QComboBox *comboOffering(QWidget *inside, const QString &entry)
             return box;
     }
     return nullptr;
+}
+
+void TestWorkspaceWalkthrough::separate_marks_are_drawn_against_force_and_come_back_with_the_project()
+{
+    QTemporaryDir dir;
+    MarkScene scene;
+    for (cv::Point2d at : {cv::Point2d(60, 60), {350, 80}, {90, 250}}) {
+        DrawnMark m;
+        m.at = at;
+        scene.marks.push_back(m);
+    }
+    const QString reference = saveScene(scene, dir.filePath(QStringLiteral("m0.png")));
+    QStringList targets;
+    for (int f = 1; f <= 2; f++) {
+        MarkScene now = scene;
+        now.marks[1].moved = {2.0 * f, 0};
+        targets << saveScene(now, dir.filePath(QStringLiteral("m%1.png").arg(f)));
+    }
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.openReferenceImage(reference);
+    window.addTargetImages(targets);
+    sectionTitled(&window, QStringLiteral("Frame forces"))->setCollapsed(false);
+    chooseText(controlLabelled<QComboBox>(&window, QStringLiteral("Force on each frame")), QStringLiteral("Typed"));
+    auto *forces = sectionTitled(&window, QStringLiteral("Frame forces"))->findChild<QTableWidget *>();
+    forces->item(1, 1)->setText(QStringLiteral("10"));
+
+    actionLabelled(&window, QStringLiteral("Follow Separate Marks…"))->trigger();
+    auto *marks = window.findChild<MarksWindow *>();
+    QVERIFY(marks && marks->isVisible());
+    byVisibleText<QPushButton>(marks, QStringLiteral("Find Dots and Code Markers"))->click();
+    QTRY_VERIFY(!marks->isBusy());
+    QCOMPARE(marks->marks().size(), qsizetype(3));
+    auto *table = marks->findChild<QTableWidget *>();
+    for (int row : {0, 1})
+        for (int column = 0; column < table->columnCount(); column++)
+            table->item(row, column)->setSelected(true);
+    byVisibleText<QPushButton>(marks, QStringLiteral("Measure Between Two"))->click();
+    byVisibleText<QPushButton>(marks, QStringLiteral("Follow"))->click();
+    QTRY_VERIFY(!marks->isBusy());
+    QCOMPARE(marks->frames().size(), qsizetype(2));
+
+    // No field has been measured, and the curves are there all the same.
+    auto *plot = window.findChild<PlotPanel *>();
+    QVERIFY(comboOffering(plot, QStringLiteral("Marks: M1 to M2, Elongation")));
+    chooseText(comboOffering(plot, QStringLiteral("Marks: M1 to M2, Elongation")), QStringLiteral("Marks: M1 to M2, Elongation"));
+    chooseText(comboOffering(plot, QStringLiteral("Force")), QStringLiteral("Force"));
+    const Series one = plot->currentSeries();
+    QCOMPARE(one.drawnCount(), 1);
+    QCOMPARE(one.points.at(0).force.newtons, 10.0);
+    QVERIFY(std::abs(one.points.at(1).value - 4.0) < 0.05);
+    // a force typed now reaches the curve that is there
+    forces->item(2, 1)->setText(QStringLiteral("20"));
+    QCOMPARE(plot->currentSeries().drawnCount(), 2);
+
+    const QString path = dir.filePath(QStringLiteral("s.svproj"));
+    QVERIFY(window.saveProjectTo(path));
+    actionLabelled(&window, QStringLiteral("New Project"))->trigger();
+    QVERIFY(marks->marks().isEmpty());
+    QVERIFY(!comboOffering(plot, QStringLiteral("Marks: M1 to M2, Elongation")));
+    QVERIFY(window.openProjectFrom(path));
+    QCOMPARE(marks->marks().size(), qsizetype(3));
+    QCOMPARE(marks->gauges().size(), qsizetype(1));
 }
 
 void TestWorkspaceWalkthrough::a_creep_test_counts_from_the_hung_weight_and_carries_it()

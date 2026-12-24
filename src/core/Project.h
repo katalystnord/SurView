@@ -4,6 +4,7 @@
 #include "core/FrameForce.h"
 #include "core/FrameTime.h"
 #include "core/Landmark.h"
+#include "core/Marks.h"
 #include "core/ReferenceUpdate.h"
 #include "core/Roi.h"
 #include "core/Series.h"
@@ -65,6 +66,10 @@ struct Project
     // session, not of a run: placing one takes careful clicking, and a session
     // that reopened without them would have lost work.
     QVector<Extensometer> extensometers;
+
+    // The separate marks to follow and the lengths between them. As the landmarks.
+    QVector<Mark> marks;
+    QVector<MarkGauge> markGauges;
 
     // The line probe, if one is placed (invalid otherwise), for the same reason.
     LineProbe probe;

@@ -39,6 +39,8 @@ add_library(surview_core STATIC
     core/Landmark.cpp
     core/MarkerScale.cpp
     core/MarkerScale.h
+    core/Marks.cpp
+    core/Marks.h
     core/Landmark.h
     core/FrameTime.h
     core/FieldExport.cpp
@@ -133,6 +135,10 @@ add_library(surview_gui STATIC
     gui/CalibrationWindow.h
     gui/SliceView.cpp
     gui/SliceView.h
+    gui/MarkView.cpp
+    gui/MarkView.h
+    gui/MarksWindow.cpp
+    gui/MarksWindow.h
     gui/VolumeWindow.cpp
     gui/VolumeWindow.h
     gui/DotPicture.cpp
