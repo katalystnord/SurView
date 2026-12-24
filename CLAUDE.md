@@ -1146,6 +1146,9 @@ shape, and no other picture may have them.
   the true error on simulated photographs. Say so wherever it is shown.
 - ⚑ **The feature matcher draws random numbers**; its seed is set, so the same
   photographs give the same answer to the last digit.
+- **Finding features costs more than all the solving**, so each photograph is
+  searched once (`SIFT2D::find()`) and used for every match it takes part in:
+  1.5 s for a 1920 x 1200 frame of 1429 points, was 3.4.
 - There is no stereo rig: test on `tests/stereo_photos.h` and on the engine's
   published pairs in `examples/3d_dic`.
 

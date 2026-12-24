@@ -145,6 +145,7 @@ struct StereoMeasurer::Private
     StereoMatching reference;
     SpecimenAxes axes;
     std::unique_ptr<Image2D> left;          // the reference; the solver keeps looking at it
+    SiftFeatures2D leftFeatures;
     std::unique_ptr<ICGN2D2> solver;
     std::unique_ptr<Uncertainty2D> reliability;
     std::unique_ptr<ValidPixelMask2D> mask;
@@ -165,21 +166,28 @@ struct StereoMeasurer::Private
         return image;
     }
 
-    static void features(Image2D &from, Image2D &to, SIFT2D &sift)
+    // Finding them costs more than all the solving, so each photograph is
+    // searched once and used for every match it takes part in.
+    static SiftFeatures2D featuresOf(const Image2D &image)
     {
-        sift.setImages(from, to);
-        sift.prepare();
+        SiftFeatures2D found;
+        SIFT2D().find(image.cv_mat, found);
+        return found;
+    }
+
+    static void matchFeatures(const SiftFeatures2D &from, const SiftFeatures2D &to, SIFT2D &sift)
+    {
         // Its search among the features draws random numbers. The same photographs
         // give the same answer every time, to the last digit.
         cv::setRNGSeed(1);
-        sift.compute();
+        sift.match(from, to);
     }
 
     // How deep the surface is, where both photographs of one moment show a feature.
-    std::vector<Known> depths(Image2D &leftNow, Image2D &rightNow) const
+    std::vector<Known> depths(const SiftFeatures2D &leftNow, const SiftFeatures2D &rightNow) const
     {
         SIFT2D sift;
-        features(leftNow, rightNow, sift);
+        matchFeatures(leftNow, rightNow, sift);
         std::vector<Known> known;
         for (size_t i = 0; i < sift.ref_matched_kp.size(); i++) {
             const Point2D &l = sift.ref_matched_kp[i], &r = sift.tar_matched_kp[i];
@@ -354,10 +362,10 @@ struct StereoMeasurer::Private
     }
 
     // The points of the left reference in a later left photograph.
-    void inLeft(Image2D &now, std::vector<Sighting> &seen, int &rounds, const std::function<void(double)> &step)
+    void inLeft(Image2D &now, const SiftFeatures2D &features, std::vector<Sighting> &seen, int &rounds, const std::function<void(double)> &step)
     {
         SIFT2D sift;
-        features(*left, now, sift);
+        matchFeatures(leftFeatures, features, sift);
         std::vector<Known> moved;
         for (size_t i = 0; i < sift.ref_matched_kp.size(); i++) {
             const Point2D &a = sift.ref_matched_kp[i], &b = sift.tar_matched_kp[i];
@@ -498,7 +506,15 @@ const StereoMatching &StereoMeasurer::setReference(const QString &leftPath, cons
         const auto step = part(goOn, 0.0, 0.4);
         d->left = d->read(leftPath, d->calibration.leftSize);
         const auto right = d->read(rightPath, d->calibration.rightSize);
-        const std::vector<Known> known = d->depths(*d->left, *right);
+        SiftFeatures2D rightFeatures;
+#pragma omp parallel sections
+        {
+#pragma omp section
+            d->leftFeatures = Private::featuresOf(*d->left);
+#pragma omp section
+            rightFeatures = Private::featuresOf(*right);
+        }
+        const std::vector<Known> known = d->depths(d->leftFeatures, rightFeatures);
         result.features = int(known.size());
         step(0.75);
 
@@ -584,9 +600,17 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
             if (!d->reference.points.at(qsizetype(i)).isMatched())
                 inLeft[i].problem = tr("it was not located on the reference");
         }
-        d->inLeft(*left, inLeft, frame.rounds, part(goOn, 0.2, 0.5));
+        SiftFeatures2D leftFeatures, rightFeatures;
+#pragma omp parallel sections
+        {
+#pragma omp section
+            leftFeatures = Private::featuresOf(*left);
+#pragma omp section
+            rightFeatures = Private::featuresOf(*right);
+        }
+        d->inLeft(*left, leftFeatures, inLeft, frame.rounds, part(goOn, 0.2, 0.5));
 
-        const std::vector<Known> known = d->depths(*left, *right);
+        const std::vector<Known> known = d->depths(leftFeatures, rightFeatures);
         std::vector<Sighting> inRight(inLeft.size());
         for (size_t i = 0; i < inLeft.size(); i++) {
             if (!inLeft[i].found)
