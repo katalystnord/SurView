@@ -1891,12 +1891,16 @@ void ImageViewport::drawField()
     m_fieldActor->SetPosition(0.0, 0.0, -0.1);
 
     m_scalarBar->SetLookupTable(m_fieldColours);
-    // Named with its unit, because "0.004" and "0.004 px" are different
-    // measurements and the map alone cannot say which one is on screen.
-    m_scalarBar->SetTitle(qPrintable(
-        QStringLiteral("%1 (%2)")
-            .arg(fieldChannelName(m_fieldChannel))
-            .arg(fieldChannelUnit(m_fieldChannel))));
+    // The unit, because "0.004" and "0.004 px" are different measurements. Not
+    // the map's name, which the selector above gives: in a column this narrow
+    // VTK shrank it until nobody could read it, and drew it over the top label.
+    m_scalarBar->SetTitle(fieldChannelIsDimensionless(m_fieldChannel)
+                              ? ""
+                              : qPrintable(fieldChannelUnit(m_fieldChannel)));
+    m_scalarBar->SetUnconstrainedFontSize(true);
+    m_scalarBar->GetLabelTextProperty()->SetFontSize(14);
+    m_scalarBar->GetTitleTextProperty()->SetFontSize(14);
+    m_scalarBar->SetVerticalTitleSeparation(6);
     if (fieldChannelIsFlag(m_fieldChannel)) {
         // ⚑ Two labels and no decimals, because the channel takes two values
         // and no others. Five evenly spaced ticks over a flag read 0, 0.25,

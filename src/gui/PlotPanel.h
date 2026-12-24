@@ -43,6 +43,9 @@ public:
     void setFrames(const QVector<CorrelationResult> &frames);
     void setExtensometers(const QVector<Extensometer> &gauges);
 
+    // When each frame was taken and the force on it, in the frames' order.
+    void setTimesAndForces(const FrameTimes &times, const FrameForces &forces);
+
     // The line probe, and what it reads: the frame and the map on screen, so
     // the profile is always of the picture the reader is looking at. An
     // invalid probe takes the profile off the selector.
@@ -64,6 +67,7 @@ signals:
 
 private:
     void rebuildChoices();
+    void updateAgainst();
     void redraw();
     void updateNote();
     // Shortens the y title to its unit when the full title, measured by VTK at
@@ -83,6 +87,12 @@ private:
     // shortened to fit; the note then names the quantity in its place.
     QString m_fullYTitle;
     bool m_yTitleShortened = false;
+
+    FrameTimes m_times;
+    FrameForces m_forces;
+    QComboBox *m_against = nullptr;
+    QLabel *m_againstLabel = nullptr;
+    QString m_yUnit;
 
     QComboBox *m_choice = nullptr;
     QLabel *m_choiceLabel = nullptr;

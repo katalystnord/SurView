@@ -242,6 +242,73 @@ int Series::measuredCount() const
 
 namespace {
 
+// False when the point has nowhere to stand on the series' axis.
+bool placeOnAxis(const SeriesPoint &point, SeriesAxis axis, QPointF &at)
+{
+    switch (axis) {
+    case SeriesAxis::Frame:
+        at = QPointF(point.frame, point.value);
+        return true;
+    case SeriesAxis::Distance:
+        at = QPointF(point.distance, point.value);
+        return true;
+    case SeriesAxis::Time:
+        at = QPointF(point.time.seconds, point.value);
+        return point.time.known;
+    case SeriesAxis::Force:
+        at = QPointF(point.value, point.force.newtons);
+        return point.force.known;
+    }
+    return false;
+}
+
+}  // namespace
+
+int Series::drawnCount() const
+{
+    int drawn = 0;
+    for (const QVector<QPointF> &run : seriesRuns(*this))
+        drawn += int(run.size());
+    return drawn;
+}
+
+void placeSeries(Series &series, SeriesAxis axis, const FrameTimes &times,
+                 const FrameForces &forces)
+{
+    if (series.axis == SeriesAxis::Distance)
+        return;     // along a line, on one frame
+    series.axis = axis;
+    const qsizetype count = series.points.size();
+    const bool timed = times.frames.size() == count, forced = forces.frames.size() == count;
+    for (qsizetype i = 0; i < count; i++) {
+        series.points[i].time = timed ? times.frames.at(i) : FrameTime();
+        series.points[i].force = forced ? forces.frames.at(i) : FrameForce();
+    }
+    series.timeSource = timed && times.known() > 0 ? times.statement : QString();
+    series.forceSource = forced && forces.known() > 0 ? forces.statement : QString();
+    series.referenceForce = forced ? forces.reference : FrameForce();
+}
+
+QVector<QVector<QPointF>> seriesRuns(const Series &series)
+{
+    QVector<QVector<QPointF>> runs;
+    bool broken = true;
+    for (const SeriesPoint &point : series.points) {
+        QPointF at;
+        if (!point.measured || !placeOnAxis(point, series.axis, at)) {
+            broken = true;
+            continue;
+        }
+        if (broken)
+            runs.append(QVector<QPointF>());
+        broken = false;
+        runs.last().append(at);
+    }
+    return runs;
+}
+
+namespace {
+
 bool twoCameras(const QVector<CorrelationResult> &frames)
 {
     return !frames.isEmpty() && frames.first().twoCameras.used;
@@ -483,12 +550,32 @@ QString seriesCsv(const Series &series)
     out << "# unit: " << series.unit << '\n';
     out << (along ? "# a blank value is a place on the line the field could not be read, not a zero\n"
                   : "# a blank value is a frame that could not be read, not a zero\n");
-    out << (along ? "distance_px,value\n" : "frame,value\n");
+    // A column only where there is something to put in it. Beside the frame and
+    // not instead of it, whichever the curve is drawn against.
+    const bool timed = !series.timeSource.isEmpty(), forced = !series.forceSource.isEmpty();
+    if (timed)
+        out << "# time_s: " << series.timeSource << '\n';
+    if (forced) {
+        out << "# force_N: " << series.forceSource << '\n';
+        out << "# force on the reference image, which every movement is counted from: "
+            << (series.referenceForce.known
+                    ? QString::number(series.referenceForce.newtons, 'g', 9) + QStringLiteral(" N")
+                    : QStringLiteral("not known"))
+            << '\n';
+    }
+    if (along)
+        out << "distance_px,value\n";
+    else
+        out << "frame," << (timed ? "time_s," : "") << (forced ? "force_N," : "") << "value\n";
     for (const SeriesPoint &point : series.points) {
         if (along)
             out << QString::number(point.distance, 'g', 9);
         else
             out << point.frame;
+        if (timed)
+            out << ',' << (point.time.known ? QString::number(point.time.seconds, 'g', 12) : QString());
+        if (forced)
+            out << ',' << (point.force.known ? QString::number(point.force.newtons, 'g', 9) : QString());
         out << ',';
         if (point.measured)
             out << QString::number(point.value, 'g', 9);

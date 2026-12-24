@@ -3242,6 +3242,16 @@ void TestWorkspaceWalkthrough::a_test_record_gives_each_frame_its_force_by_time(
         QStringLiteral("without a force on every frame")));
 }
 
+// The combo box that offers exactly this entry.
+static QComboBox *comboOffering(QWidget *inside, const QString &entry)
+{
+    for (auto *box : inside->findChildren<QComboBox *>()) {
+        if (box->findText(entry) >= 0)
+            return box;
+    }
+    return nullptr;
+}
+
 void TestWorkspaceWalkthrough::forces_are_typed_or_pasted_for_each_frame_and_exported()
 {
     QTemporaryDir copies;
@@ -3297,6 +3307,31 @@ void TestWorkspaceWalkthrough::forces_are_typed_or_pasted_for_each_frame_and_exp
     QCOMPARE(exportedForce(dir.filePath(QStringLiteral("t_0001.vtu"))), 10.0);
     QCOMPARE(exportedForce(dir.filePath(QStringLiteral("t_0002.vtu"))), 20.0);
     QCOMPARE(exportedForce(dir.filePath(QStringLiteral("t_0002.vtu")), "reference_force_N"), 5.0);
+
+    // And the curve can be drawn against it, force upright.
+    auto *plot = window.findChild<PlotPanel *>();
+    auto *against = comboOffering(plot, QStringLiteral("Force"));
+    QVERIFY(against && against->isVisible());
+    QVERIFY(comboOffering(plot, QStringLiteral("Time (give it in Analysis, Frame times)")));
+    chooseText(against, QStringLiteral("Force"));
+    QCOMPARE(QString::fromStdString(plot->chart()->GetAxis(vtkAxis::LEFT)->GetTitle()),
+             QStringLiteral("Force (N)"));
+    QCOMPARE(plot->currentSeries().drawnCount(), 2);
+    QCOMPARE(plot->currentSeries().points.last().force.newtons, 20.0);
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("already at 5 N")));
+    // However many lines the note wraps to, the chart stays inside the panel.
+    // (Red with a plain QLabel for the note, 2026-12-24.)
+    plot->parentWidget()->setMaximumWidth(420);
+    QTest::qWait(50);
+    auto *view = plot->findChild<QVTKOpenGLNativeWidget *>();
+    QVERIFY2(view->geometry().bottom() < plot->height(),
+             qPrintable(QStringLiteral("the chart ends at %1 in a panel %2 high")
+                            .arg(view->geometry().bottom()).arg(plot->height())));
+    // It follows what is typed now, and says what it cannot place.
+    table->item(1, 1)->setText(QString());
+    QCOMPARE(plot->currentSeries().drawnCount(), 1);
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("1 more have no force")));
+    table->item(1, 1)->setText(QStringLiteral("10"));
 
     // Kept with the project, and gone with it.
     const QString path = dir.filePath(QStringLiteral("s.svproj"));

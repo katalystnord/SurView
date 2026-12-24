@@ -46,12 +46,19 @@
 // exists precisely because a stretch test alone would NOT catch it -- under a
 // pure stretch about the origin the two happen to agree.
 
+//
+// Times and forces (2026-12-24), nine more, each red: the force along the
+// bottom; a frame without a force, or without a time, drawn at zero, or written
+// as zero; the gap it leaves bridged; another run's forces used; a line across
+// one frame moved onto a force axis; the reference image's force lost.
+
 #include "core/Correlation.h"
 #include "core/Series.h"
 
 #include <QTest>
 
 #include <cmath>
+#include <limits>
 
 namespace {
 
@@ -154,6 +161,10 @@ private slots:
     void a_flag_is_not_read_along_a_line();
     void a_probe_of_no_length_is_refused();
     void a_series_leaves_as_a_table_with_its_gaps_and_its_own_axis();
+    void a_loading_curve_has_the_force_upright_and_comes_back_when_unloaded();
+    void a_frame_with_no_force_breaks_the_loading_curve();
+    void a_curve_against_time_has_the_time_along_the_bottom();
+    void the_saved_curve_carries_times_and_forces_whatever_it_is_drawn_against();
 
     // the extensometer
     void an_extensometer_on_an_undeformed_field_reads_no_strain();
@@ -1058,6 +1069,111 @@ void TestSeries::a_series_leaves_as_a_table_with_its_gaps_and_its_own_axis()
     const QString series = seriesCsv(extensometerSeries(gauge, {uniformField(4, 3, 10, 0.f, 0.f)},
                                                         ExtensometerQuantity::Strain));
     QVERIFY2(series.contains(QStringLiteral("frame,value")), qPrintable(series));
+}
+
+namespace {
+
+// Five frames: loaded to 200 N and brought back to 100, one of them unread and
+// another without a force.
+Series loadedAndUnloaded()
+{
+    Series series;
+    series.name = QStringLiteral("E1, Engineering strain");
+    const double values[] = {0.001, 0.002, 0.003, 0.0025, 0.002};
+    for (int i = 0; i < 5; i++) {
+        SeriesPoint point;
+        point.frame = i + 1;
+        point.value = values[i];
+        point.measured = true;
+        series.points.append(point);
+    }
+    return series;
+}
+
+FrameForces forcesOf(const QVector<double> &newtons)
+{
+    FrameForces forces;
+    forces.statement = QStringLiteral("As the user typed it.");
+    for (double one : newtons)
+        forces.frames.append(FrameForce{!std::isnan(one), std::isnan(one) ? 0.0 : one});
+    return forces;
+}
+
+}  // namespace
+
+void TestSeries::a_loading_curve_has_the_force_upright_and_comes_back_when_unloaded()
+{
+    Series series = loadedAndUnloaded();
+    placeSeries(series, SeriesAxis::Force, FrameTimes(), forcesOf({100, 150, 200, 160, 110}));
+    const auto runs = seriesRuns(series);
+    QCOMPARE(runs.size(), 1);
+    QCOMPARE(runs.first().size(), 5);
+    QCOMPARE(runs.first().at(1), QPointF(0.002, 150));
+    QCOMPARE(runs.first().at(2), QPointF(0.003, 200));
+    // The same strain as frame 2, on the way back, and last.
+    QCOMPARE(runs.first().at(4), QPointF(0.002, 110));
+}
+
+void TestSeries::a_frame_with_no_force_breaks_the_loading_curve()
+{
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    Series series = loadedAndUnloaded();
+    placeSeries(series, SeriesAxis::Force, FrameTimes(), forcesOf({100, 150, none, 160, 110}));
+    const auto runs = seriesRuns(series);
+    QCOMPARE(runs.size(), 2);
+    QCOMPARE(runs.first().size(), 2);
+    QCOMPARE(series.measuredCount(), 5);
+    QCOMPARE(series.drawnCount(), 4);
+
+    // Against the frame number it is all there.
+    series.axis = SeriesAxis::Frame;
+    QCOMPARE(series.drawnCount(), 5);
+    series.points[3].measured = false;
+    QCOMPARE(seriesRuns(series).size(), 2);
+
+    // Forces of some other run's frames are nobody's.
+    placeSeries(series, SeriesAxis::Force, FrameTimes(), forcesOf({100, 150}));
+    QCOMPARE(series.drawnCount(), 0);
+    QVERIFY(series.forceSource.isEmpty());
+}
+
+void TestSeries::a_curve_against_time_has_the_time_along_the_bottom()
+{
+    Series series = loadedAndUnloaded();
+    FrameTimes times;
+    for (int i = 0; i < 5; i++)
+        times.frames.append(FrameTime{true, 2.5 * i});
+    placeSeries(series, SeriesAxis::Time, times, FrameForces());
+    QCOMPARE(seriesRuns(series).first().at(4), QPointF(10.0, 0.002));
+}
+
+void TestSeries::the_saved_curve_carries_times_and_forces_whatever_it_is_drawn_against()
+{
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    Series series = loadedAndUnloaded();
+    series.points[1].measured = false;
+    FrameTimes times;
+    times.statement = QStringLiteral("Out of the names.");
+    for (int i = 0; i < 5; i++)
+        times.frames.append(FrameTime{i != 2, 2.5 * i});
+    FrameForces forces = forcesOf({100, 150, 200, none, 110});
+    forces.reference = FrameForce{true, 20};
+    placeSeries(series, SeriesAxis::Frame, times, forces);
+    const QStringList lines = seriesCsv(series).split(QLatin1Char('\n'));
+    QVERIFY(lines.contains(QStringLiteral("frame,time_s,force_N,value")));
+    QVERIFY(lines.contains(QStringLiteral("1,0,100,0.001")));
+    QVERIFY(lines.contains(QStringLiteral("2,2.5,150,")));
+    QVERIFY(lines.contains(QStringLiteral("3,,200,0.003")));
+    QVERIFY(lines.contains(QStringLiteral("4,7.5,,0.0025")));
+    QVERIFY(lines.contains(QStringLiteral("# time_s: Out of the names.")));
+    QVERIFY(lines.contains(QStringLiteral("# force_N: As the user typed it.")));
+    QVERIFY(lines.contains(
+        QStringLiteral("# force on the reference image, which every movement is counted from: 20 N")));
+
+    // A line across one frame has neither.
+    Series along = probeProfile(probeFrom(0, 5, 30, 5), slopedField(), FieldChannel::DisplacementX, 1);
+    placeSeries(along, SeriesAxis::Force, times, forces);
+    QVERIFY(along.axis == SeriesAxis::Distance);
 }
 
 QTEST_MAIN(TestSeries)

@@ -555,6 +555,16 @@ tree and the run log call the same frame; left as the zero-based index a chart
 would put the first target at "frame 0" while the rest of the window called it
 Frame 1.
 
+**Against time or force** (2026-12-24; `placeSeries()`, `seriesRuns()`), from
+what the Analysis panel says now, like the exported files:
+
+- Force stands upright and the quantity runs along the bottom, as a testing
+  machine draws it.
+- ⚑ **In frame order, never sorted**: unloading comes back along its own path.
+- ⚑ **A frame with no force breaks the curve**, like one with no reading.
+- The note gives the reference image's own force, since every movement is
+  counted from there, and the saved table has both columns with their sources.
+
 Four defects found by looking at the screen, none of them by a test:
 
 - **The explanation was drawn underneath the chart.** `QVTKOpenGLNativeWidget`

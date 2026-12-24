@@ -1796,6 +1796,7 @@ void MainWindow::updateFrameTimes()
     m_frameTimeSection->setSummary(frameTimesSummary(times));
     if (m_forceSection)
         updateFrameForces(times, frames);
+    updatePlotAxes();
 }
 
 FrameForceSettings MainWindow::currentFrameForceSettings() const
@@ -2208,6 +2209,28 @@ void MainWindow::updateRecoveryControls()
         recoveryNeighbourhoodDerivation(m_gridStep->value()));
 }
 
+void MainWindow::measuredTimesAndForces(FrameTimes &times, FrameForces &forces) const
+{
+    QVector<TimedFrame> timed;
+    for (const MeasuredFrame &measured : m_frames)
+        timed.append(TimedFrame{measured.provenance.target, measured.provenance.imagePlace});
+    if (timed.isEmpty())
+        return;
+    const ImageRecord &reference = m_frames.first().provenance.reference;
+    times = frameTimes(currentFrameTimeSettings(), reference, timed);
+    forces = frameForces(currentFrameForceSettings(), m_testRecord, times, reference, timed);
+}
+
+void MainWindow::updatePlotAxes()
+{
+    if (!m_plot || !m_forceSource || !m_frameTimeSource)
+        return;
+    FrameTimes times;
+    FrameForces forces;
+    measuredTimesAndForces(times, forces);
+    m_plot->setTimesAndForces(times, forces);
+}
+
 void MainWindow::updatePlot()
 {
     if (!m_plot)
@@ -2217,6 +2240,7 @@ void MainWindow::updatePlot()
     for (const MeasuredFrame &frame : m_frames)
         fields.append(frame.result);
     m_plot->setFrames(fields);
+    updatePlotAxes();
     m_plot->setExtensometers(m_gauges);
 }
 
@@ -4303,13 +4327,9 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
 
     // The time of each frame, from what the panel says now: it is a fact about
     // the images, and one given after the run is as good as one given before.
-    QVector<TimedFrame> timed;
-    for (const MeasuredFrame &measured : m_frames)
-        timed.append(TimedFrame{measured.provenance.target, measured.provenance.imagePlace});
-    const FrameTimes times = frameTimes(currentFrameTimeSettings(),
-                                        m_frames.first().provenance.reference, timed);
-    const FrameForces forces =
-        frameForces(currentFrameForceSettings(), m_testRecord, times, m_referenceRecord, timed);
+    FrameTimes times;
+    FrameForces forces;
+    measuredTimesAndForces(times, forces);
 
     // The scale and landmarks marked now, unless the reference has been changed
     // since the run: they would then describe another picture.

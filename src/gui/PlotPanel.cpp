@@ -1,5 +1,7 @@
 #include "gui/PlotPanel.h"
 
+#include "gui/NoteLabel.h"
+
 #include <QVTKOpenGLNativeWidget.h>
 
 #include <vtkAxis.h>
@@ -27,6 +29,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QStandardItemModel>
 #include <QVBoxLayout>
 #include <QVariant>
 
@@ -73,6 +76,18 @@ PlotPanel::PlotPanel(QWidget *parent)
     });
     row->addWidget(m_choice, 1);
 
+    m_againstLabel = new QLabel(tr("against"), this);
+    row->addWidget(m_againstLabel);
+    m_against = new QComboBox(this);
+    for (SeriesAxis axis : {SeriesAxis::Frame, SeriesAxis::Time, SeriesAxis::Force})
+        m_against->addItem(QString(), int(axis));
+    connect(m_against, &QComboBox::currentIndexChanged, this, [this](int) {
+        redraw();
+        updateNote();
+    });
+    row->addWidget(m_against);
+    updateAgainst();
+
     m_export = new QPushButton(tr("Save plot data..."), this);
     m_export->setToolTip(tr("Write the plotted curve as a table, one row per "
                             "frame."));
@@ -86,8 +101,7 @@ PlotPanel::PlotPanel(QWidget *parent)
     // minimum, so the layout handed the chart the space and the explanation
     // vanished under it, cut off mid-sentence. The same fault as the Analysis
     // panel's, and found the same way -- by looking at the screen.
-    m_note = new QLabel(this);
-    m_note->setWordWrap(true);
+    m_note = new NoteLabel(this);
     column->addWidget(m_note);
 
     m_view = new QVTKOpenGLNativeWidget(this);
@@ -130,6 +144,34 @@ void PlotPanel::setExtensometers(const QVector<Extensometer> &gauges)
     rebuildChoices();
     redraw();
     updateNote();
+}
+
+void PlotPanel::setTimesAndForces(const FrameTimes &times, const FrameForces &forces)
+{
+    m_times = times;
+    m_forces = forces;
+    updateAgainst();
+    redraw();
+    updateNote();
+}
+
+void PlotPanel::updateAgainst()
+{
+    // Listed always, greyed with the place to go to: gone, it would read as a
+    // thing SurView cannot do.
+    const struct { SeriesAxis axis; QString name; bool ready; QString section; } rows[] = {
+        {SeriesAxis::Frame, tr("Frame number"), true, QString()},
+        {SeriesAxis::Time, tr("Time"), m_times.known() > 0, tr("Frame times")},
+        {SeriesAxis::Force, tr("Force"), m_forces.known() > 0, tr("Frame forces")}};
+    auto *model = qobject_cast<QStandardItemModel *>(m_against->model());
+    for (const auto &one : rows) {
+        const int row = m_against->findData(int(one.axis));
+        m_against->setItemText(row, one.ready ? one.name
+                                              : tr("%1 (give it in Analysis, %2)").arg(one.name, one.section));
+        model->item(row)->setEnabled(one.ready);
+    }
+    if (!model->item(m_against->currentIndex())->isEnabled())
+        m_against->setCurrentIndex(0);
 }
 
 void PlotPanel::setProbe(const LineProbe &probe)
@@ -221,6 +263,7 @@ void PlotPanel::redraw()
 {
     m_chart->ClearPlots();
     m_series = Series();
+    m_fullYTitle.clear();
 
     if (m_frames.isEmpty() || m_choice->currentIndex() < 0) {
         m_view->renderWindow()->Render();
@@ -244,30 +287,21 @@ void PlotPanel::redraw()
         m_series = fieldSeries(m_frames, field.at(choice.fieldIndex).channel,
                                field.at(choice.fieldIndex).aggregate);
     }
+    placeSeries(m_series, SeriesAxis(m_against->currentData().toInt()), m_times, m_forces);
 
     // ⚑ One line plot per unbroken run of readable frames. A single plot with
     // the unreadable frames left out would join the frames either side into a
     // straight segment across a gap nobody measured, and that segment looks
     // exactly like data. Broken into runs, the gap is visible as a gap.
-    QVector<QVector<SeriesPoint>> runs;
-    for (const SeriesPoint &point : m_series.points) {
-        if (!point.measured) {
-            if (!runs.isEmpty() && !runs.last().isEmpty())
-                runs.append(QVector<SeriesPoint>());
-            continue;
-        }
-        if (runs.isEmpty())
-            runs.append(QVector<SeriesPoint>());
-        runs.last().append(point);
-    }
+    const QVector<QVector<QPointF>> runs = seriesRuns(m_series);
 
-    for (const QVector<SeriesPoint> &run : runs) {
+    for (const QVector<QPointF> &run : runs) {
         if (run.isEmpty())
             continue;
 
         vtkNew<vtkTable> table;
         vtkNew<vtkDoubleArray> frameColumn;
-        frameColumn->SetName(m_series.axis == SeriesAxis::Distance ? "Distance" : "Frame");
+        frameColumn->SetName("Along");
         table->AddColumn(frameColumn);
         vtkNew<vtkDoubleArray> valueColumn;
         valueColumn->SetName(qPrintable(m_series.name));
@@ -275,10 +309,8 @@ void PlotPanel::redraw()
         table->SetNumberOfRows(run.size());
 
         for (int i = 0; i < run.size(); i++) {
-            table->SetValue(i, 0, m_series.axis == SeriesAxis::Distance
-                                      ? run.at(i).distance
-                                      : double(run.at(i).frame));
-            table->SetValue(i, 1, run.at(i).value);
+            table->SetValue(i, 0, run.at(i).x());
+            table->SetValue(i, 1, run.at(i).y());
         }
 
         // A single readable frame between two gaps has no line to draw, so it
@@ -293,6 +325,12 @@ void PlotPanel::redraw()
         // than as a colour.
         plot->SetColorF(0.36, 0.72, 0.98);
         plot->SetWidth(2.0);
+        // Off the frame axis nothing else shows where a frame stood.
+        if (auto *line = vtkPlotLine::SafeDownCast(plot);
+            line && (m_series.axis == SeriesAxis::Time || m_series.axis == SeriesAxis::Force)) {
+            line->SetMarkerStyle(vtkPlotPoints::CIRCLE);
+            line->SetMarkerSize(6.0);
+        }
         // Only the first run carries the name, or a curve broken into four runs
         // arrives with four identical legend entries.
         plot->SetLabel(&run == &runs.first() ? qPrintable(m_series.name) : "");
@@ -302,6 +340,10 @@ void PlotPanel::redraw()
     // A minimum: VTK widens the bands itself to hold the labels and titles.
     m_chart->SetAutoAxes(false);
     m_chart->SetBorders(kLeftBorder, kBottomBorder, kRightBorder, kTopBorder);
+
+    const QString quantity = m_series.unit == QStringLiteral("dimensionless")
+                                 ? m_series.quantity
+                                 : tr("%1 (%2)").arg(m_series.quantity, m_series.unit);
 
     // ⚑ Whole frames only. Left to choose its own ticks the axis labelled a
     // four-frame series 0, 0.2, 0.4 ... 3, and there is no frame 1.4 -- an axis
@@ -318,6 +360,12 @@ void PlotPanel::redraw()
         bottom->SetCustomTickPositions(nullptr);
         bottom->SetBehavior(vtkAxis::FIXED);
         bottom->SetRange(0.0, m_probe.length());
+    } else if (m_series.axis == SeriesAxis::Time || m_series.axis == SeriesAxis::Force) {
+        bottom->SetTitle(qPrintable(m_series.axis == SeriesAxis::Time ? tr("Time (s)") : quantity));
+        bottom->SetCustomTickPositions(nullptr);
+        bottom->SetNotation(vtkAxis::STANDARD_NOTATION);
+        bottom->SetPrecision(2);
+        bottom->SetBehavior(vtkAxis::AUTO);
     } else if (!m_series.points.isEmpty()) {
         bottom->SetTitle(qPrintable(tr("Frame")));
         const int frames = m_series.points.size();
@@ -340,9 +388,12 @@ void PlotPanel::redraw()
         }
         bottom->SetCustomTickPositions(at, labels);
     }
-    m_fullYTitle = m_series.unit == QStringLiteral("dimensionless")
-                       ? m_series.quantity
-                       : tr("%1 (%2)").arg(m_series.quantity, m_series.unit);
+    m_fullYTitle = quantity;
+    m_yUnit = m_series.unit;
+    if (m_series.axis == SeriesAxis::Force) {
+        m_fullYTitle = tr("Force (N)");
+        m_yUnit = tr("N");
+    }
 
     for (int axis : {vtkAxis::BOTTOM, vtkAxis::LEFT}) {
         m_chart->GetAxis(axis)->GetTitleProperties()->SetColor(0.88, 0.88, 0.90);
@@ -407,9 +458,7 @@ void PlotPanel::layoutAxes()
     m_yTitleShortened = false;
     if (textExtent(left->GetTitleProperties(), yTitle, dpi).width() > plotHeight) {
         m_yTitleShortened = true;
-        yTitle = m_series.unit == QStringLiteral("dimensionless") || m_series.unit.isEmpty()
-                     ? QString()
-                     : m_series.unit;
+        yTitle = m_yUnit == QStringLiteral("dimensionless") ? QString() : m_yUnit;
         // No unit to give, or even that too long: a short ellipsis rather than
         // nothing, so the axis still visibly HAS a title.
         if (yTitle.isEmpty()
@@ -454,6 +503,8 @@ void PlotPanel::updateNote()
     m_view->setVisible(anything);
     m_choice->setVisible(anything);
     m_choiceLabel->setVisible(anything);
+    m_against->setVisible(anything && m_series.axis != SeriesAxis::Distance);
+    m_againstLabel->setVisible(m_against->isVisibleTo(this));
     m_export->setVisible(anything);
 
     if (!anything) {
@@ -467,6 +518,26 @@ void PlotPanel::updateNote()
 
     const int measured = m_series.measuredCount();
     const int total = m_series.points.size();
+
+    // What the axis adds: the frames it has no place for, and for a force what
+    // the movement is counted from.
+    QString more;
+    if (m_series.axis == SeriesAxis::Time || m_series.axis == SeriesAxis::Force) {
+        const bool force = m_series.axis == SeriesAxis::Force;
+        const int missing = measured - m_series.drawnCount();
+        if (missing > 0)
+            more += QLatin1Char(' ')
+                    + (force ? tr("%1 more have no force, and the curve breaks there.")
+                             : tr("%1 more have no time, and the curve breaks there.")).arg(missing);
+        if (force && !m_series.referenceForce.known)
+            more += QLatin1Char(' ')
+                    + tr("The force on the reference image is not known, so whether the curve "
+                         "begins at zero force is not either.");
+        else if (force && m_series.referenceForce.newtons != 0.0)
+            more += QLatin1Char(' ')
+                    + tr("The reference image was already at %1 N, and every movement is counted "
+                         "from there.").arg(m_series.referenceForce.newtons, 0, 'g', 6);
+    }
 
     if (m_series.axis == SeriesAxis::Distance) {
         if (fieldChannelIsFlag(m_profileChannel)) {
@@ -500,7 +571,7 @@ void PlotPanel::updateNote()
         setNote(total == 1
                             ? tr("%1 over 1 frame.").arg(m_series.name)
                             : tr("%1 over %2 frames.")
-                                  .arg(m_series.name).arg(total));
+                                  .arg(m_series.name).arg(total) + more);
         return;
     }
 
@@ -519,5 +590,5 @@ void PlotPanel::updateNote()
     // measurement, and the breaks in the line are easy to read as style.
     setNote(tr("%1 over %2 of %3 frames. The breaks are frames that "
                        "could not be read, not smoothing.")
-                        .arg(m_series.name).arg(measured).arg(total));
+                        .arg(m_series.name).arg(measured).arg(total) + more);
 }

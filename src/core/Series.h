@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/FrameForce.h"
+#include "core/FrameTime.h"
 #include "core/FieldLayout.h"
 
 #include <QPointF>
@@ -108,10 +110,14 @@ QString extensometerQuantityName(ExtensometerQuantity quantity);
 QString extensometerQuantityUnit(ExtensometerQuantity quantity, bool twoCameras = false);
 
 // What a series runs along: frames of a sequence, or distance along a line.
+// Force is the odd one: it stands upright and the quantity runs along the
+// bottom, which is how a testing machine draws a loading curve.
 enum class SeriesAxis
 {
     Frame,
     Distance,
+    Time,
+    Force,
 };
 
 // One reading, on one frame.
@@ -135,6 +141,10 @@ struct SeriesPoint
     // is worse, since on a rising loading curve it reads as the specimen
     // springing back.
     bool measured = false;
+
+    // The frame's own time and force, where somebody has given them.
+    FrameTime time;
+    FrameForce force;
 };
 
 // A named curve, ready to be drawn.
@@ -157,8 +167,33 @@ struct Series
     // be counted off the chart: a curve with most of its frames missing looks
     // like a short test rather than a failed measurement.
     int measuredCount() const;
+    // How many of those also have a place on the axis: a frame nobody gave a
+    // force has none on a loading curve.
+    int drawnCount() const;
     bool isEmpty() const { return points.isEmpty(); }
+
+    // Where the times and forces came from, for the file, and the force on the
+    // image every movement is counted from.
+    QString timeSource;
+    QString forceSource;
+    FrameForce referenceForce;
 };
+
+// Gives each point of a series over frames its frame's time and force, and the
+// axis to be drawn on. Both are always given, whichever is drawn, so the saved
+// table has them. Lists of another length belong to other frames and give none.
+void placeSeries(Series &series, SeriesAxis axis, const FrameTimes &times,
+                 const FrameForces &forces);
+
+// The curve as it is drawn, in unbroken runs, x along the bottom.
+//
+// ⚑ In the order of the frames, never sorted by force or time: a specimen that
+// is unloaded comes back along its own path, and sorted, the two halves would
+// be drawn as one zigzag.
+//
+// ⚑ A frame without a reading, or without a place on the axis, ENDS a run. Left
+// out quietly, its neighbors would be joined by a line nobody measured.
+QVector<QVector<QPointF>> seriesRuns(const Series &series);
 
 // A line on the specimen along which the map on screen is read, in
 // reference-image pixels: the other half of what a loading curve gives, a

@@ -531,7 +531,8 @@ Understood well enough to start, large enough to need their own care.
      DONE 2026-12-23: from a record by image or by time, typed, or pasted from a
      spreadsheet. The reference image has one too (`reference_force_N`), since a
      preloaded specimen's movement is counted from the preload. Left open: finding the offset between the machine's clock and
-     the camera's from an event both saw, and plotting curves against force.
+     the camera's from an event both saw. Curves are plotted against time or
+     force since 2026-12-24.
      Joining by image is tested against TenSense's spec only, until TenSense
      captures frames and writes such a record.
 

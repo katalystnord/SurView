@@ -251,6 +251,9 @@ private:
     // Reads the Analysis panel. One place, so the run and the panel cannot
     // drift apart.
     void updatePlot();
+    void updatePlotAxes();
+    // Of the frames measured, from what the Analysis panel says now.
+    void measuredTimesAndForces(FrameTimes &times, FrameForces &forces) const;
 
     CorrelationSettings currentSettings() const;
 
