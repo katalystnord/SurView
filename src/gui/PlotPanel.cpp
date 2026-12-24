@@ -79,7 +79,7 @@ PlotPanel::PlotPanel(QWidget *parent)
     m_againstLabel = new QLabel(tr("against"), this);
     row->addWidget(m_againstLabel);
     m_against = new QComboBox(this);
-    for (SeriesAxis axis : {SeriesAxis::Frame, SeriesAxis::Time, SeriesAxis::Force})
+    for (SeriesAxis axis : {SeriesAxis::Frame, SeriesAxis::Time, SeriesAxis::LogTime, SeriesAxis::Force})
         m_against->addItem(QString(), int(axis));
     connect(m_against, &QComboBox::currentIndexChanged, this, [this](int) {
         redraw();
@@ -162,6 +162,7 @@ void PlotPanel::updateAgainst()
     const struct { SeriesAxis axis; QString name; bool ready; QString section; } rows[] = {
         {SeriesAxis::Frame, tr("Frame number"), true, QString()},
         {SeriesAxis::Time, tr("Time"), m_times.known() > 0, tr("Frame times")},
+        {SeriesAxis::LogTime, tr("Time, logarithmic"), m_times.known() > 0, tr("Frame times")},
         {SeriesAxis::Force, tr("Force"), m_forces.known() > 0, tr("Frame forces")}};
     auto *model = qobject_cast<QStandardItemModel *>(m_against->model());
     for (const auto &one : rows) {
@@ -289,6 +290,8 @@ void PlotPanel::redraw()
     }
     placeSeries(m_series, SeriesAxis(m_against->currentData().toInt()), m_times, m_forces);
 
+    const bool timed = m_series.axis == SeriesAxis::Time || m_series.axis == SeriesAxis::LogTime;
+
     // ⚑ One line plot per unbroken run of readable frames. A single plot with
     // the unreadable frames left out would join the frames either side into a
     // straight segment across a gap nobody measured, and that segment looks
@@ -327,7 +330,7 @@ void PlotPanel::redraw()
         plot->SetWidth(2.0);
         // Off the frame axis nothing else shows where a frame stood.
         if (auto *line = vtkPlotLine::SafeDownCast(plot);
-            line && (m_series.axis == SeriesAxis::Time || m_series.axis == SeriesAxis::Force)) {
+            line && (timed || m_series.axis == SeriesAxis::Force)) {
             line->SetMarkerStyle(vtkPlotPoints::CIRCLE);
             line->SetMarkerSize(6.0);
         }
@@ -350,6 +353,7 @@ void PlotPanel::redraw()
     // offering readings the data cannot produce, which is the same fault as a
     // five-tick scale over a two-state flag.
     vtkAxis *bottom = m_chart->GetAxis(vtkAxis::BOTTOM);
+    bottom->SetLogScale(m_series.axis == SeriesAxis::LogTime && m_series.drawnCount() > 0);
     bottom->SetNotation(vtkAxis::FIXED_NOTATION);
     bottom->SetPrecision(0);
     if (m_series.axis == SeriesAxis::Distance) {
@@ -360,8 +364,8 @@ void PlotPanel::redraw()
         bottom->SetCustomTickPositions(nullptr);
         bottom->SetBehavior(vtkAxis::FIXED);
         bottom->SetRange(0.0, m_probe.length());
-    } else if (m_series.axis == SeriesAxis::Time || m_series.axis == SeriesAxis::Force) {
-        bottom->SetTitle(qPrintable(m_series.axis == SeriesAxis::Time ? tr("Time (s)") : quantity));
+    } else if (timed || m_series.axis == SeriesAxis::Force) {
+        bottom->SetTitle(qPrintable(timed ? tr("Time (%1)").arg(timeUnit(m_series).name) : quantity));
         bottom->SetCustomTickPositions(nullptr);
         bottom->SetNotation(vtkAxis::STANDARD_NOTATION);
         bottom->SetPrecision(2);
@@ -522,13 +526,16 @@ void PlotPanel::updateNote()
     // What the axis adds: the frames it has no place for, and for a force what
     // the movement is counted from.
     QString more;
-    if (m_series.axis == SeriesAxis::Time || m_series.axis == SeriesAxis::Force) {
+    const bool timed = m_series.axis == SeriesAxis::Time || m_series.axis == SeriesAxis::LogTime;
+    if (timed || m_series.axis == SeriesAxis::Force) {
         const bool force = m_series.axis == SeriesAxis::Force;
         const int missing = measured - m_series.drawnCount();
         if (missing > 0)
             more += QLatin1Char(' ')
                     + (force ? tr("%1 more have no force, and the curve breaks there.")
-                             : tr("%1 more have no time, and the curve breaks there.")).arg(missing);
+                       : m_series.axis == SeriesAxis::LogTime
+                           ? tr("%1 more have no time above zero, and have no place on a logarithmic axis.")
+                           : tr("%1 more have no time, and the curve breaks there.")).arg(missing);
         if (force && !m_series.referenceForce.known)
             more += QLatin1Char(' ')
                     + tr("The force on the reference image is not known, so whether the curve "

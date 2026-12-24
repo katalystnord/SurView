@@ -416,6 +416,15 @@ there is no cutoff: the cross's size says how far off, full at 1 px. Not
 relative to the farthest, as first planned, which would mark perfectly still
 ground as boldly as ground that moved.
 
+**6. Creep under hanging weights, over weeks or months.** David, 2026-12-24: an
+important use. There is one camera that may be set up anew each time, a load
+that does not change, and images far apart in time. What serves it: separate
+sessions on marked ground, the patches of ground that moved marked, frame times
+from the files, a logarithmic time axis in days. What does not, yet: time zero
+is the reference image and not the moment the weight was hung; a constant load
+has to be typed for every frame; two cameras must keep the calibration they
+have, since a disturbed pair cannot be aligned on ground.
+
 ## Now
 
 Small, well understood, and each one changes what a person sees the next
@@ -521,7 +530,8 @@ Understood well enough to start, large enough to need their own care.
      spreadsheet. The reference image has one too (`reference_force_N`), since a
      preloaded specimen's movement is counted from the preload. Left open: finding the offset between the machine's clock and
      the camera's from an event both saw. Curves are plotted against time or
-     force since 2026-12-24.
+     force since 2026-12-24, time also on a logarithmic axis and in the
+     unit that suits the test.
      Joining by image is tested against TenSense's spec only, until TenSense
      captures frames and writes such a record.
 

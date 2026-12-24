@@ -164,6 +164,7 @@ private slots:
     void a_loading_curve_has_the_force_upright_and_comes_back_when_unloaded();
     void a_frame_with_no_force_breaks_the_loading_curve();
     void a_curve_against_time_has_the_time_along_the_bottom();
+    void a_creep_test_of_a_month_is_read_in_days_and_on_a_logarithmic_axis();
     void the_saved_curve_carries_times_and_forces_whatever_it_is_drawn_against();
 
     // the extensometer
@@ -1145,6 +1146,37 @@ void TestSeries::a_curve_against_time_has_the_time_along_the_bottom()
         times.frames.append(FrameTime{true, 2.5 * i});
     placeSeries(series, SeriesAxis::Time, times, FrameForces());
     QCOMPARE(seriesRuns(series).first().at(4), QPointF(10.0, 0.002));
+}
+
+void TestSeries::a_creep_test_of_a_month_is_read_in_days_and_on_a_logarithmic_axis()
+{
+    Series series = loadedAndUnloaded();
+    FrameTimes times;
+    times.statement = QStringLiteral("As told.");
+    for (double seconds : {0.0, 3600.0, 86400.0, 864000.0, 2592000.0})
+        times.frames.append(FrameTime{true, seconds});
+    placeSeries(series, SeriesAxis::Time, times, FrameForces());
+    QCOMPARE(timeUnit(series).name, QStringLiteral("days"));
+    QCOMPARE(seriesRuns(series).first().size(), 5);
+    QCOMPARE(seriesRuns(series).first().last(), QPointF(30.0, 0.002));
+    // The table is for other programs, and keeps one unit.
+    QVERIFY(seriesCsv(series).contains(QStringLiteral("5,2592000,0.002")));
+
+    // Time zero is infinitely far to the left.
+    series.axis = SeriesAxis::LogTime;
+    QCOMPARE(series.drawnCount(), 4);
+    QCOMPARE(seriesRuns(series).first().first().x(), 1.0 / 24.0);
+
+    const auto unitAt = [&](double seconds) {
+        times.frames.last().seconds = seconds;
+        for (int i = 0; i < 4; i++)
+            times.frames[i].seconds = 0.1 * i;
+        placeSeries(series, SeriesAxis::Time, times, FrameForces());
+        return timeUnit(series).name;
+    };
+    QCOMPARE(unitAt(100), QStringLiteral("s"));
+    QCOMPARE(unitAt(600), QStringLiteral("min"));
+    QCOMPARE(unitAt(36000), QStringLiteral("h"));
 }
 
 void TestSeries::the_saved_curve_carries_times_and_forces_whatever_it_is_drawn_against()

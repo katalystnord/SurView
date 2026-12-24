@@ -243,7 +243,7 @@ int Series::measuredCount() const
 namespace {
 
 // False when the point has nowhere to stand on the series' axis.
-bool placeOnAxis(const SeriesPoint &point, SeriesAxis axis, QPointF &at)
+bool placeOnAxis(const SeriesPoint &point, SeriesAxis axis, double unit, QPointF &at)
 {
     switch (axis) {
     case SeriesAxis::Frame:
@@ -253,8 +253,12 @@ bool placeOnAxis(const SeriesPoint &point, SeriesAxis axis, QPointF &at)
         at = QPointF(point.distance, point.value);
         return true;
     case SeriesAxis::Time:
-        at = QPointF(point.time.seconds, point.value);
+        at = QPointF(point.time.seconds / unit, point.value);
         return point.time.known;
+    case SeriesAxis::LogTime:
+        // Time zero has no place on a logarithmic axis.
+        at = QPointF(point.time.seconds / unit, point.value);
+        return point.time.known && point.time.seconds > 0.0;
     case SeriesAxis::Force:
         at = QPointF(point.value, point.force.newtons);
         return point.force.known;
@@ -289,13 +293,31 @@ void placeSeries(Series &series, SeriesAxis axis, const FrameTimes &times,
     series.referenceForce = forced ? forces.reference : FrameForce();
 }
 
+TimeUnit timeUnit(const Series &series)
+{
+    double longest = 0.0;
+    for (const SeriesPoint &point : series.points) {
+        if (point.time.known)
+            longest = std::max(longest, std::abs(point.time.seconds));
+    }
+    // Twice the unit, so that no axis ends before 2 of anything.
+    if (longest >= 2 * 86400.0)
+        return {86400.0, QCoreApplication::translate("Series", "days")};
+    if (longest >= 2 * 3600.0)
+        return {3600.0, QCoreApplication::translate("Series", "h")};
+    if (longest >= 2 * 60.0)
+        return {60.0, QCoreApplication::translate("Series", "min")};
+    return {1.0, QCoreApplication::translate("Series", "s")};
+}
+
 QVector<QVector<QPointF>> seriesRuns(const Series &series)
 {
     QVector<QVector<QPointF>> runs;
     bool broken = true;
+    const double unit = timeUnit(series).seconds;
     for (const SeriesPoint &point : series.points) {
         QPointF at;
-        if (!point.measured || !placeOnAxis(point, series.axis, at)) {
+        if (!point.measured || !placeOnAxis(point, series.axis, unit, at)) {
             broken = true;
             continue;
         }

@@ -117,6 +117,7 @@ enum class SeriesAxis
     Frame,
     Distance,
     Time,
+    LogTime,    // the same on a logarithmic axis, as creep is read
     Force,
 };
 
@@ -184,6 +185,15 @@ struct Series
 // table has them. Lists of another length belong to other frames and give none.
 void placeSeries(Series &series, SeriesAxis axis, const FrameTimes &times,
                  const FrameForces &forces);
+
+// The unit a time axis is drawn in: seconds for a test of a minute, days for
+// one of a month. The saved table stays in seconds.
+struct TimeUnit
+{
+    double seconds = 1.0;
+    QString name;
+};
+TimeUnit timeUnit(const Series &series);
 
 // The curve as it is drawn, in unbroken runs, x along the bottom.
 //
