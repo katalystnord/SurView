@@ -35,6 +35,7 @@ class QTreeWidget;
 class QTreeWidgetItem;
 class CalibrationWindow;
 class ComparisonWindow;
+class SurfaceWindow;
 class CollapsibleSection;
 class QPushButton;
 class QTableWidget;
@@ -109,6 +110,9 @@ private slots:
     void importTargetImages();
     void runCorrelation();
     void onTwoCamerasToggled(bool on);
+    void showSurface();
+    // The frame and the map on screen, also in the surface's window.
+    void updateSurface();
     void exportField();
     void exportFieldCsv();
 
@@ -555,5 +559,7 @@ private:
     // gets the same window rather than a second one.
     CalibrationWindow *m_calibration = nullptr;
     ComparisonWindow *m_comparison = nullptr;
+    SurfaceWindow *m_surface = nullptr;
+    QAction *m_actSurface = nullptr;
     SettingsWindow *m_settingsWindow = nullptr;
 };

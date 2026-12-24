@@ -41,8 +41,8 @@ the idiom of the field, and these are what we do not have yet:
   target distributions actually carry, and Windows and macOS builds, each of
   which is its own dependency problem (VTK has no MSVC binaries; a usable macOS
   .dmg needs signing and notarisation).
-- ~~**Stereo and 3D.**~~ Measured and shown since 2026-12-24; the 3D view of the
-  surface is still to come (*Stereo and 3D* below).
+- ~~**Stereo and 3D.**~~ Built 2026-12-24 for two calibrated cameras, with a view of
+  the surface that can be turned (*Stereo and 3D* below).
 - ~~**A line probe.**~~ Built 2026-10-10: Line Probe on the toolbar.
 - **Image acquisition.** iCorrVision has a frame grabber and drives the
   camera. Out of scope for now, noted because it is a real difference.
@@ -1035,8 +1035,7 @@ as a backlog with everything in it.
   3D deformation vector, 3D reference and target coordinates and a 3D strain
   vector. Five worked demos ship with real stereo data, one of them 3D strain.
 
-  Built except for the 3D view, item 4, and tried only on simulated and
-  published photographs:
+  Built, and tried only on simulated and published photographs:
 
   1. **Calibration UX: built 2026-12-24**, *Analysis > Calibrate Two Cameras*,
      manual chapter 18. A board from PatternFab, pairs of photographs matched
@@ -1071,9 +1070,12 @@ as a backlog with everything in it.
      screen. A slot in a struct is not a measurement, and under tenet 9 a
      component we cannot substantiate must be absent rather than zero -- the
      same rule already keeping unfitted strain out of the 2D field.
-  4. **A 3D view**, for a real out-of-plane measurement. Bound by the visual
-     language entry below, which governs this one and the pseudo-3D surface
-     together.
+  4. **A 3D view: built 2026-12-24** (`core/SurfaceShape.h`,
+     `gui/SurfaceWindow`, *Analysis > Show the Surface in 3D*). A shaded solid
+     with the photograph on it, in perspective, axes in mm: the look the visual
+     language entry above keeps for a shape that was measured, and which the
+     pseudo-3D surface may therefore not have. An enlarged movement is said to
+     be NOT the true shape.
 
   ⚑ **What this actually measures is 2.5D geometry with 3D displacement**, and
   the engine says so in its own type name: `POI2DS` derives from `Point2D` and
@@ -1290,7 +1292,7 @@ as a backlog with everything in it.
   ⚑ **After stereo, never instead of it.** This is stereo DIC plus a camera
   network plus a registration datum -- strictly larger, and it reuses the
   calibration screen, the 3D view and the N-view project model that stereo
-  builds. The one thing it changes TODAY is that constraint on the project
+  built. The one thing it changes TODAY is that constraint on the project
   model, which is why it is written down now rather than when it is started.
 
   Adjacent, and deliberately not this item: single-camera stereo through a

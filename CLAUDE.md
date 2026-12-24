@@ -1106,7 +1106,18 @@ yet.
 settings, every sentence) and `core/StereoRunner.h`, which is a
 `SequenceRunner` with the same signals and the same `CorrelationResult`, each
 point carrying `space` in mm. On screen: the Cameras section of the Analysis
-panel. Manual chapter 19. No 3D view yet.
+panel. Manual chapter 19.
+
+`core/SurfaceShape.h` and `gui/SurfaceWindow` draw the surface in 3D. A shaded
+solid, the photograph on it, perspective and axes in mm belong to a MEASURED
+shape, and no other picture may have them.
+
+- ⚑ **A cell is drawn only where all four corners were measured**, unlike the
+  exported file: a lost corner has no place to be drawn at.
+- ⚑ **Enlarging leaves the average movement as it is**, or a specimen that was
+  only carried along would leave the picture; and the note then says NOT its
+  true shape.
+- It follows the main window's frame and map, so there is one control for each.
 
 - ⚑ **Photographs are paired by the number in their names, never by place in a
   list.** Two of different moments give a plausible and entirely wrong shape.

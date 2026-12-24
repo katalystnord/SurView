@@ -63,6 +63,7 @@ set(SURVIEW_UNIT_TESTS
     test_stereo_match
     test_stereo_measure
     test_two_cameras
+    test_surface_shape
 )
 
 foreach(test_name ${SURVIEW_UNIT_TESTS})

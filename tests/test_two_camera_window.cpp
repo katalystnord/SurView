@@ -11,6 +11,10 @@
 // said. The maps of the other kind of run were not caught until
 // each_run_offers_the_maps_of_the_cameras_it_used, because a second frame put
 // the list right.
+//
+// The 3D view, six more, each red: seen from behind, drawn without perspective,
+// turned back at every frame, left on an old frame, not told of a new one, not
+// told of a new map (not caught until the case picked one).
 
 #include "core/CalibrationFile.h"
 #include "core/Defaults.h"
@@ -18,6 +22,7 @@
 #include "gui/CollapsibleSection.h"
 #include "gui/ImageViewport.h"
 #include "gui/MainWindow.h"
+#include "gui/SurfaceWindow.h"
 
 #include "stereo_photos.h"
 
@@ -26,6 +31,7 @@
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFile>
 #include <QLabel>
 #include <QMenu>
@@ -37,6 +43,9 @@
 #include <QTemporaryDir>
 #include <QTreeWidget>
 #include <QtTest>
+
+#include <vtkCamera.h>
+#include <vtkRenderer.h>
 
 using namespace stereo_photos;
 
@@ -260,6 +269,62 @@ private slots:
         QVERIFY(!text.contains("camera calibration sha256: \n"));
         QVERIFY(QRegularExpression("camera calibration sha256: [0-9a-f]{64}").match(text).hasMatch());
         QVERIFY(text.contains("subset radius") || text.contains("ICGN"));
+    }
+
+    void the_surface_can_be_turned_and_is_not_drawn_mirrored()
+    {
+        MainWindow window;
+        window.resize(1200, 900);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction *show = action(&window, "Show the Surface in 3D");
+        QVERIFY(!show->isEnabled() && show->toolTip().contains("two cameras"));
+        fill(window);
+        QAction *run = action(&window, "Run Correlation");
+        run->trigger();
+        QVERIFY(QTest::qWaitFor([&] { return run->isEnabled() && window.measuredFrames() == 2; }, 60000));
+        QVERIFY(logText(&window).contains("Show the Surface in 3D"));
+        QVERIFY(show->isEnabled());
+        show->trigger();
+        auto *surface = window.findChild<SurfaceWindow *>();
+        QVERIFY(surface && QTest::qWaitForWindowExposed(surface));
+        QCOMPARE(surface->shape().at.size(), window.lastResult().points.size());
+        QVERIFY(showing<QLabel>(surface, "Frame 2, left_2.png"));
+        QVERIFY(showing<QLabel>(surface, "true size"));
+        QVERIFY(!surface->renderer()->GetActiveCamera()->GetParallelProjection());
+
+        // Seen from the front, right is right and down is down, as in the left
+        // photograph.
+        showing<QPushButton>(surface, "Front")->click();
+        const auto onScreen = [&](int i) {
+            const auto &at = surface->shape().at.at(i);
+            surface->renderer()->SetWorldPoint(at[0], at[1], at[2], 1);
+            surface->renderer()->WorldToDisplay();
+            const double *p = surface->renderer()->GetDisplayPoint();
+            return QPointF(p[0], -p[1]);
+        };
+        const int last = int(surface->shape().at.size()) - 1;
+        QVERIFY(onScreen(last).x() > onScreen(0).x() + 50);
+        QVERIFY(onScreen(last).y() > onScreen(0).y() + 50);
+
+        for (auto *spin : surface->findChildren<QDoubleSpinBox *>())
+            spin->setValue(20);
+        QVERIFY(showing<QLabel>(surface, "NOT its true shape"));
+
+        // It follows the main window, from the side chosen.
+        double before[3], after[3];
+        surface->renderer()->GetActiveCamera()->GetPosition(before);
+        pick(&window, "Frame 1:");
+        surface->renderer()->GetActiveCamera()->GetPosition(after);
+        QVERIFY(showing<QLabel>(surface, "Frame 1, left_1.png"));
+        QCOMPARE(after[0], before[0]);
+        QCOMPARE(after[2], before[2]);
+        for (auto *box : window.findChild<ImageViewport *>()->findChildren<QComboBox *>()) {
+            const int height = box->findText(fieldChannelName(FieldChannel::Height));
+            if (height >= 0)
+                box->setCurrentIndex(height);
+        }
+        QCOMPARE(surface->channel(), FieldChannel::Height);
     }
 
     // One frame, so the list of maps is the one the bar was built with.

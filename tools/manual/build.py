@@ -2547,6 +2547,29 @@ part5_body = """
     comes nearer does not read as stretched.
   </p>
 
+  <h2>Turning the surface</h2>
+  <p>
+    <strong>Analysis &gt; Show the Surface in 3D</strong> draws the surface as
+    a solid, in mm, with the photograph and the map's colors on it. Drag to
+    turn it, or look from the front, the side or the top. It follows the main
+    window: choose another frame or another map there and it changes here.
+  </p>
+  <figure class="plate">
+    <img src="../assets/surface-3d.png" alt="The 3D window: a curved, speckled surface colored by height, seen a little from one side, with axes in millimeters and a color scale. The words above it say that shape and movement are at their true size and that 15 of 3364 points were not measured.">
+    <figcaption>
+      <b>The same cylinder, seen from one side.</b> The notches at its edge
+      are points that were not measured.
+    </figcaption>
+  </figure>
+  <p>
+    Movement is often too small to see at its true size.
+    <strong>Enlarge differences in movement</strong> multiplies how each
+    point's movement differs from the average one, and the words above the
+    picture then say that it is not the true shape. Points that were not
+    measured are holes, never bridged. Read values from the flat map: light
+    and photograph darken the colors on the solid.
+  </p>
+
   <h2>How far to trust it</h2>
   <p>
     The <strong>movement noise</strong> is the part of the error that image
@@ -2732,9 +2755,6 @@ appendix_body = """
     landed:
   </p>
   <ul>
-    <li>A surface measured by two cameras (Chapter 19) drawn as a solid that
-    can be turned and looked at from the side. Today it is a map of height,
-    and ParaView draws the exported file as a surface.</li>
     <li>Multi-view measurement from a single moved camera, for slow or
     static tests such as creep.</li>
     <li>Sparse point-marker tracking, alongside the dense speckle field.</li>

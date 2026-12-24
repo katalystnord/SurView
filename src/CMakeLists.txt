@@ -79,6 +79,8 @@ add_library(surview_core STATIC
     core/RoiDetect.h
     core/SpeckleQuality.h
     core/SubsetOverlay.cpp
+    core/SurfaceShape.cpp
+    core/SurfaceShape.h
     core/SubsetOverlay.h
     core/SpatialResolution.cpp
     core/SpatialResolution.h
@@ -126,6 +128,8 @@ add_library(surview_gui STATIC
     gui/FieldColours.cpp
     gui/FieldColours.h
     gui/FieldView.cpp
+    gui/SurfaceWindow.cpp
+    gui/SurfaceWindow.h
     gui/FieldView.h
     gui/NoteLabel.h
     gui/ImageViewport.cpp

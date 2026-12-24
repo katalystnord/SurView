@@ -4,6 +4,7 @@
 #include "NoteLabel.h"
 #include "CalibrationWindow.h"
 #include "ComparisonWindow.h"
+#include "SurfaceWindow.h"
 #include "ImageViewport.h"
 #include "PlotPanel.h"
 #include "PointPanel.h"
@@ -206,7 +207,10 @@ MainWindow::MainWindow(QWidget *parent)
             &MainWindow::onKnownLengthPlaced);
     connect(m_viewport, &ImageViewport::landmarkPlaced, this, &MainWindow::onLandmarkPlaced);
     connect(m_viewport, &ImageViewport::fieldChannelChanged, this,
-            [this](FieldChannel) { updateProfileContext(); });
+            [this](FieldChannel) {
+                updateProfileContext();
+                updateSurface();
+            });
     connect(m_viewport, &ImageViewport::extensometerPlacingChanged, this,
             [this](bool) { updateActionStates(); });
     connect(m_viewport, &ImageViewport::openExampleRequested, this, [this] {
@@ -506,6 +510,10 @@ void MainWindow::createActions()
         tr("Write the same fields as a plain table any spreadsheet opens"));
     connect(m_actExportCsv, &QAction::triggered, this, &MainWindow::exportFieldCsv);
 
+    m_actSurface = new QAction(tr("Show the Surface in 3D…"), this);
+    m_actSurface->setStatusTip(tr("Turn the surface two cameras measured, and look at it from any side"));
+    connect(m_actSurface, &QAction::triggered, this, &MainWindow::showSurface);
+
     // ⚑ Present from the first window, disabled and explaining itself, not
     // conjured once a synthetic example happens to be loaded. A capability that
     // appears only after an invisible precondition is met is one nobody can
@@ -623,6 +631,7 @@ void MainWindow::createMenus()
     analysisMenu->addAction(m_actStop);
     analysisMenu->addSeparator();
     analysisMenu->addAction(m_actCompare);
+    analysisMenu->addAction(m_actSurface);
     analysisMenu->addSeparator();
     QAction *calibrate = analysisMenu->addAction(tr("Calibrate Two Cameras…"));
     calibrate->setStatusTip(tr("Find two cameras from photographs of a calibration board"));
@@ -4104,6 +4113,30 @@ KnownAnswer MainWindow::knownAnswerForDisplayedFrame() const
     return knownAnswerFor(m_frames[m_displayedFrame].provenance.target.filePath);
 }
 
+void MainWindow::showSurface()
+{
+    if (!m_surface)
+        m_surface = new SurfaceWindow(this);
+    m_surface->show();
+    updateSurface();
+    m_surface->raise();
+    m_surface->activateWindow();
+}
+
+void MainWindow::updateSurface()
+{
+    if (!m_surface || !m_surface->isVisible())
+        return;
+    if (!m_hasResult || !m_result.twoCameras.used || m_displayedFrame < 0 || m_displayedFrame >= m_frames.size()) {
+        m_surface->clear();
+        return;
+    }
+    const FieldProvenance &made = m_frames.at(m_displayedFrame).provenance;
+    m_surface->setPhotograph(made.reference.filePath);
+    m_surface->showFrame(m_result, m_viewport->fieldChannel(),
+                         tr("Frame %1, %2").arg(m_displayedFrame + 1).arg(made.target.fileName));
+}
+
 void MainWindow::compareWithKnownAnswer()
 {
     const KnownAnswer answer = knownAnswerForDisplayedFrame();
@@ -4142,6 +4175,9 @@ void MainWindow::onSequenceFinished(int framesMeasured, bool cancelled)
                       : tr("Sequence finished - %1 frames measured.")
                             .arg(framesMeasured));
     }
+
+    if (m_hasResult && m_result.twoCameras.used)
+        log(tr("Analysis > Show the Surface in 3D turns it, to look at it from any side."));
 
     // ⚑ Said in the log, where the run reports, rather than left for someone to
     // notice that a menu entry has become available. The examples state an
@@ -4560,6 +4596,12 @@ void MainWindow::updateActionStates()
                       : tr("Run a correlation first: there is no field to export"));
     const KnownAnswer answer = knownAnswerForDisplayedFrame();
     m_actCompare->setEnabled(m_hasResult && answer.valid && !running);
+    const bool surface = m_hasResult && m_result.twoCameras.used;
+    m_actSurface->setEnabled(surface);
+    m_actSurface->setToolTip(surface       ? tr("Turn the measured surface and look at it from any side")
+                             : m_hasResult ? tr("One camera measures no depth, so there is no surface to show")
+                                           : tr("Measure with two cameras first"));
+    updateSurface();
     m_actCompare->setToolTip(
         running      ? tr("Wait for the correlation to finish")
         : !m_hasResult ? tr("Run a correlation first: there is no field to "

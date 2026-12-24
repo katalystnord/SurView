@@ -29,6 +29,7 @@ find_package(VTK REQUIRED COMPONENTS
     RenderingCore
     RenderingOpenGL2      # OpenGL backend + object-factory overrides (rendering)
     InteractionStyle      # vtkInteractorStyleImage (2D pan/zoom in the viewport)
+    FiltersCore           # vtkPolyDataNormals (light on a measured surface)
     ImagingCore           # vtkImageMapToColors (field scalars -> displayed colour)
     RenderingAnnotation   # vtkScalarBarActor (the field's colour scale)
     IOImage               # vtkImageReader2Factory (TIFF/PNG/JPEG speckle images)
