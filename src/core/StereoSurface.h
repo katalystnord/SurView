@@ -41,6 +41,10 @@ public:
     // (px, one standard deviation in x and in y).
     SpacePoint locate(QPointF left, QPointF right, double leftSigma = 1.0, double rightSigma = 1.0) const;
 
+    // Where the right camera sees what the left one has at this pixel, if it
+    // lies this deep (1/z, in 1/mm). Not-a-number if it could not see it.
+    QPointF across(QPointF left, double inverseDepth) const;
+
 private:
     struct Private;
     std::unique_ptr<Private> d;

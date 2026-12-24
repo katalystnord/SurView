@@ -1099,6 +1099,22 @@ yet.
 - What no photograph can show is said on screen: a bent board, and check
   lengths measured wrong.
 
+### Measuring with two cameras: what exists (2026-12-24)
+
+`core/StereoSurface.h` (pixels to millimeters, the specimen's axes) and
+`core/StereoMatch.h` (left photograph to right). Not on any screen yet.
+
+- **Axes (David)**: a plane fitted to the specimen, x along the length of the
+  region measured, z toward the cameras. Set on the reference and kept.
+- ⚑ **The mismatch sees only across the epipolar line.** A match slid along it,
+  or a camera turned sideways, gives another depth and no mismatch at all.
+- ⚑ **A mismatch is judged against the other points'.** Everywhere at once it is
+  the calibration's fault, and refusing the points would hide that.
+- ⚑ **The feature matcher draws random numbers**; its seed is set, so the same
+  photographs give the same answer to the last digit.
+- There is no stereo rig: test on `tests/stereo_photos.h` and on the engine's
+  published pairs in `examples/3d_dic`.
+
 ### The field leaving the application (2026-08-19)
 
 `Export Results (.vtu)` writes the measured field as a VTK unstructured grid,

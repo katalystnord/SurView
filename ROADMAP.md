@@ -1137,8 +1137,19 @@ as a backlog with everything in it.
     a flat plane fitted to the specimen, x along its length. Built the same day
     in `core/StereoSurface.h`, from matched pixels to millimeters with an
     uncertainty; x follows the picture's horizontal when the region measured is
-    not clearly longer one way. Nothing calls it yet: the matching between the
-    two cameras, the project of two views and the screen come next.
+    not clearly longer one way.
+  - **Matching the two cameras: built 2026-12-24**, `core/StereoMatch.h`. The
+    calibration and the depths of features found in both photographs say what
+    each patch looks like from the other camera, so there is no guess for the
+    user to set. Simulated: a tilted plate right to 0.007 mm and a cylinder to
+    0.012 mm (rms) at 420 mm, every place both cameras see within 60 degrees
+    matched. On the engine authors' real pair GT4, all 9997 points, within
+    0.0002 px of their published answer. On their stepped sample at the same
+    subset radius the median difference is 0.0001 px, points are lost only
+    along the cliffs, and 5 of ours stand more than 1 mm out from their
+    neighbors against 136 of theirs above a correlation of 0.9.
+    Next: following both cameras through the frames, then the project of two
+    views and the screen. Nothing on screen uses any of it yet.
   - **pyALDIC-3D 1.6.0, run and not only read (2026-12-23).** BSD-3-Clause,
     Python, essentially one author, seven stars, first published in July 2026.
     Two cameras, calibration through export, a guide of 14 chapters. Its own

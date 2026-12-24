@@ -60,6 +60,7 @@ set(SURVIEW_UNIT_TESTS
     test_stereo_calibration
     test_calibration_file
     test_stereo_surface
+    test_stereo_match
 )
 
 foreach(test_name ${SURVIEW_UNIT_TESTS})
@@ -73,7 +74,9 @@ foreach(test_name ${SURVIEW_UNIT_TESTS})
         # The accuracy cases measure the example data that SHIPS, against the
         # answer that ships beside it. Pointed at the source tree rather than a
         # copy, so the thing under test is the thing a user gets.
-        SURVIEW_EXAMPLES="${CMAKE_SOURCE_DIR}/examples")
+        SURVIEW_EXAMPLES="${CMAKE_SOURCE_DIR}/examples"
+        # The engine's own published photographs and answers.
+        SURVIEW_ENGINE_SOURCE="${SURVIEW_OPENCORR_DIR}")
     # Unit tests must not need a display; offscreen makes that a fact rather
     # than a hope, and makes them run identically on a headless machine.
     set_tests_properties(${test_name} PROPERTIES

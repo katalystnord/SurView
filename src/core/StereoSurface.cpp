@@ -122,6 +122,16 @@ SpacePoint StereoSurface::locate(QPointF left, QPointF right, double leftSigma, 
     return found;
 }
 
+QPointF StereoSurface::across(QPointF left, double inverseDepth) const
+{
+    const Vector3d at = d->left.sight(left) / inverseDepth;
+    Eigen::Matrix<double, 2, 3> unused;
+    if (!(inverseDepth > 0) || !((d->right.turn * at + d->right.shift).z() > 0))
+        return {SpacePoint::kNone, SpacePoint::kNone};
+    const Vector2d seen = d->right.see(at, unused);
+    return {seen.x(), seen.y()};
+}
+
 SpacePoint SpecimenAxes::place(const SpacePoint &point) const
 {
     return movement({origin[0], origin[1], origin[2]}, point);
