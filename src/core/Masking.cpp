@@ -31,6 +31,13 @@ QString minValidShareLabel()
     return QObject::tr("Least of a subset clear of the cuts");
 }
 
+QString tooLittleOutsideTheCuts(double minValidShare)
+{
+    return QObject::tr("Less than %1 % of its subset lies clear of the cuts, the "
+                       "least a point is measured on.")
+        .arg(qRound(minValidShare * 100.0));
+}
+
 QString maskingPanelNote(const CorrelationSettings &settings, const RegionOfInterest &roi)
 {
     if (!roi.isValid() || !roi.hasCuts()) {

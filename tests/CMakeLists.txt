@@ -62,6 +62,7 @@ set(SURVIEW_UNIT_TESTS
     test_stereo_surface
     test_stereo_match
     test_stereo_measure
+    test_two_cameras
 )
 
 foreach(test_name ${SURVIEW_UNIT_TESTS})
@@ -106,6 +107,12 @@ add_executable(test_workspace_walkthrough test_workspace_walkthrough.cpp)
 target_link_libraries(test_workspace_walkthrough PRIVATE surview_gui Qt6::Test)
 target_compile_definitions(test_workspace_walkthrough PRIVATE
     SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+# The same, with two cameras. Apart, so the two run side by side.
+add_executable(test_two_camera_window test_two_camera_window.cpp)
+target_link_libraries(test_two_camera_window PRIVATE surview_gui Qt6::Test)
+target_compile_definitions(test_two_camera_window PRIVATE
+    SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+set(SURVIEW_WINDOW_TESTS test_workspace_walkthrough test_two_camera_window)
 
 # ⚑ HEADLESS BY CONSTRUCTION, not by how the suite is invoked.
 #
@@ -129,26 +136,30 @@ if(SURVIEW_TESTS_HEADLESS AND SURVIEW_XVFB_RUN)
     # -a picks a free display number, so parallel runs cannot collide. The
     # screen is given explicitly because xvfb-run's default is 8-bit, which is
     # not enough for the GL context.
-    add_test(NAME test_workspace_walkthrough
-             COMMAND ${SURVIEW_XVFB_RUN} -a -s "-screen 0 1600x1000x24"
-                     $<TARGET_FILE:test_workspace_walkthrough>)
+    foreach(name IN LISTS SURVIEW_WINDOW_TESTS)
+        add_test(NAME ${name}
+                 COMMAND ${SURVIEW_XVFB_RUN} -a -s "-screen 0 1600x1000x24"
+                         $<TARGET_FILE:${name}>)
+    endforeach()
 else()
     if(SURVIEW_TESTS_HEADLESS)
         message(WARNING
             "xvfb-run not found: the walkthrough tests will open windows on the "
             "current display. Install xvfb to keep `ctest` headless.")
     endif()
-    add_test(NAME test_workspace_walkthrough COMMAND test_workspace_walkthrough)
+    foreach(name IN LISTS SURVIEW_WINDOW_TESTS)
+        add_test(NAME ${name} COMMAND ${name})
+    endforeach()
 endif()
 
 # Software GL, so the result does not depend on the machine's graphics driver.
 # WAYLAND_DISPLAY is cleared so Qt uses the X server provided above rather than
 # reaching past it to a compositor.
-set_tests_properties(test_workspace_walkthrough PROPERTIES
+set_tests_properties(${SURVIEW_WINDOW_TESTS} PROPERTIES
     ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;QT_QPA_PLATFORM=xcb;WAYLAND_DISPLAY=")
 
 vtk_module_autoinit(
-    TARGETS test_workspace_walkthrough
+    TARGETS ${SURVIEW_WINDOW_TESTS}
     MODULES ${VTK_LIBRARIES}
 )
 

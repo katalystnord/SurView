@@ -44,7 +44,7 @@ public:
                    QObject *parent = nullptr);
 
 public slots:
-    void run();
+    virtual void run();
     void cancel();
 
 signals:
@@ -67,13 +67,15 @@ signals:
     void finished(int framesMeasured, bool cancelled);
     void failed(const QString &reason);
 
-private:
+protected:
     CorrelationSettings m_settings;
     RegionOfInterest m_roi;
     QString m_referencePath;
     QStringList m_targetPaths;
     ReferenceUpdatePolicy m_policy;
     std::atomic<bool> m_cancelled{false};
+
+private:
 
     // The frame currently running, so Stop reaches INTO it rather than merely
     // ending the loop after it. A single frame can take half a minute, and a

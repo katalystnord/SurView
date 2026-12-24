@@ -1099,10 +1099,26 @@ yet.
 - What no photograph can show is said on screen: a bent board, and check
   lengths measured wrong.
 
-### Measuring with two cameras: what exists (2026-12-24)
+### Measuring with two cameras (2026-12-24)
 
-`core/StereoSurface.h` (pixels to millimeters, the specimen's axes) and
-`core/StereoMatch.h` (left photograph to right). Not on any screen yet.
+`core/StereoSurface.h` (pixels to millimeters, the specimen's axes),
+`core/StereoMatch.h` (left photograph to right), `core/TwoCameras.h` (pairing,
+settings, every sentence) and `core/StereoRunner.h`, which is a
+`SequenceRunner` with the same signals and the same `CorrelationResult`, each
+point carrying `space` in mm. On screen: the Cameras section of the Analysis
+panel. Manual chapter 19. No 3D view yet.
+
+- ⚑ **Photographs are paired by the number in their names, never by place in a
+  list.** Two of different moments give a plausible and entirely wrong shape.
+- ⚑ **Everything drawn is in the LEFT reference's pixels**, so a right
+  photograph on screen shows no region, field or mark, and any tool that places
+  one goes back to the left first (`leaveRightImage()`).
+- **A run states the settings it used, not the panel's**
+  (`twoCameraSettings()`): the controls it ignores are greyed, with the reason.
+- **One camera's maps and two's are different lists** (`fieldChannelApplies()`):
+  two displacements side by side, px and mm, invite reading the wrong one.
+- **Two cameras are the project's, not a run setting**, so the saved defaults
+  never turn them on. Only such a project is written as version 6.
 
 - **Axes (David)**: a plane fitted to the specimen, x along the length of the
   region measured, z toward the cameras. Set on the reference and kept.

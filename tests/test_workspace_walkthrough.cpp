@@ -4541,7 +4541,8 @@ void TestWorkspaceWalkthrough::a_panel_section_folds_away_and_says_what_it_still
     // ⚑ And a folded section says what it is holding. Folding away a 16 px
     // subset must not make the panel read as though nothing had been chosen:
     // the settings are still in force, out of sight.
-    CollapsibleSection *correlation = sections.first();
+    CollapsibleSection *correlation = sectionTitled(&window, QStringLiteral("Correlation"));
+    QVERIFY(correlation);
     correlation->setCollapsed(true);
     QVERIFY(correlation->isCollapsed());
 

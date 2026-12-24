@@ -41,8 +41,8 @@ the idiom of the field, and these are what we do not have yet:
   target distributions actually carry, and Windows and macOS builds, each of
   which is its own dependency problem (VTK has no MSVC binaries; a usable macOS
   .dmg needs signing and notarisation).
-- **Stereo and 3D.** VIC-3D, GOM and MatchID measure out-of-plane. The engine
-  can; the application has no path to it.
+- ~~**Stereo and 3D.**~~ Measured and shown since 2026-12-24; the 3D view of the
+  surface is still to come (*Stereo and 3D* below).
 - ~~**A line probe.**~~ Built 2026-10-10: Line Probe on the toolbar.
 - **Image acquisition.** iCorrVision has a frame grabber and drives the
   camera. Out of scope for now, noted because it is a real difference.
@@ -1025,7 +1025,7 @@ Weeks each, and each wants a design pass before any code. They are grouped
 here so that the two lists above stay readable as lists of work rather than
 as a backlog with everything in it.
 
-- **Stereo and 3D.** Now the largest gap in the tool, and the engine side of it
+- **Stereo and 3D.** The engine side of it
   is mostly done; what is not is under *What the engine still needs* below
   (corrected 2026-12-23). Confirmed by reading the fork rather than our own notes:
   `Calibration` (intrinsics, extrinsics, projection matrix, undistortion maps),
@@ -1035,7 +1035,8 @@ as a backlog with everything in it.
   3D deformation vector, 3D reference and target coordinates and a 3D strain
   vector. Five worked demos ship with real stereo data, one of them 3D strain.
 
-  What is missing is all ours, and it is three pieces rather than one:
+  Built except for the 3D view, item 4, and tried only on simulated and
+  published photographs:
 
   1. **Calibration UX: built 2026-12-24**, *Analysis > Calibrate Two Cameras*,
      manual chapter 18. A board from PatternFab, pairs of photographs matched
@@ -1045,8 +1046,11 @@ as a backlog with everything in it.
      (`docs/specs/camera-calibration-v1.md`). Tried on simulated photographs
      only. A saved calibration is checked with one new photograph of the board.
      Not there: coaching while photographing, which needs a live camera.
-  2. **A project model of N VIEWS, not "left and right".** Today a project is
-     one reference and a list of targets. A stereo project is several
+  2. **A project model of N VIEWS, not "left and right": built 2026-12-24**
+     for two (`Project::otherViews`, `core/TwoCameras.h`, project file version
+     6, manual chapter 19): the Cameras section of the Analysis panel, pairing
+     by number, maps, gauges, readouts and both files in mm. As it was argued:
+     a project was one reference and a list of targets. A stereo project is several
      synchronised sequences plus a calibration, and every place that assumes a
      single image list has to learn the difference. Pairing is a correctness
      matter of the same kind as frame order: two views silently misaligned by
@@ -1159,8 +1163,8 @@ as a backlog with everything in it.
     published answer, the left within 0.11 px because the authors solve that one
     with a simpler patch. The stated uncertainty is about two thirds of the true
     error: it is the noise floor, a lower bound.
-    Next: the project of two views and the screen. Nothing on screen uses any of
-    it yet. Also open: cuts masked as with one camera, and the speed (5 s a
+    On screen since the same day, cuts masked as with one camera
+    (`core/StereoRunner.h`). Open: the speed (5 s a
     frame and 3 s for the reference on GT4 with other programs running, mostly
     finding features).
   - **pyALDIC-3D 1.6.0, run and not only read (2026-12-23).** BSD-3-Clause,

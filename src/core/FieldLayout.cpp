@@ -58,7 +58,25 @@ float valueAt(const CorrelationPoint &point, FieldChannel channel)
         return point.recovered ? 1.f : 0.f;
     }
 
+    const SpaceReading &space = point.space;
+    if (fieldChannelApplies(channel, true) && !fieldChannelApplies(channel, false) && !space.measured)
+        return nothing;
     switch (channel) {
+    case FieldChannel::Movement:
+        return space.movement();
+    case FieldChannel::MovementX:
+        return space.dx;
+    case FieldChannel::MovementY:
+        return space.dy;
+    case FieldChannel::MovementZ:
+        return space.dz;
+    case FieldChannel::Height:
+        return space.z + space.dz;
+    case FieldChannel::MovementNoiseFloor:
+        // Zero would claim a perfect measurement, as for the noise floor above.
+        return space.sigma() > 0.f ? space.sigma() : nothing;
+    case FieldChannel::CameraMismatch:
+        return space.mismatch;
     case FieldChannel::DisplacementMagnitude:
         return float(std::hypot(point.u, point.v));
     case FieldChannel::DisplacementX:
@@ -72,19 +90,55 @@ float valueAt(const CorrelationPoint &point, FieldChannel channel)
 
 }  // namespace
 
-QVector<FieldChannelInfo> offeredFieldChannels()
+bool fieldChannelApplies(FieldChannel channel, bool twoCameras)
+{
+    switch (channel) {
+    case FieldChannel::DisplacementMagnitude:
+    case FieldChannel::DisplacementX:
+    case FieldChannel::DisplacementY:
+        // The movement in the left photograph says little beside the movement
+        // itself, and two displacements in one list invite reading the wrong one.
+        return !twoCameras;
+    case FieldChannel::Movement:
+    case FieldChannel::MovementX:
+    case FieldChannel::MovementY:
+    case FieldChannel::MovementZ:
+    case FieldChannel::Height:
+    case FieldChannel::MovementNoiseFloor:
+    case FieldChannel::CameraMismatch:
+        return twoCameras;
+    default:
+        return true;
+    }
+}
+
+FieldChannel firstFieldChannel(bool twoCameras)
+{
+    return twoCameras ? FieldChannel::Movement : FieldChannel::DisplacementMagnitude;
+}
+
+QVector<FieldChannelInfo> offeredFieldChannels(bool twoCameras)
 {
     QVector<FieldChannelInfo> channels;
-    for (FieldChannel channel : {FieldChannel::DisplacementMagnitude,
+    for (FieldChannel channel : {FieldChannel::Movement,
+                                 FieldChannel::MovementX,
+                                 FieldChannel::MovementY,
+                                 FieldChannel::MovementZ,
+                                 FieldChannel::Height,
+                                 FieldChannel::DisplacementMagnitude,
                                  FieldChannel::DisplacementX,
                                  FieldChannel::DisplacementY,
                                  FieldChannel::StrainXX,
                                  FieldChannel::StrainYY,
                                  FieldChannel::StrainXY,
+                                 FieldChannel::MovementNoiseFloor,
+                                 FieldChannel::CameraMismatch,
                                  FieldChannel::NoiseFloor,
                                  FieldChannel::MatchConditioning,
                                  FieldChannel::ClippedShare,
                                  FieldChannel::RecoveredOnSecondPass}) {
+        if (!fieldChannelApplies(channel, twoCameras))
+            continue;
         // Asked of the same functions everything else asks, so this list
         // cannot drift from how a channel actually behaves.
         channels.append(FieldChannelInfo{
@@ -126,8 +180,37 @@ QString fieldChannelName(FieldChannel channel)
         return QObject::tr("Clipped share of subset");
     case FieldChannel::RecoveredOnSecondPass:
         return QObject::tr("Measured on the second pass");
+    case FieldChannel::Movement:
+        return QObject::tr("Movement");
+    case FieldChannel::MovementX:
+        return QObject::tr("Movement x");
+    case FieldChannel::MovementY:
+        return QObject::tr("Movement y");
+    case FieldChannel::MovementZ:
+        return QObject::tr("Movement z");
+    case FieldChannel::Height:
+        return QObject::tr("Height");
+    case FieldChannel::MovementNoiseFloor:
+        return QObject::tr("Movement noise");
+    case FieldChannel::CameraMismatch:
+        return QObject::tr("Camera mismatch");
     }
     return QString();
+}
+
+bool fieldChannelIsInMillimeters(FieldChannel channel)
+{
+    switch (channel) {
+    case FieldChannel::Movement:
+    case FieldChannel::MovementX:
+    case FieldChannel::MovementY:
+    case FieldChannel::MovementZ:
+    case FieldChannel::Height:
+    case FieldChannel::MovementNoiseFloor:
+        return true;
+    default:
+        return false;
+    }
 }
 
 QString fieldChannelUnit(FieldChannel channel)
@@ -139,6 +222,9 @@ QString fieldChannelUnit(FieldChannel channel)
         return QObject::tr("0 = first solve, 1 = second pass");
     if (channel == FieldChannel::ClippedShare)
         return QObject::tr("%");
+
+    if (fieldChannelIsInMillimeters(channel))
+        return QObject::tr("mm");
 
     // Strain is a ratio and conditioning is a reciprocal slope carrying
     // arbitrary per-axis factors; neither has a unit. Saying so beats leaving
@@ -167,7 +253,9 @@ bool fieldChannelIsReliability(FieldChannel channel)
 {
     return channel == FieldChannel::NoiseFloor
            || channel == FieldChannel::MatchConditioning
-           || channel == FieldChannel::ClippedShare;
+           || channel == FieldChannel::ClippedShare
+           || channel == FieldChannel::MovementNoiseFloor
+           || channel == FieldChannel::CameraMismatch;
 }
 
 QString fieldChannelNote(FieldChannel channel)
@@ -219,6 +307,35 @@ QString fieldChannelNote(FieldChannel channel)
             "solved in full and carries its own correlation, which is the "
             "channel to read for how good it is. This one says only how it was "
             "reached. Points that were never measured are blank here, not zero.");
+    case FieldChannel::Movement:
+        return QObject::tr("How far each point moved in space, in any direction, since the "
+                           "reference. A specimen that was only carried along reads the "
+                           "same as one that deformed.");
+    case FieldChannel::MovementX:
+        return QObject::tr("Movement along the specimen's x: along its length, or along "
+                           "the left picture's horizontal when it is not clearly longer "
+                           "one way. The axes are set on the reference and kept.");
+    case FieldChannel::MovementY:
+        return QObject::tr("Movement along the specimen's y, square to its x and in its "
+                           "plane.");
+    case FieldChannel::MovementZ:
+        return QObject::tr("Movement out of the specimen's plane, positive toward the "
+                           "cameras. The least certain of the three.");
+    case FieldChannel::Height:
+        return QObject::tr("How far the surface stands out, now, from the flat plane fitted "
+                           "to the specimen on the reference, positive toward the cameras. "
+                           "Its shape and its movement together.");
+    case FieldChannel::MovementNoiseFloor:
+        return QObject::tr("The finest movement the pattern can resolve against the image "
+                           "noise, one standard deviation, the three directions together. "
+                           "A lower bound on error: nothing of the calibration's is in it. "
+                           "Larger is worse.");
+    case FieldChannel::CameraMismatch:
+        return QObject::tr("How far the two cameras' sights of a point miss each other, in "
+                           "the photographs. Raised everywhere, a camera has moved since "
+                           "the calibration. A match that slid along the line the cameras "
+                           "allow gives a wrong depth and does not show here. Larger is "
+                           "worse.");
     }
     return QString();
 }
@@ -236,10 +353,9 @@ bool fieldChannelIsStrain(FieldChannel channel)
     case FieldChannel::NoiseFloor:
     case FieldChannel::MatchConditioning:
     case FieldChannel::ClippedShare:
-    case FieldChannel::RecoveredOnSecondPass:
+    default:
         return false;
     }
-    return false;
 }
 
 bool fieldChannelIsCentredOnZero(FieldChannel channel)
@@ -382,6 +498,7 @@ QString noiseFloorAgainstMovement(const CorrelationResult &result)
 
     double smallest = 0.0;
     double largest = 0.0;
+    // In pixels, like the floor: with two cameras, the left photograph's.
     if (!fieldValueRange(result, FieldChannel::DisplacementMagnitude, smallest,
                          largest)) {
         return QString();

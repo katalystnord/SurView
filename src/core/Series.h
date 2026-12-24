@@ -34,6 +34,11 @@ struct FieldSample
     double u = 0.0;
     double v = 0.0;
 
+    // Where it was and how it moved, mm, when two cameras measured it.
+    bool inSpace = false;
+    double x = 0.0, y = 0.0, z = 0.0;
+    double dx = 0.0, dy = 0.0, dz = 0.0;
+
     // ⚑ False is not "no movement". It means this place has no reading at all,
     // and every caller has to branch on it rather than use the zeros.
     bool measured = false;
@@ -100,7 +105,7 @@ enum class ExtensometerQuantity
 };
 
 QString extensometerQuantityName(ExtensometerQuantity quantity);
-QString extensometerQuantityUnit(ExtensometerQuantity quantity);
+QString extensometerQuantityUnit(ExtensometerQuantity quantity, bool twoCameras = false);
 
 // What a series runs along: frames of a sequence, or distance along a line.
 enum class SeriesAxis
@@ -242,4 +247,4 @@ struct FieldSeriesChoice
     FieldAggregate aggregate;
 };
 
-QVector<FieldSeriesChoice> offeredFieldSeries();
+QVector<FieldSeriesChoice> offeredFieldSeries(bool twoCameras = false);

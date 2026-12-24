@@ -21,6 +21,9 @@
 QString maskAtCutsLabel();
 QString minValidShareLabel();
 
+// Why a point beside a cut was refused, naming the setting that refused it.
+QString tooLittleOutsideTheCuts(double minValidShare);
+
 // The note under the masking controls, for the settings and region as they
 // stand: what the switch will do, or why it will do nothing.
 QString maskingPanelNote(const CorrelationSettings &settings, const RegionOfInterest &roi);

@@ -5,7 +5,9 @@
 #include "core/FieldMesh.h"
 #include "core/SessionAlignment.h"
 #include "core/SpatialResolution.h"
+#include "core/Series.h"
 #include "core/StrainFit.h"
+#include "core/TwoCameras.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -137,6 +139,15 @@ QString strainReachStatement()
                        "few points and the nearest ones were used instead.");
 }
 
+// The frame of a file from two cameras, for both files.
+QString spaceStatement()
+{
+    return QObject::tr("Millimeters along the specimen, from its middle on the reference: x along its "
+                       "length (or the left picture's horizontal when it is not clearly longer one way), "
+                       "z out of it toward the cameras, y square to both. Positions are on the reference; "
+                       "displacements are in the same axes, which are kept for every frame.");
+}
+
 vtkSmartPointer<vtkFloatArray> namedArray(const char *name, int components,
                                           vtkIdType tuples)
 {
@@ -189,6 +200,7 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
 {
     const QString name = QFileInfo(path).fileName();
 
+    const bool twoCameras = result.twoCameras.used;
     const FieldMesh mesh = buildFieldMesh(result);
     if (mesh.pointSource.isEmpty()) {
         return QObject::tr("There is no measured field to write to %1. Run a "
@@ -206,6 +218,10 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     points->SetNumberOfPoints(count);
     for (vtkIdType i = 0; i < count; i++) {
         const CorrelationPoint &point = result.points.at(mesh.pointSource.at(int(i)));
+        if (twoCameras) {
+            points->SetPoint(i, point.space.x, point.space.y, point.space.z);
+            continue;
+        }
         // Reference-image pixel coordinates, unaltered, so the field can be
         // laid straight back over the photograph it was measured from. The
         // frame is stated below rather than converted to suit a viewer.
@@ -245,7 +261,8 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     recovered->SetNumberOfComponents(1);
     recovered->SetNumberOfTuples(count);
 
-    auto noiseFloor = namedArray("displacement_noise_floor", 1, count);
+    // In pixels of a match, which with two cameras is not a displacement.
+    auto noiseFloor = namedArray(twoCameras ? "match_noise_floor_px" : "displacement_noise_floor", 1, count);
     auto conditioning = namedArray("match_conditioning", 1, count);
     auto clipped = namedArray("subset_clipped_share", 1, count);
     auto measuredShare = namedArray("measured_share", 1, count);
@@ -255,6 +272,12 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     auto eyy = namedArray("strain_eyy", 1, count);
     auto exy = namedArray("strain_exy", 1, count);
     auto reach = namedArray("strain_fit_reach_px", 1, count);
+
+    // Two cameras: how sure each component is, how well the sights met, and the
+    // pixel of the left reference photograph, to lay the field back over it.
+    auto sigma = namedArray("displacement_sigma", 3, count);
+    auto mismatch = namedArray("camera_mismatch_px", 1, count);
+    auto leftPixel = namedArray("reference_px", 2, count);
 
     for (vtkIdType i = 0; i < count; i++) {
         const CorrelationPoint &point = result.points.at(mesh.pointSource.at(int(i)));
@@ -266,6 +289,17 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
         displacement->SetTuple3(i, has ? point.u : nothing,
                                 has ? point.v : nothing, 0.f);
         magnitude->SetTuple1(i, has ? float(std::hypot(point.u, point.v)) : nothing);
+        if (twoCameras) {
+            const SpaceReading &space = point.space;
+            const bool sure = has && space.sigma() > 0.f;
+            displacement->SetTuple3(i, has ? space.dx : nothing, has ? space.dy : nothing,
+                                    has ? space.dz : nothing);
+            magnitude->SetTuple1(i, has ? space.movement() : nothing);
+            sigma->SetTuple3(i, sure ? space.sigmaX : nothing, sure ? space.sigmaY : nothing,
+                             sure ? space.sigmaZ : nothing);
+            mismatch->SetTuple1(i, has ? space.mismatch : nothing);
+            leftPixel->SetTuple2(i, point.x, point.y);
+        }
         // The engine reports a failure as a negative code in this same field,
         // so a rejected point's zncc is a status rather than a correlation.
         zncc->SetTuple1(i, has ? point.zncc : nothing);
@@ -303,6 +337,11 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     grid->GetPointData()->AddArray(conditioning);
     grid->GetPointData()->AddArray(clipped);
     grid->GetPointData()->AddArray(measuredShare);
+    if (twoCameras) {
+        grid->GetPointData()->AddArray(sigma);
+        grid->GetPointData()->AddArray(mismatch);
+        grid->GetPointData()->AddArray(leftPixel);
+    }
     grid->GetPointData()->SetVectors(displacement);
     grid->GetPointData()->SetScalars(magnitude);
 
@@ -328,14 +367,34 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     // draws the field mirrored against the photograph and cannot tell, because
     // the picture is plausible either way.
     state(grid, "coordinate_frame",
-          QObject::tr("Reference image pixels: x right, y down, origin at the "
-                      "top-left pixel centre. Displacement u and v are in the "
-                      "same frame, so a positive v is movement DOWN the image."));
+          twoCameras ? spaceStatement()
+                     : QObject::tr("Reference image pixels: x right, y down, origin at the "
+                                   "top-left pixel centre. Displacement u and v are in the "
+                                   "same frame, so a positive v is movement DOWN the image."));
 
     state(grid, "reference_image", provenance.reference.filePath);
     state(grid, "reference_image_sha256", provenance.reference.sha256);
     state(grid, "target_image", provenance.target.filePath);
     state(grid, "target_image_sha256", provenance.target.sha256);
+    if (twoCameras) {
+        state(grid, "right_reference_image", provenance.rightReference.filePath);
+        state(grid, "right_reference_image_sha256", provenance.rightReference.sha256);
+        state(grid, "right_target_image", provenance.rightTarget.filePath);
+        state(grid, "right_target_image_sha256", provenance.rightTarget.sha256);
+        state(grid, "camera_calibration", provenance.calibrationPath);
+        state(grid, "camera_calibration_sha256", provenance.calibrationSha256);
+        state(grid, "two_cameras", twoCameraReport(result).join(QLatin1Char(' ')));
+        // Where the axes lie in the left camera's frame: x right, y down, z away.
+        const SpecimenAxes &axes = result.twoCameras.axes;
+        for (const auto &[name, value] : {std::pair("specimen_origin_mm", axes.origin), std::pair("specimen_x", axes.x),
+                                          std::pair("specimen_y", axes.y), std::pair("specimen_z", axes.z)}) {
+            vtkNew<vtkDoubleArray> array;
+            array->SetName(name);
+            array->SetNumberOfComponents(3);
+            array->InsertNextTuple(value);
+            grid->GetFieldData()->AddArray(array);
+        }
+    }
 
     const CorrelationSettings &settings = provenance.settings;
     state(grid, "correlation",
@@ -379,7 +438,7 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     // than none at all.
     state(grid, "reliability",
           QObject::tr(
-              "displacement_noise_floor is DIC's sigma, in pixels: the finest "
+              "%6 is DIC's sigma, in pixels: the finest "
               "displacement each subset's speckle can resolve against an "
               "estimated image noise of %1 grey levels. It is a lower bound on "
               "error, not a total error bar, and is computed from the reference "
@@ -395,7 +454,8 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
               .arg(result.noiseFloorMeasured)
               .arg(result.converged)
               .arg(result.conditioningUnusable)
-              .arg(result.mostlyClipped));
+              .arg(result.mostlyClipped)
+              .arg(twoCameras ? QStringLiteral("match_noise_floor_px") : QStringLiteral("displacement_noise_floor")));
 
     state(grid, "masking", maskingStatement(result));
     state(grid, "frame_time", frameTimeStatement(provenance));
@@ -431,6 +491,21 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
         }
         grid->GetFieldData()->AddArray(names);
         grid->GetFieldData()->AddArray(places);
+        if (twoCameras) {
+            // Where each lies on the specimen; nothing where the ground around
+            // it was not measured, as at the middle of a hole.
+            vtkNew<vtkFloatArray> inSpace;
+            inSpace->SetName("landmark_mm");
+            inSpace->SetNumberOfComponents(3);
+            for (const Landmark &mark : provenance.landmarks) {
+                const FieldSample at = sampleFieldAt(result, mark.x, mark.y);
+                if (at.inSpace)
+                    inSpace->InsertNextTuple3(at.x, at.y, at.z);
+                else
+                    inSpace->InsertNextTuple3(nothing, nothing, nothing);
+            }
+            grid->GetFieldData()->AddArray(inSpace);
+        }
     }
 
     // How a target from a separate session was brought onto the reference, and
@@ -444,11 +519,16 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
               .arg(result.total())
               .arg(result.secondsElapsed, 0, 'f', 2)
               .arg(result.cancelled ? QObject::tr(", run stopped early")
-                                    : QString()));
+                                    : QString())
+              + (count < result.points.size()
+                     ? QObject::tr(" %1 point(s) were never located on the reference and have no "
+                                   "position, so they are not in this file.")
+                           .arg(result.points.size() - count)
+                     : QString()));
 
     // --- the same, for a program --------------------------------------------
     stateInt(grid, "format_version", kFormatVersion);
-    state(grid, "coordinates", QStringLiteral("reference_px_y_down"));
+    state(grid, "coordinates", twoCameras ? QStringLiteral("specimen_mm") : QStringLiteral("reference_px_y_down"));
     stateInt(grid, "subset_radius_px", settings.subsetRadius);
     stateInt(grid, "grid_step_px", settings.gridStep);
     if (provenance.frame > 0)
@@ -577,6 +657,18 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                              "y down, origin at the top-left pixel centre. "
                              "Displacement u and v are in the same frame, so a "
                              "positive v is movement DOWN the image."));
+    const bool twoCameras = result.twoCameras.used;
+    if (twoCameras) {
+        csvNote(out, QObject::tr("That is the left camera's image. The columns in mm: %1").arg(spaceStatement()));
+        for (const QString &line : twoCameraReport(result))
+            csvNote(out, line);
+        csvNote(out, QObject::tr("camera calibration: %1").arg(provenance.calibrationPath));
+        csvNote(out, QObject::tr("camera calibration sha256: %1").arg(provenance.calibrationSha256));
+        csvNote(out, QObject::tr("right reference image: %1").arg(provenance.rightReference.filePath));
+        csvNote(out, QObject::tr("right reference image sha256: %1").arg(provenance.rightReference.sha256));
+        csvNote(out, QObject::tr("right target image: %1").arg(provenance.rightTarget.filePath));
+        csvNote(out, QObject::tr("right target image sha256: %1").arg(provenance.rightTarget.sha256));
+    }
     csvNote(out, QObject::tr("engine: OpenCorr, katalystnord fork, pinned at %1")
                      .arg(provenance.enginePin));
     csvNote(out, QObject::tr("reference image: %1")
@@ -676,6 +768,11 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
         columns << QStringLiteral("exx") << QStringLiteral("eyy")
                 << QStringLiteral("exy") << QStringLiteral("strain_fit_reach_px");
     }
+    if (twoCameras) {
+        for (const char *name : {"x_mm", "y_mm", "z_mm", "dx_mm", "dy_mm", "dz_mm", "movement_mm", "sigma_dx_mm",
+                                 "sigma_dy_mm", "sigma_dz_mm", "camera_mismatch_px"})
+            columns << QString::fromLatin1(name);
+    }
     out << columns.join(QLatin1Char(',')) << '\n';
 
     // --- one row per point the run ATTEMPTED --------------------------------
@@ -712,6 +809,16 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                 << csvValue(point.strainFitted, double(point.eyy))
                 << csvValue(point.strainFitted, double(point.exy))
                 << csvValue(point.strainFitted, double(point.strainReach));
+        }
+        if (twoCameras) {
+            const SpaceReading &space = point.space;
+            for (float value : {space.x, space.y, space.z})
+                row << csvValue(space.located, double(value));
+            for (float value : {space.dx, space.dy, space.dz, space.movement()})
+                row << csvValue(has, double(value));
+            for (float value : {space.sigmaX, space.sigmaY, space.sigmaZ})
+                row << csvValue(has && space.sigma() > 0.f, double(value));
+            row << csvValue(has, double(space.mismatch));
         }
         out << row.join(QLatin1Char(',')) << '\n';
     }

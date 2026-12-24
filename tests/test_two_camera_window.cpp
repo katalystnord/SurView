@@ -1,0 +1,318 @@
+// The main window with two cameras: photographs and calibration in, a surface
+// in millimeters on screen and out again. The real window, driven by what it
+// says; photographs of a surface whose movement is known (stereo_photos.h).
+//
+// NEGATIVE CHECKS (2026-12-24), fourteen, each red: the field left on a right
+// photograph, not put back on a left one, a gauge placed on a right one, a
+// frame shown over one; one camera's run in place of two's; no hash of the
+// calibration in the file; the right photographs or the calibration left out of
+// the project; a new project still with two cameras; re-anchoring offered; the
+// buttons live during a run; a frame listed in pixels; a skipped image not
+// said. The maps of the other kind of run were not caught until
+// each_run_offers_the_maps_of_the_cameras_it_used, because a second frame put
+// the list right.
+
+#include "core/CalibrationFile.h"
+#include "core/Defaults.h"
+#include "core/TwoCameras.h"
+#include "gui/CollapsibleSection.h"
+#include "gui/ImageViewport.h"
+#include "gui/MainWindow.h"
+
+#include "stereo_photos.h"
+
+#include <opencv2/imgcodecs.hpp>
+
+#include <QAction>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFile>
+#include <QLabel>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTemporaryDir>
+#include <QTreeWidget>
+#include <QtTest>
+
+using namespace stereo_photos;
+
+namespace {
+
+template <typename T>
+T *showing(QWidget *root, const QString &text)
+{
+    for (T *one : root->findChildren<T *>()) {
+        if (one->text().contains(text, Qt::CaseInsensitive))
+            return one;
+    }
+    return nullptr;
+}
+
+QAction *action(QWidget *root, const QString &text)
+{
+    for (QAction *one : root->findChildren<QAction *>()) {
+        if (one->text().remove('&').contains(text, Qt::CaseInsensitive))
+            return one;
+    }
+    return nullptr;
+}
+
+// Every row of the project list, whatever it hangs under.
+QStringList projectRows(QWidget *root)
+{
+    QStringList rows;
+    for (QTreeWidgetItemIterator it(root->findChild<QTreeWidget *>()); *it; ++it) {
+        if (!(*it)->isHidden() && !((*it)->parent() && (*it)->parent()->isHidden()))
+            rows << (*it)->text(0);
+    }
+    return rows;
+}
+
+void pick(QWidget *root, const QString &text)
+{
+    auto *tree = root->findChild<QTreeWidget *>();
+    for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+        if ((*it)->text(0).startsWith(text))
+            return tree->setCurrentItem(*it);
+    }
+    QFAIL(qPrintable("no row begins with " + text));
+}
+
+QString logText(QWidget *root)
+{
+    QString all;
+    for (auto *view : root->findChildren<QPlainTextEdit *>())
+        all += view->toPlainText();
+    return all;
+}
+
+QStringList maps(QWidget *root)
+{
+    for (QComboBox *box : root->findChild<ImageViewport *>()->findChildren<QComboBox *>()) {
+        QStringList names;
+        for (int i = 0; i < box->count(); i++)
+            names << box->itemText(i);
+        if (names.contains("Correlation (ZNCC)") || names.filter("Strain").size() || names.size() > 5)
+            return names;
+    }
+    return {};
+}
+
+} // namespace
+
+class TestTwoCameraWindow : public QObject
+{
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+    QStringList m_messages;     // every modal message the window raised
+    Rig m_rig;
+    QString m_calibration;
+    QStringList m_left, m_right;    // the reference, then two frames
+
+    // What a reader does before anything can run.
+    void fill(MainWindow &window)
+    {
+        window.openReferenceImage(m_left.at(0));
+        window.addTargetImages(m_left.mid(1));
+        window.openCameraCalibration(m_calibration);
+        window.openRightReferenceImage(m_right.at(0));
+        window.addRightTargetImages(m_right.mid(1));
+        RegionShape box;
+        box.kind = RegionShape::Rectangle;
+        box.points = {{200, 150}, {600, 480}};
+        RegionOfInterest region;
+        region.shapes = {box};
+        QVERIFY(QMetaObject::invokeMethod(&window, "onRoiDrawn", Q_ARG(RegionOfInterest, region)));
+        QVERIFY(window.roi().isValid());
+        for (QSpinBox *spin : window.findChildren<QSpinBox *>()) {
+            if (spin->suffix().contains("px") && spin->value() == 5)
+                spin->setValue(16);
+        }
+    }
+
+private slots:
+    // None is expected, and unread it would hold the test for good.
+    void cleanup() { QCOMPARE(m_messages.join('\n'), QString()); m_messages.clear(); }
+
+    void initTestCase()
+    {
+        auto *reader = new QTimer(this);
+        connect(reader, &QTimer::timeout, this, [this] {
+            if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                m_messages << box->text();
+                box->accept();
+            }
+        });
+        reader->start(50);
+        setDefaultsPathForTesting(m_dir.filePath("defaults.json"));
+        const cv::Mat drawing = pattern();
+        Surface surface{0.0, 0.2, {0, 0, 420}};
+        for (int i = 0; i < 3; i++) {
+            for (int camera = 0; camera < 2; camera++) {
+                const QString path = m_dir.filePath(QStringLiteral("%1_%2.png").arg(camera ? "right" : "left").arg(i));
+                cv::imwrite(path.toStdString(), m_rig.photograph(camera, surface, drawing, 1 + 2 * i + camera));
+                (camera ? m_right : m_left) << path;
+            }
+            surface.middle += cv::Vec3d(0, 0, -2);
+        }
+        // The file carries the board it was made with, and none is refused.
+        QCOMPARE(readCalibrationBoard(QStringLiteral(SURVIEW_TEST_FIXTURES "/board-CFAEF2C3.json"), m_rig.c.board),
+                 QString());
+        m_calibration = m_dir.filePath("rig.calibration.json");
+        QCOMPARE(writeCalibration(m_calibration, m_rig.c, "pin"), QString());
+    }
+
+    void the_window_says_what_two_cameras_are_for_and_what_is_still_missing()
+    {
+        MainWindow window;
+        auto *two = showing<QCheckBox>(&window, twoCamerasLabel());
+        QVERIFY(two && !two->isChecked());
+        QVERIFY(showing<QLabel>(&window, "Calibrate Two Cameras"));
+        QVERIFY(projectRows(&window).filter("Right").isEmpty());
+        QAction *run = action(&window, "Run Correlation");
+        two->click();
+        QVERIFY(run->toolTip().contains("calibration"));
+        QVERIFY(showing<QPushButton>(&window, "Calibration")->isEnabled());
+        QVERIFY(!showing<QCheckBox>(&window, "Re-anchor")->isEnabled());
+
+        window.openCameraCalibration(m_calibration);
+        QVERIFY(run->toolTip().contains("left camera's reference"));
+        window.openReferenceImage(m_left.at(0));
+        QVERIFY(run->toolTip().contains("right camera's reference"));
+        window.openRightReferenceImage(m_right.at(0));
+        window.addTargetImages(m_left.mid(1));
+        QVERIFY(run->toolTip().contains("right camera's target"));
+        QVERIFY(!run->isEnabled());
+        window.addRightTargetImages({m_right.at(2)});
+        QVERIFY(run->isEnabled());
+        const QStringList rows = projectRows(&window);
+        QCOMPARE(rows.filter("left_2.png with right_2.png").size(), 1);
+        QCOMPARE(rows.filter("left_1.png - skipped").size(), 1);
+        QVERIFY(showing<QLabel>(&window, "1 left target image(s) will be skipped"));
+
+        // One camera again is one camera.
+        two->click();
+        QVERIFY(projectRows(&window).filter("ight").isEmpty());
+        QVERIFY(run->isEnabled());
+        QVERIFY(showing<QCheckBox>(&window, "Re-anchor")->isEnabled());
+    }
+
+    void a_test_seen_by_two_cameras_is_measured_and_shown_in_millimeters()
+    {
+        MainWindow window;
+        window.resize(1500, 1000);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        fill(window);
+        QAction *run = action(&window, "Run Correlation");
+        QVERIFY(run->isEnabled());
+        run->trigger();
+        QVERIFY(!showing<QPushButton>(&window, "Right targets")->isEnabled());
+        QVERIFY(QTest::qWaitFor([&] { return run->isEnabled() && window.measuredFrames() == 2; }, 120000));
+
+        const CorrelationResult &result = window.lastResult();
+        QVERIFY(result.twoCameras.used);
+        QVERIFY(result.restrictedToRoi);
+        QCOMPARE(result.converged, result.total());
+        for (const CorrelationPoint &point : result.points)
+            QVERIFY(std::fabs(point.space.movement() - 4) < 0.1);
+        QVERIFY(!projectRows(&window).filter(QRegularExpression("Frame 2: left_2.png.*(3.9|4.0)\\d to 4.0\\d mm"))
+                     .isEmpty());
+        const QString log = logText(&window);
+        QVERIFY(log.contains("left_1.png with right_1.png"));
+        QVERIFY(log.contains("ICGN"));
+        QVERIFY(log.contains(twoCameraLimitation()));
+
+        const QStringList offered = maps(&window);
+        QVERIFY2(offered.contains(fieldChannelName(FieldChannel::Height)), qPrintable(offered.join(", ")));
+        QVERIFY(!offered.contains(fieldChannelName(FieldChannel::DisplacementX)));
+        auto *view = window.findChild<ImageViewport *>();
+        QCOMPARE(view->fieldChannel(), FieldChannel::Movement);
+        QVERIFY(view->hasField());
+
+        // ⚑ The field and the region are the left picture's.
+        pick(&window, "right_1.png");
+        QCOMPARE(view->record().fileName, QString("right_1.png"));
+        QVERIFY(!view->hasField());
+        pick(&window, "Left reference image");
+        QVERIFY(view->hasField());
+        pick(&window, "right_1.png");
+        action(&window, "Extensometer")->trigger();
+        QCOMPARE(view->record().fileName, QString("left_0.png"));
+        view->cancelRoiDrawing();
+        pick(&window, "right_1.png");
+        pick(&window, "Frame 1:");
+        QCOMPARE(view->record().fileName, QString("left_0.png"));
+        QVERIFY(view->hasField());
+
+        const QString table = m_dir.filePath("out.csv");
+        QVERIFY(window.exportFieldCsvTo(table));
+        QFile file(m_dir.filePath("out_0002.csv"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(file.readAll());
+        QVERIFY(text.contains("dz_mm"));
+        QVERIFY(text.contains("right target image: " + m_right.at(2)));
+        QVERIFY(!text.contains("camera calibration sha256: \n"));
+        QVERIFY(QRegularExpression("camera calibration sha256: [0-9a-f]{64}").match(text).hasMatch());
+        QVERIFY(text.contains("subset radius") || text.contains("ICGN"));
+    }
+
+    // One frame, so the list of maps is the one the bar was built with.
+    void each_run_offers_the_maps_of_the_cameras_it_used()
+    {
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const QStringList left = m_left, right = m_right;
+        m_left.removeLast();
+        m_right.removeLast();
+        fill(window);
+        m_left = left;
+        m_right = right;
+        QAction *run = action(&window, "Run Correlation");
+        const auto measure = [&] {
+            run->trigger();
+            return QTest::qWaitFor([&] { return run->isEnabled() && window.measuredFrames() == 1; }, 60000);
+        };
+        auto *view = window.findChild<ImageViewport *>();
+        QVERIFY(measure());
+        QVERIFY(maps(&window).contains(fieldChannelName(FieldChannel::Height)));
+        showing<QCheckBox>(&window, twoCamerasLabel())->click();
+        QVERIFY(measure());
+        QVERIFY(!window.lastResult().twoCameras.used);
+        QCOMPARE(view->fieldChannel(), FieldChannel::DisplacementMagnitude);
+        QVERIFY(maps(&window).contains(fieldChannelName(FieldChannel::DisplacementX)));
+        QVERIFY(!maps(&window).contains(fieldChannelName(FieldChannel::Height)));
+    }
+
+    void a_project_with_two_cameras_is_measured_the_same_after_reopening()
+    {
+        const QString path = m_dir.filePath("rig.svproj");
+        {
+            MainWindow window;
+            fill(window);
+            QVERIFY(window.saveProjectTo(path));
+        }
+        MainWindow other;
+        QVERIFY(other.openProjectFrom(path));
+        QVERIFY(showing<QCheckBox>(&other, twoCamerasLabel())->isChecked());
+        QVERIFY2(action(&other, "Run Correlation")->isEnabled(),
+                 qPrintable(action(&other, "Run Correlation")->toolTip()));
+        const QStringList rows = projectRows(&other);
+        QVERIFY(!rows.filter("rig.calibration.json").isEmpty());
+        QVERIFY(!rows.filter("left_1.png with right_1.png").isEmpty());
+        QCOMPARE(other.findChild<ImageViewport *>()->record().fileName, QString("left_0.png"));
+
+        action(&other, "New Project")->trigger();
+        QVERIFY(!showing<QCheckBox>(&other, twoCamerasLabel())->isChecked());
+        QVERIFY(projectRows(&other).filter("ight").isEmpty());
+    }
+};
+
+QTEST_MAIN(TestTwoCameraWindow)
+#include "test_two_camera_window.moc"

@@ -100,7 +100,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     github.com/katalystnord/SurView
   </div>
 </div>
-<div class="contents"><h2>Contents</h2><div class="part">Part I. What DIC measures</div><ol><li><span class="pg">3</span><a href="#the-idea">1. Two photographs and a question</a></li><li><span class="pg">6</span><a href="#displacement-and-strain">2. Displacement is measured, strain is fitted</a></li><li><span class="pg">9</span><a href="#absence-not-zero">3. A rejected point is not a zero</a></li><li><span class="pg">11</span><a href="#coordinate-frame">4. One coordinate frame</a></li></ol><div class="part">Part II. Running a measurement</div><ol><li><span class="pg">13</span><a href="#region-and-holes">5. The region, and what a hole means</a></li><li><span class="pg">17</span><a href="#sequences">6. Sequences: order matters, reference matters</a></li><li><span class="pg">18</span><a href="#reference-updating">7. When the reference goes stale</a></li><li><span class="pg">20</span><a href="#recovery">8. Points that fail, and the pass that repairs them</a></li></ol><div class="part">Part III. How much to trust it</div><ol><li><span class="pg">23</span><a href="#two-questions">9. Two questions, never one score</a></li><li><span class="pg">26</span><a href="#reading-critically">10. Reading a field critically</a></li><li><span class="pg">28</span><a href="#known-answer">11. Checking against a known answer</a></li></ol><div class="part">Part IV. Beyond one field</div><ol><li><span class="pg">30</span><a href="#sequence-as-curve">12. Reading a sequence as a curve</a></li><li><span class="pg">33</span><a href="#leaving-the-application">13. The field leaving the application</a></li><li><span class="pg">37</span><a href="#separate-sessions">14. A reference and a target from separate sessions</a></li></ol><div class="part">Part V. Practice</div><ol><li><span class="pg">41</span><a href="#speckling">15. Speckling a specimen</a></li><li><span class="pg">43</span><a href="#subset-and-step">16. Choosing subset radius and grid step</a></li><li><span class="pg">45</span><a href="#lighting-and-imaging">17. Lighting and imaging</a></li><li><span class="pg">47</span><a href="#calibrating-two-cameras">18. Calibrating two cameras</a></li></ol><div class="part">Reference</div><ol><li><span class="pg">50</span><a href="#glossary">Glossary</a></li><li><span class="pg">52</span><a href="#on-screen">Where to find it on screen</a></li><li><span class="pg">54</span><a href="#not-yet">What is not in this manual yet</a></li></ol></div>
+<div class="contents"><h2>Contents</h2><div class="part">Part I. What DIC measures</div><ol><li><span class="pg">4</span><a href="#the-idea">1. Two photographs and a question</a></li><li><span class="pg">7</span><a href="#displacement-and-strain">2. Displacement is measured, strain is fitted</a></li><li><span class="pg">10</span><a href="#absence-not-zero">3. A rejected point is not a zero</a></li><li><span class="pg">12</span><a href="#coordinate-frame">4. One coordinate frame</a></li></ol><div class="part">Part II. Running a measurement</div><ol><li><span class="pg">14</span><a href="#region-and-holes">5. The region, and what a hole means</a></li><li><span class="pg">18</span><a href="#sequences">6. Sequences: order matters, reference matters</a></li><li><span class="pg">19</span><a href="#reference-updating">7. When the reference goes stale</a></li><li><span class="pg">21</span><a href="#recovery">8. Points that fail, and the pass that repairs them</a></li></ol><div class="part">Part III. How much to trust it</div><ol><li><span class="pg">24</span><a href="#two-questions">9. Two questions, never one score</a></li><li><span class="pg">27</span><a href="#reading-critically">10. Reading a field critically</a></li><li><span class="pg">29</span><a href="#known-answer">11. Checking against a known answer</a></li></ol><div class="part">Part IV. Beyond one field</div><ol><li><span class="pg">31</span><a href="#sequence-as-curve">12. Reading a sequence as a curve</a></li><li><span class="pg">34</span><a href="#leaving-the-application">13. The field leaving the application</a></li><li><span class="pg">38</span><a href="#separate-sessions">14. A reference and a target from separate sessions</a></li></ol><div class="part">Part V. Practice</div><ol><li><span class="pg">42</span><a href="#speckling">15. Speckling a specimen</a></li><li><span class="pg">44</span><a href="#subset-and-step">16. Choosing subset radius and grid step</a></li><li><span class="pg">46</span><a href="#lighting-and-imaging">17. Lighting and imaging</a></li><li><span class="pg">48</span><a href="#calibrating-two-cameras">18. Calibrating two cameras</a></li><li><span class="pg">51</span><a href="#measuring-with-two-cameras">19. Measuring with two cameras</a></li></ol><div class="part">Reference</div><ol><li><span class="pg">54</span><a href="#glossary">Glossary</a></li><li><span class="pg">56</span><a href="#on-screen">Where to find it on screen</a></li><li><span class="pg">3</span><a href="#not-yet">What is not in this manual yet</a></li></ol></div>
 
 <div class="part-body">
   <p class="kicker">Part I &middot; What DIC measures</p>
@@ -2064,8 +2064,8 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     by photographing something whose size is known: a calibration board.
   </p>
   <div class="status-note">
-    SurView finds and saves the two cameras today. Measuring with them is
-    the next part and is not in the application yet.
+    This chapter finds the two cameras and saves them. The next one measures
+    with them.
   </div>
 
   <h2>The board</h2>
@@ -2159,6 +2159,105 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     twentieth of a degree was noticed. Doing this before and after a test tells you whether
     everything between the two can be trusted.
   </p>
+
+  <h1 id="measuring-with-two-cameras">19. Measuring with two cameras</h1>
+  <p class="lede">
+    One camera sees a specimen that comes nearer as one that has grown. Two
+    calibrated cameras tell the two apart: they give the shape of the surface
+    and its movement in every direction, in millimeters.
+  </p>
+  <div class="status-note">
+    Tried on simulated photographs, whose answer is known exactly, and on
+    published pairs from a real test. It has not been used on a pair of
+    cameras of our own yet.
+  </div>
+
+  <h2>What to give it</h2>
+  <p>
+    In the Analysis panel open <strong>Cameras</strong> and switch on
+    <strong>Measure with two cameras</strong>. Three buttons ask for what is
+    needed: the calibration (Chapter 18), the right camera's reference image
+    and its target images. The left camera's images are imported as always.
+    The note under the buttons, and the Run button itself, say what is still
+    missing.
+  </p>
+  <p>
+    Left and right images belong together by the number in their names, and
+    the project list shows each left image with its partner. One without a
+    partner is skipped and says so. This is not a detail: two photographs of
+    different moments give a surface that looks quite reasonable and is
+    entirely wrong.
+  </p>
+  <p>
+    Everything you draw, the region, a gauge, a line, a landmark, is drawn on
+    the left camera's reference image. The right image can be looked at, but
+    nothing is drawn on it.
+  </p>
+
+  <h2>What comes back</h2>
+  <figure class="plate">
+    <img src="../assets/two-cameras.png" alt="The main window after a run with two cameras. The project list shows each left image with its right partner; the picture shows part of a speckled cylinder colored by height, highest along its middle; the Cameras section says two pairs of target images are ready.">
+    <figcaption>
+      <b>A simulated cylinder, 60 mm in radius, moved 4 mm toward the
+      cameras.</b> The map is its height above a flat plane.
+    </figcaption>
+  </figure>
+  <p>
+    Positions and movements are along the specimen, not along a camera. A
+    flat plane is fitted to it on the reference images: <strong>x</strong>
+    runs along its length, or along the picture's horizontal when it is not
+    clearly longer one way, <strong>z</strong> stands out of it toward the
+    cameras, and <strong>y</strong> is square to both. The axes are set once
+    and kept, so a specimen that turns is seen to turn.
+  </p>
+  <p>
+    Beside the movement and its three parts there is a map of the
+    <strong>height</strong> of the surface. Strain is that of the surface
+    where the point lies, with x laid down on it. Nothing is said about
+    strain through the thickness, which no camera sees. A gauge reads the
+    distance between its ends in space, in mm, so a specimen that turns or
+    comes nearer does not read as stretched.
+  </p>
+
+  <h2>How far to trust it</h2>
+  <p>
+    The <strong>movement noise</strong> is the part of the error that image
+    noise makes, and it is a lower bound: in simulated photographs it was
+    about two thirds of the true error. Movement out of the specimen is the
+    least certain of the three directions. An error of the calibration is not
+    in the figure.
+  </p>
+  <p>
+    The <strong>camera mismatch</strong> is how far the two cameras' lines of
+    sight miss each other at a point. If it has grown everywhere since the
+    reference, a camera has moved: check the calibration with a new photograph
+    of the board.
+  </p>
+  <div class="callout">
+    <p class="callout-label">A small mismatch is not a proof</p>
+    <p>
+      A match that slid along the line the cameras allow, or a camera turned
+      sideways since the calibration, gives a wrong depth and no mismatch at
+      all. The board, photographed before and after the test, is what shows
+      it.
+    </p>
+  </div>
+
+  <h2>What works differently</h2>
+  <ul>
+    <li>The solver is always ICGN with a second order shape, because
+    perspective bends a subset. Every frame is measured from the left
+    reference image, and the second pass always runs. Those controls are
+    greyed and the panel says why.</li>
+    <li>A cut in the region is left out of the subsets beside it, as with one
+    camera.</li>
+    <li>A known length is not needed for a scale. The calibration gives the
+    millimeters.</li>
+    <li>The exported file holds the surface itself, in mm along the specimen,
+    with the pixel of the left reference image beside every point. A point
+    never located on the reference has no position and is not in the file,
+    which says how many there were.</li>
+  </ul>
 
   
 </div>
@@ -2302,8 +2401,9 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     landed:
   </p>
   <ul>
-    <li>Stereo and out-of-plane (2.5D) measurement. The two cameras can be
-    calibrated already (Chapter 18); measuring with them comes next.</li>
+    <li>A surface measured by two cameras (Chapter 19) drawn as a solid that
+    can be turned and looked at from the side. Today it is a map of height,
+    and ParaView draws the exported file as a surface.</li>
     <li>Multi-view measurement from a single moved camera, for slow or
     static tests such as creep.</li>
     <li>Sparse point-marker tracking, alongside the dense speckle field.</li>

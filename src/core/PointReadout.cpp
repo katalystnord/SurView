@@ -110,6 +110,10 @@ bool displacementIsBelowNoiseFloor(const CorrelationPoint &point)
     if (!point.converged || !point.noiseFloorMeasured)
         return false;
 
+    // Two cameras: the movement itself, which can be all toward the cameras.
+    if (point.space.measured)
+        return point.space.sigma() > 0.f && point.space.movement() <= point.space.sigma();
+
     const double magnitude = std::sqrt(double(point.u) * double(point.u)
                                        + double(point.v) * double(point.v));
     return magnitude <= double(point.noiseFloor);
@@ -176,7 +180,36 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
                               false});
     }
 
-    readout.lines.append({QObject::tr("Displacement u, v"),
+    const SpaceReading &space = point.space;
+    if (space.measured) {
+        const auto three = [](float a, float b, float c) {
+            return QObject::tr("%1, %2, %3 mm").arg(measured(double(a)), measured(double(b)), measured(double(c)));
+        };
+        const bool lost = displacementIsBelowNoiseFloor(point);
+        readout.lines.append({QObject::tr("Movement x, y, z"), three(space.dx, space.dy, space.dz),
+                              QObject::tr("Along the specimen: x along its length, z out of it toward the "
+                                          "cameras. Noise floor %1 mm, a lower bound on the error.%2")
+                                  .arg(QStringLiteral("%1, %2, %3")
+                                           .arg(double(space.sigmaX), 0, 'g', 2)
+                                           .arg(double(space.sigmaY), 0, 'g', 2)
+                                           .arg(double(space.sigmaZ), 0, 'g', 2),
+                                       lost ? QObject::tr(" The movement is no larger than that, so it cannot "
+                                                          "be told from image noise.")
+                                            : QString()),
+                              lost});
+        readout.lines.append({QObject::tr("Movement"),
+                              QObject::tr("%1 mm").arg(measured(double(space.movement()))), QString(), false});
+        readout.lines.append({QObject::tr("Position x, y, z"), three(space.x, space.y, space.z),
+                              QObject::tr("On the reference, from the middle of the specimen."), false});
+        readout.lines.append({QObject::tr("Mismatch between the cameras"),
+                              QObject::tr("%1 px").arg(measured(double(space.mismatch))),
+                              QObject::tr("%1 px at this frame's middle point.")
+                                  .arg(measured(result.twoCameras.mismatch)),
+                              false});
+    }
+
+    readout.lines.append({space.measured ? QObject::tr("In the left image u, v")
+                                         : QObject::tr("Displacement u, v"),
                           QObject::tr("%1, %2 px")
                               .arg(measured(double(point.u)),
                                    measured(double(point.v))),
@@ -184,9 +217,11 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
 
     const double magnitude = std::sqrt(double(point.u) * double(point.u)
                                        + double(point.v) * double(point.v));
-    readout.lines.append({QObject::tr("Magnitude"),
-                          QObject::tr("%1 px").arg(measured(magnitude)),
-                          QString(), false});
+    if (!space.measured) {
+        readout.lines.append({QObject::tr("Magnitude"),
+                              QObject::tr("%1 px").arg(measured(magnitude)),
+                              QString(), false});
+    }
 
     readout.lines.append({QObject::tr("Correlation zncc"),
                           measured(double(point.zncc)),
@@ -203,7 +238,8 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
 
     // --- how far this one point can be trusted ------------------------------
     if (point.noiseFloorMeasured) {
-        const bool belowFloor = displacementIsBelowNoiseFloor(point);
+        // Said with the movement, in mm, when two cameras measured it.
+        const bool belowFloor = !space.measured && displacementIsBelowNoiseFloor(point);
         QString note = fieldChannelNote(FieldChannel::NoiseFloor);
         if (belowFloor) {
             // The finding this whole readout was worth building for. Said at

@@ -1,3 +1,4 @@
+#include "core/Masking.h"
 #include "core/Correlation.h"
 #include "core/Clipping.h"
 #include "core/RoiDetect.h"
@@ -47,13 +48,6 @@ std::unique_ptr<DIC> makeSolver(const CorrelationSettings &settings, int threads
         return std::make_unique<NR2D1>(r, r, convergence, iterations, threads);
     }
     return nullptr;
-}
-
-QString tooLittleOutsideTheCuts(double minValidShare)
-{
-    return QObject::tr("Less than %1 % of its subset lies clear of the cuts, the "
-                       "least a point is measured on.")
-        .arg(qRound(minValidShare * 100.0));
 }
 
 }  // namespace

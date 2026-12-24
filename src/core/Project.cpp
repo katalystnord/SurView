@@ -35,7 +35,13 @@ constexpr const char *kMagic = "SurView DIC project";
 // 5 since 2026-10-17: the run may fit a separate session's camera as TILTED
 // (CorrelationSettings::perspective). A version 4 SurView would ignore the
 // setting and fit a similarity to a tilted camera; it refuses the file instead.
-constexpr int kVersion = 5;
+//
+// 6 since 2026-12-24, and only for a project with more than one camera: OTHER
+// VIEWS and a calibration. A version 5 SurView would open it as the first
+// camera's alone and measure in pixels what was measured in millimeters. A
+// project with one camera is still written as version 5, which it is.
+constexpr int kVersion = 6;
+constexpr int kVersionOneCamera = 5;
 
 QString hashOf(const QString &path)
 {
@@ -98,7 +104,8 @@ QString saveProject(const QString &path, const Project &project)
 
     QJsonObject root;
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
-    root[QStringLiteral("version")] = kVersion;
+    const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
+    root[QStringLiteral("version")] = oneCamera ? kVersionOneCamera : kVersion;
 
     if (!project.referencePath.isEmpty())
         root[QStringLiteral("reference")] = imageEntry(base, project.referencePath);
@@ -107,6 +114,23 @@ QString saveProject(const QString &path, const Project &project)
     for (const QString &target : project.targetPaths)
         targets.append(imageEntry(base, target));
     root[QStringLiteral("targets")] = targets;
+
+    if (!oneCamera) {
+        QJsonArray views;
+        for (const Project::View &view : project.otherViews) {
+            QJsonObject entry;
+            if (!view.referencePath.isEmpty())
+                entry[QStringLiteral("reference")] = imageEntry(base, view.referencePath);
+            QJsonArray images;
+            for (const QString &target : view.targetPaths)
+                images.append(imageEntry(base, target));
+            entry[QStringLiteral("targets")] = images;
+            views.append(entry);
+        }
+        root[QStringLiteral("otherViews")] = views;
+        if (!project.calibrationPath.isEmpty())
+            root[QStringLiteral("calibration")] = imageEntry(base, project.calibrationPath);
+    }
 
     // One entry per shape, in the order they apply, each its kind, whether it
     // cuts or is ground, and its points in the [x, y] form every point here uses.
@@ -248,28 +272,37 @@ ProjectLoad loadProject(const QString &path)
 
     const QDir base(QFileInfo(path).absolutePath());
 
-    if (root.contains(QStringLiteral("reference"))) {
-        const Resolved ref = resolve(base, root[QStringLiteral("reference")].toObject());
-        if (ref.exists) {
-            out.project.referencePath = ref.path;
-            if (ref.changed)
-                out.changed << ref.path;
-        } else {
-            out.missing << ref.path;
+    // Empty for a file that is gone, which is reported.
+    const auto found = [&](const QJsonValue &value) {
+        const Resolved file = resolve(base, value.toObject());
+        if (!file.exists)
+            out.missing << file.path;
+        else if (file.changed)
+            out.changed << file.path;
+        return file.exists ? file.path : QString();
+    };
+    const auto foundAll = [&](const QJsonValue &values) {
+        QStringList paths;
+        for (const QJsonValue &value : values.toArray()) {
+            const QString path = found(value);
+            if (!path.isEmpty())
+                paths << path;
         }
+        return paths;
+    };
+    if (root.contains(QStringLiteral("reference")))
+        out.project.referencePath = found(root[QStringLiteral("reference")]);
+    out.project.targetPaths = foundAll(root[QStringLiteral("targets")]);
+    for (const QJsonValue &value : root[QStringLiteral("otherViews")].toArray()) {
+        const QJsonObject entry = value.toObject();
+        Project::View view;
+        if (entry.contains(QStringLiteral("reference")))
+            view.referencePath = found(entry[QStringLiteral("reference")]);
+        view.targetPaths = foundAll(entry[QStringLiteral("targets")]);
+        out.project.otherViews.append(view);
     }
-
-    const QJsonArray targets = root[QStringLiteral("targets")].toArray();
-    for (const QJsonValue &value : targets) {
-        const Resolved target = resolve(base, value.toObject());
-        if (target.exists) {
-            out.project.targetPaths << target.path;
-            if (target.changed)
-                out.changed << target.path;
-        } else {
-            out.missing << target.path;
-        }
-    }
+    if (root.contains(QStringLiteral("calibration")))
+        out.project.calibrationPath = found(root[QStringLiteral("calibration")]);
 
     const QJsonObject roi = root[QStringLiteral("region")].toObject();
     const auto pointsOf = [](const QJsonArray &array) {

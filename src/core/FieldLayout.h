@@ -45,6 +45,16 @@ enum class FieldChannel
     // actual question is WHERE -- repaired points clustered along one edge mean
     // something quite different from repaired points scattered evenly.
     RecoveredOnSecondPass,
+
+    // Measured with two cameras only, in mm along the specimen's own axes; the
+    // three displacements above are then not offered. See core/TwoCameras.h.
+    Movement,
+    MovementX,
+    MovementY,
+    MovementZ,
+    Height,
+    MovementNoiseFloor,
+    CameraMismatch,
 };
 
 // One channel the viewport offers, as its selector shows it.
@@ -76,9 +86,15 @@ struct FieldChannelInfo
     bool centredOnZero;
 };
 
-QVector<FieldChannelInfo> offeredFieldChannels();
+QVector<FieldChannelInfo> offeredFieldChannels(bool twoCameras = false);
+
+// Whether a run of that kind carries the channel at all, and the one to show
+// first.
+bool fieldChannelApplies(FieldChannel channel, bool twoCameras);
+FieldChannel firstFieldChannel(bool twoCameras);
 QString fieldChannelName(FieldChannel channel);
 QString fieldChannelUnit(FieldChannel channel);
+bool fieldChannelIsInMillimeters(FieldChannel channel);
 QString fieldChannelNote(FieldChannel channel);
 
 // True where the quantity is a pure ratio and has no unit. The scale bar still

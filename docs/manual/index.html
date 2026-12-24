@@ -196,6 +196,7 @@ footer a:hover { color: var(--accent-strong); }
 <li><a href="part-5-practice.html#subset-and-step">16. Choosing subset radius and grid step</a></li>
 <li><a href="part-5-practice.html#lighting-and-imaging">17. Lighting and imaging</a></li>
 <li><a href="part-5-practice.html#calibrating-two-cameras">18. Calibrating two cameras</a></li>
+<li><a href="part-5-practice.html#measuring-with-two-cameras">19. Measuring with two cameras</a></li>
 </ol>
 <div class="toc-label">Reference</div><ol>
 <li><a href="appendix.html">Appendix</a></li>
@@ -219,17 +220,17 @@ footer a:hover { color: var(--accent-strong); }
   </p>
 
   <div class="callout warn">
-    <p class="callout-label">Scope: two-dimensional DIC</p>
+    <p class="callout-label">Scope: movement on a surface</p>
     <p>
-      This manual covers <strong>2D DIC</strong>: one camera, a flat or
-      nearly flat surface, and displacement measured in the plane of the
-      image. That is what SurView measures today. <strong>Stereo
-      ("3D") DIC</strong>, which adds out-of-plane movement using two
-      calibrated cameras, and <strong>volumetric DVC</strong>, which
-      correlates through the inside of a solid from tomography data, are
-      both tracked on
+      Most of this manual is about <strong>2D DIC</strong>: one camera, a
+      flat or nearly flat surface, and displacement measured in the plane of
+      the image. <strong>Stereo ("3D") DIC</strong>, which adds out-of-plane
+      movement using two calibrated cameras, is Chapters 18 and 19, and what
+      the rest says about patterns, subsets, strain and trust holds for it
+      too. <strong>Volumetric DVC</strong>, which correlates through the
+      inside of a solid from tomography data, is on
       <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">the roadmap</a>
-      and neither has a workflow in the application yet.
+      and has no workflow in the application yet.
       <a href="part-1-what-dic-measures.html#two-dimensional-and-three">Chapter 1
       explains the difference</a>, because it decides which questions a
       measurement can answer at all.
@@ -270,14 +271,11 @@ footer a:hover { color: var(--accent-strong); }
 
   <h2>What is not here yet</h2>
   <p>
-    This is a manual for the 2D planar case, which is what SurView measures
-    today. Two cameras can be calibrated (Chapter 18), but stereo and
-    out-of-plane measurement with them are on the roadmap and not in the
-    application yet, so they are not written up here
-    - a chapter describing a screen that does not exist would be worse
-    than no chapter. See
+    This manual describes only what the application does. Work that is
+    planned is in
     <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">ROADMAP.md</a>
-    for where those stand. This manual will grow as they land.
+    and is written up here as it lands
+    (<a href="appendix.html#not-yet">what is not in this manual yet</a>).
   </p>
 
   <h2>How to cite this</h2>

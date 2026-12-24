@@ -66,7 +66,7 @@ programs, and a test checks that the two agree.
 | Field-data array | Type | Value |
 |---|---|---|
 | `format_version` | int | `1` |
-| `coordinates` | string | `reference_px_y_down`: the frame of section 1, unchanged |
+| `coordinates` | string | `reference_px_y_down`: the frame of section 1, unchanged; or `specimen_mm`, a surface measured by two cameras (section 2.1) |
 | `subset_radius_px` | int | the correlation subset's half-width |
 | `grid_step_px` | int | spacing of the measured points |
 | `strain_measure` | string | `cauchy` or `green_lagrange` (absent when strain was not fitted) |
@@ -108,6 +108,36 @@ adds a point array `strain_fit_reach_px`: the distance to the farthest
 neighbour the fit actually used, not-a-number where there was no fit
 (the fork's `POI2D::strain_reach`). The CSV carries it as a column of the
 same name.
+
+### 2.1 A surface measured by two cameras
+
+Added 2026-12-24. A reader tells the two kinds apart by `coordinates` alone.
+With `specimen_mm`:
+
+- **Points** are places on the reference surface, in millimeters along the
+  specimen: origin at its middle, x along its length (or the left picture's
+  horizontal), z out of it toward the cameras, y square to both. A point never
+  located on the reference has no place and is not in the file; `result` says
+  how many.
+- `displacement` (x, y, z) and `displacement_magnitude` are in mm, in the same
+  axes, which are kept for every frame. No `mm_per_px` is written.
+- Strain is of the surface where the point lies, `strain_exx` along the
+  specimen's x laid down on it. There is none through the thickness.
+- `displacement_sigma` (x, y, z; mm): one standard deviation from image noise
+  alone. A lower bound.
+- `camera_mismatch_px`: how far the two sights miss each other, rms over both
+  photographs.
+- `reference_px` (x, y): the point in the left reference photograph, in the
+  frame of section 1.
+- `match_noise_floor_px` takes the place of `displacement_noise_floor`, which
+  would no longer be of the displacement.
+
+Field data: `right_reference_image`, `right_target_image` and
+`camera_calibration`, each with its `_sha256`; `two_cameras`, a sentence;
+`specimen_origin_mm`, `specimen_x`, `specimen_y` and `specimen_z`, where the
+axes lie in the left camera's frame (x right, y down, z away from it); and
+`landmark_mm` beside `landmark_px`, not-a-number where the ground around the
+landmark was not measured.
 
 ## 3. A physical scale, when there is one
 

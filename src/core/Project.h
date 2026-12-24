@@ -33,6 +33,18 @@ struct Project
 {
     QString referencePath;
     QStringList targetPaths;
+
+    // The other cameras' photographs of the same moments. The reference and
+    // targets above are the first camera's. One entry with two cameras; a list,
+    // because more cameras are the same thing with more entries.
+    struct View
+    {
+        QString referencePath;
+        QStringList targetPaths;
+    };
+    QVector<View> otherViews;
+    QString calibrationPath;    // what relates the cameras; empty with one
+
     RegionOfInterest roi;
     CorrelationSettings settings;
     ReferenceUpdatePolicy referenceUpdate;

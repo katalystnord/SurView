@@ -7,6 +7,7 @@
 #include "core/SpeckleQuality.h"
 #include "core/ReferenceUpdate.h"
 #include "core/SequenceRunner.h"
+#include "core/TwoCameras.h"
 #include "core/ImageRecord.h"
 #include "core/ImagePairing.h"
 #include "core/KnownAnswer.h"
@@ -56,6 +57,12 @@ public:
     void openReferenceImage(const QString &path);
     void addTargetImages(const QStringList &paths);
 
+    // The right camera's photographs, and the calibration that relates the two
+    // cameras. Each turns measuring with two cameras on.
+    void openCameraCalibration(const QString &path);
+    void openRightReferenceImage(const QString &path);
+    void addRightTargetImages(const QStringList &paths);
+
     // The most recent measurement, and the region in force. Exposed so the
     // walkthrough tests can assert on what a run actually produced rather than
     // on what the screen appears to show; nothing in the application reads
@@ -101,6 +108,7 @@ private slots:
     void saveProjectAs();
     void importTargetImages();
     void runCorrelation();
+    void onTwoCamerasToggled(bool on);
     void exportField();
     void exportFieldCsv();
 
@@ -219,6 +227,19 @@ private:
     void log(const QString &message);
     void notImplemented(const QString &feature);
     void updateActionStates();
+
+    bool twoCameras() const;
+    // Whether targets are from another session; never so with two cameras,
+    // whose switch for it is greyed.
+    bool acrossSessions() const;
+    TwoCameraPlan twoCameraPlan() const;
+    // The right camera's part of the project list, the panel's note and which
+    // controls a run with two cameras does not use.
+    void updateCameras();
+    // ⚑ The region, the field and every mark are in the left picture's pixels.
+    // On a photograph of the right camera they would point at other places.
+    void showRightImage(const ImageRecord &record);
+    void leaveRightImage();
 
     // Show `record` in the record panel, and its pixels in the viewport.
     void displayRecord(const ImageRecord &record);
@@ -362,6 +383,20 @@ private:
     SpeckleField m_speckleField;
     int m_speckleFieldRadius = 0;
     QVector<ImageRecord> m_targetRecords;
+
+    ImageRecord m_rightReference;
+    QVector<ImageRecord> m_rightTargets;    // in frame order
+    StereoCalibration m_cameras;
+    QString m_camerasPath;
+    QString m_camerasSha256;
+    bool m_rightShown = false;
+    QTreeWidgetItem *m_rightItem = nullptr;
+    CollapsibleSection *m_camerasSection = nullptr;
+    QCheckBox *m_twoCameras = nullptr;
+    QVector<QAction *> m_cameraActions;
+    QVector<QPushButton *> m_cameraButtons;
+    NoteLabel *m_camerasNote = nullptr;
+    NoteLabel *m_twoCameraSettingsNote = nullptr;
 
     // The region the next run will measure inside. Held here rather than in the
     // viewport: it is part of the project, and the viewport only draws it.

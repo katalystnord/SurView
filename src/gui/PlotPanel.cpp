@@ -196,7 +196,7 @@ void PlotPanel::rebuildChoices()
 
     // Built from offeredFieldSeries(), the same list the tests walk, so the
     // selector cannot offer a curve nothing can produce.
-    const QVector<FieldSeriesChoice> field = offeredFieldSeries();
+    const QVector<FieldSeriesChoice> field = offeredFieldSeries(!m_frames.isEmpty() && m_frames.first().twoCameras.used);
     for (int i = 0; i < field.size(); i++) {
         PlotChoice choice;
         choice.fieldIndex = i;
@@ -236,7 +236,7 @@ void PlotPanel::redraw()
         m_series = extensometerSeries(m_gauges.at(choice.gaugeIndex), m_frames,
                                       choice.quantity);
     } else {
-        const QVector<FieldSeriesChoice> field = offeredFieldSeries();
+        const QVector<FieldSeriesChoice> field = offeredFieldSeries(!m_frames.isEmpty() && m_frames.first().twoCameras.used);
         if (choice.fieldIndex < 0 || choice.fieldIndex >= field.size()) {
             m_view->renderWindow()->Render();
             return;

@@ -55,6 +55,20 @@ double channelValue(const CorrelationPoint &point, FieldChannel channel)
         return 100.0 * double(point.clippedShare);
     case FieldChannel::RecoveredOnSecondPass:
         return point.recovered ? 1.0 : 0.0;
+    case FieldChannel::Movement:
+        return double(point.space.movement());
+    case FieldChannel::MovementX:
+        return double(point.space.dx);
+    case FieldChannel::MovementY:
+        return double(point.space.dy);
+    case FieldChannel::MovementZ:
+        return double(point.space.dz);
+    case FieldChannel::Height:
+        return double(point.space.z + point.space.dz);
+    case FieldChannel::MovementNoiseFloor:
+        return double(point.space.sigma());
+    case FieldChannel::CameraMismatch:
+        return double(point.space.mismatch);
     }
     return 0.0;
 }
@@ -74,6 +88,8 @@ bool pointHasChannel(const CorrelationPoint &point, FieldChannel channel)
         return point.conditioningMeasured;
     if (channel == FieldChannel::ClippedShare)
         return point.clippedShareMeasured;
+    if (!fieldChannelApplies(channel, false))
+        return point.space.measured && (channel != FieldChannel::MovementNoiseFloor || point.space.sigma() > 0.f);
     return true;
 }
 
@@ -121,6 +137,18 @@ FieldSample sampleFieldAt(const CorrelationResult &field, double x, double y)
 
     sample.u = blend(p00->u, p10->u, p01->u, p11->u);
     sample.v = blend(p00->v, p10->v, p01->v, p11->v);
+    if (p00->space.measured && p10->space.measured && p01->space.measured && p11->space.measured) {
+        const auto of = [&](float SpaceReading::*c) {
+            return blend(p00->space.*c, p10->space.*c, p01->space.*c, p11->space.*c);
+        };
+        sample.inSpace = true;
+        sample.x = of(&SpaceReading::x);
+        sample.y = of(&SpaceReading::y);
+        sample.z = of(&SpaceReading::z);
+        sample.dx = of(&SpaceReading::dx);
+        sample.dy = of(&SpaceReading::dy);
+        sample.dz = of(&SpaceReading::dz);
+    }
     sample.measured = true;
     return sample;
 }
@@ -146,6 +174,21 @@ ExtensometerReading readExtensometer(const Extensometer &gauge,
     const FieldSample b = sampleFieldAt(field, gauge.bx, gauge.by);
     if (!a.measured || !b.measured)
         return reading;
+
+    if (field.twoCameras.used) {
+        // In space, mm, so a specimen that turns or comes nearer has not
+        // stretched. In the photograph it would have.
+        if (!a.inSpace || !b.inSpace)
+            return reading;
+        reading.referenceLength = std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+        if (!(reading.referenceLength > 0.0))
+            return reading;
+        reading.length = std::hypot(b.x + b.dx - a.x - a.dx, b.y + b.dy - a.y - a.dy, b.z + b.dz - a.z - a.dz);
+        reading.elongation = reading.length - reading.referenceLength;
+        reading.strain = reading.elongation / reading.referenceLength;
+        reading.measured = true;
+        return reading;
+    }
 
     // ⚑ The distance BETWEEN the deformed anchors. Not the movement of either:
     // a specimen carried bodily across the frame has strained by nothing, and
@@ -176,14 +219,15 @@ QString extensometerQuantityName(ExtensometerQuantity quantity)
     return QString();
 }
 
-QString extensometerQuantityUnit(ExtensometerQuantity quantity)
+QString extensometerQuantityUnit(ExtensometerQuantity quantity, bool twoCameras)
 {
     // Strain is a ratio. Saying "dimensionless" beats a blank, which reads as
     // an oversight, and beats inventing a unit -- the same rule the field
     // channels keep.
     return quantity == ExtensometerQuantity::Strain
                ? QCoreApplication::translate("Series", "dimensionless")
-               : QCoreApplication::translate("Series", "px");
+           : twoCameras ? QCoreApplication::translate("Series", "mm")
+                        : QCoreApplication::translate("Series", "px");
 }
 
 int Series::measuredCount() const
@@ -195,6 +239,15 @@ int Series::measuredCount() const
     }
     return measured;
 }
+
+namespace {
+
+bool twoCameras(const QVector<CorrelationResult> &frames)
+{
+    return !frames.isEmpty() && frames.first().twoCameras.used;
+}
+
+}  // namespace
 
 Series extensometerSeries(const Extensometer &gauge,
                           const QVector<CorrelationResult> &frames,
@@ -208,7 +261,7 @@ Series extensometerSeries(const Extensometer &gauge,
                       : QCoreApplication::translate("Series", "%1, %2")
                             .arg(gauge.name, extensometerQuantityName(quantity));
     series.quantity = extensometerQuantityName(quantity);
-    series.unit = extensometerQuantityUnit(quantity);
+    series.unit = extensometerQuantityUnit(quantity, twoCameras(frames));
 
     for (int frame = 0; frame < frames.size(); frame++) {
         SeriesPoint point;
@@ -315,20 +368,27 @@ Series fieldSeries(const QVector<CorrelationResult> &frames,
     return series;
 }
 
-QVector<FieldSeriesChoice> offeredFieldSeries()
+QVector<FieldSeriesChoice> offeredFieldSeries(bool twoCameras)
 {
     // ⚑ Every name comes from fieldSeriesName(), never restated here. Restated,
     // the selector said "Mean displacement magnitude" while the curve's legend
     // said "Mean Displacement magnitude", and the two were only ever read in
     // different places.
-    const QVector<QPair<FieldChannel, FieldAggregate>> offered{
-        {FieldChannel::DisplacementMagnitude, FieldAggregate::Mean},
-        {FieldChannel::DisplacementMagnitude, FieldAggregate::Largest},
+    QVector<QPair<FieldChannel, FieldAggregate>> offered{
+        {firstFieldChannel(twoCameras), FieldAggregate::Mean},
+        {firstFieldChannel(twoCameras), FieldAggregate::Largest},
         {FieldChannel::StrainXX, FieldAggregate::Mean},
         {FieldChannel::StrainYY, FieldAggregate::Mean},
         {FieldChannel::StrainXY, FieldAggregate::Mean},
-        {FieldChannel::DisplacementMagnitude, FieldAggregate::SolvedShare},
+        {firstFieldChannel(twoCameras), FieldAggregate::SolvedShare},
     };
+    if (twoCameras) {
+        offered.insert(2, {FieldChannel::MovementX, FieldAggregate::Mean});
+        offered.insert(3, {FieldChannel::MovementY, FieldAggregate::Mean});
+        offered.insert(4, {FieldChannel::MovementZ, FieldAggregate::Mean});
+        // Drifting upward through a test, a camera is moving.
+        offered.append({FieldChannel::CameraMismatch, FieldAggregate::Mean});
+    }
 
     QVector<FieldSeriesChoice> choices;
     for (const auto &entry : offered) {

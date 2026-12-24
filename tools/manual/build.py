@@ -205,6 +205,7 @@ PARTS = [
         ("subset-and-step", "16. Choosing subset radius and grid step"),
         ("lighting-and-imaging", "17. Lighting and imaging"),
         ("calibrating-two-cameras", "18. Calibrating two cameras"),
+        ("measuring-with-two-cameras", "19. Measuring with two cameras"),
     ]),
     ("appendix", "Appendix", None),
 ]
@@ -323,17 +324,17 @@ index_body = """
   </p>
 
   <div class="callout warn">
-    <p class="callout-label">Scope: two-dimensional DIC</p>
+    <p class="callout-label">Scope: movement on a surface</p>
     <p>
-      This manual covers <strong>2D DIC</strong>: one camera, a flat or
-      nearly flat surface, and displacement measured in the plane of the
-      image. That is what SurView measures today. <strong>Stereo
-      ("3D") DIC</strong>, which adds out-of-plane movement using two
-      calibrated cameras, and <strong>volumetric DVC</strong>, which
-      correlates through the inside of a solid from tomography data, are
-      both tracked on
+      Most of this manual is about <strong>2D DIC</strong>: one camera, a
+      flat or nearly flat surface, and displacement measured in the plane of
+      the image. <strong>Stereo ("3D") DIC</strong>, which adds out-of-plane
+      movement using two calibrated cameras, is Chapters 18 and 19, and what
+      the rest says about patterns, subsets, strain and trust holds for it
+      too. <strong>Volumetric DVC</strong>, which correlates through the
+      inside of a solid from tomography data, is on
       <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">the roadmap</a>
-      and neither has a workflow in the application yet.
+      and has no workflow in the application yet.
       <a href="part-1-what-dic-measures.html#two-dimensional-and-three">Chapter 1
       explains the difference</a>, because it decides which questions a
       measurement can answer at all.
@@ -374,14 +375,11 @@ index_body = """
 
   <h2>What is not here yet</h2>
   <p>
-    This is a manual for the 2D planar case, which is what SurView measures
-    today. Two cameras can be calibrated (Chapter 18), but stereo and
-    out-of-plane measurement with them are on the roadmap and not in the
-    application yet, so they are not written up here
-    - a chapter describing a screen that does not exist would be worse
-    than no chapter. See
+    This manual describes only what the application does. Work that is
+    planned is in
     <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">ROADMAP.md</a>
-    for where those stand. This manual will grow as they land.
+    and is written up here as it lands
+    (<a href="appendix.html#not-yet">what is not in this manual yet</a>).
   </p>
 
   <h2>How to cite this</h2>
@@ -2394,8 +2392,8 @@ part5_body = """
     by photographing something whose size is known: a calibration board.
   </p>
   <div class="status-note">
-    SurView finds and saves the two cameras today. Measuring with them is
-    the next part and is not in the application yet.
+    This chapter finds the two cameras and saves them. The next one measures
+    with them.
   </div>
 
   <h2>The board</h2>
@@ -2489,6 +2487,105 @@ part5_body = """
     twentieth of a degree was noticed. Doing this before and after a test tells you whether
     everything between the two can be trusted.
   </p>
+
+  <h1 id="measuring-with-two-cameras">19. Measuring with two cameras</h1>
+  <p class="lede">
+    One camera sees a specimen that comes nearer as one that has grown. Two
+    calibrated cameras tell the two apart: they give the shape of the surface
+    and its movement in every direction, in millimeters.
+  </p>
+  <div class="status-note">
+    Tried on simulated photographs, whose answer is known exactly, and on
+    published pairs from a real test. It has not been used on a pair of
+    cameras of our own yet.
+  </div>
+
+  <h2>What to give it</h2>
+  <p>
+    In the Analysis panel open <strong>Cameras</strong> and switch on
+    <strong>Measure with two cameras</strong>. Three buttons ask for what is
+    needed: the calibration (Chapter 18), the right camera's reference image
+    and its target images. The left camera's images are imported as always.
+    The note under the buttons, and the Run button itself, say what is still
+    missing.
+  </p>
+  <p>
+    Left and right images belong together by the number in their names, and
+    the project list shows each left image with its partner. One without a
+    partner is skipped and says so. This is not a detail: two photographs of
+    different moments give a surface that looks quite reasonable and is
+    entirely wrong.
+  </p>
+  <p>
+    Everything you draw, the region, a gauge, a line, a landmark, is drawn on
+    the left camera's reference image. The right image can be looked at, but
+    nothing is drawn on it.
+  </p>
+
+  <h2>What comes back</h2>
+  <figure class="plate">
+    <img src="../assets/two-cameras.png" alt="The main window after a run with two cameras. The project list shows each left image with its right partner; the picture shows part of a speckled cylinder colored by height, highest along its middle; the Cameras section says two pairs of target images are ready.">
+    <figcaption>
+      <b>A simulated cylinder, 60 mm in radius, moved 4 mm toward the
+      cameras.</b> The map is its height above a flat plane.
+    </figcaption>
+  </figure>
+  <p>
+    Positions and movements are along the specimen, not along a camera. A
+    flat plane is fitted to it on the reference images: <strong>x</strong>
+    runs along its length, or along the picture's horizontal when it is not
+    clearly longer one way, <strong>z</strong> stands out of it toward the
+    cameras, and <strong>y</strong> is square to both. The axes are set once
+    and kept, so a specimen that turns is seen to turn.
+  </p>
+  <p>
+    Beside the movement and its three parts there is a map of the
+    <strong>height</strong> of the surface. Strain is that of the surface
+    where the point lies, with x laid down on it. Nothing is said about
+    strain through the thickness, which no camera sees. A gauge reads the
+    distance between its ends in space, in mm, so a specimen that turns or
+    comes nearer does not read as stretched.
+  </p>
+
+  <h2>How far to trust it</h2>
+  <p>
+    The <strong>movement noise</strong> is the part of the error that image
+    noise makes, and it is a lower bound: in simulated photographs it was
+    about two thirds of the true error. Movement out of the specimen is the
+    least certain of the three directions. An error of the calibration is not
+    in the figure.
+  </p>
+  <p>
+    The <strong>camera mismatch</strong> is how far the two cameras' lines of
+    sight miss each other at a point. If it has grown everywhere since the
+    reference, a camera has moved: check the calibration with a new photograph
+    of the board.
+  </p>
+  <div class="callout">
+    <p class="callout-label">A small mismatch is not a proof</p>
+    <p>
+      A match that slid along the line the cameras allow, or a camera turned
+      sideways since the calibration, gives a wrong depth and no mismatch at
+      all. The board, photographed before and after the test, is what shows
+      it.
+    </p>
+  </div>
+
+  <h2>What works differently</h2>
+  <ul>
+    <li>The solver is always ICGN with a second order shape, because
+    perspective bends a subset. Every frame is measured from the left
+    reference image, and the second pass always runs. Those controls are
+    greyed and the panel says why.</li>
+    <li>A cut in the region is left out of the subsets beside it, as with one
+    camera.</li>
+    <li>A known length is not needed for a scale. The calibration gives the
+    millimeters.</li>
+    <li>The exported file holds the surface itself, in mm along the specimen,
+    with the pixel of the left reference image beside every point. A point
+    never located on the reference has no position and is not in the file,
+    which says how many there were.</li>
+  </ul>
 
   {nav}
 </main>
@@ -2635,8 +2732,9 @@ appendix_body = """
     landed:
   </p>
   <ul>
-    <li>Stereo and out-of-plane (2.5D) measurement. The two cameras can be
-    calibrated already (Chapter 18); measuring with them comes next.</li>
+    <li>A surface measured by two cameras (Chapter 19) drawn as a solid that
+    can be turned and looked at from the side. Today it is a map of height,
+    and ParaView draws the exported file as a surface.</li>
     <li>Multi-view measurement from a single moved camera, for slow or
     static tests such as creep.</li>
     <li>Sparse point-marker tracking, alongside the dense speckle field.</li>

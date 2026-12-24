@@ -1812,11 +1812,29 @@ void ImageViewport::showField(const CorrelationResult &result)
 
     // A run that fitted no strain must not leave the display on a strain
     // channel, which would be an empty overlay with no explanation of itself.
-    if (fieldChannelIsStrain(m_fieldChannel) && !m_fieldResult.hasStrain())
-        m_fieldChannel = FieldChannel::DisplacementMagnitude;
+    const bool twoCameras = m_fieldResult.twoCameras.used;
+    if (!fieldChannelApplies(m_fieldChannel, twoCameras)
+        || (fieldChannelIsStrain(m_fieldChannel) && !m_fieldResult.hasStrain()))
+        m_fieldChannel = firstFieldChannel(twoCameras);
+    // The bar is built with the first field, and fills itself then.
+    if (m_fieldChoice)
+        offerFieldChannels(twoCameras);
 
     drawField();
     updateFieldBar();
+}
+
+void ImageViewport::offerFieldChannels(bool twoCameras)
+{
+    const QVector<FieldChannelInfo> channels = offeredFieldChannels(twoCameras);
+    if (m_fieldChoice->count() == channels.size()
+        && m_fieldChoice->itemData(0).toInt() == int(channels.first().channel))
+        return;
+    const QSignalBlocker blocked(m_fieldChoice);
+    m_fieldChoice->clear();
+    for (const FieldChannelInfo &channel : channels)
+        m_fieldChoice->addItem(channel.name, QVariant::fromValue(int(channel.channel)));
+    m_fieldChoice->view()->setMinimumWidth(m_fieldChoice->view()->sizeHintForColumn(0) + 24);
 }
 
 void ImageViewport::drawField()
@@ -1956,9 +1974,7 @@ void ImageViewport::buildFieldBar()
     m_fieldChoice = new QComboBox(m_fieldBar);
     // Built from offeredFieldChannels(), the same list the layout and the
     // tests walk, so the selector cannot offer a channel nothing can draw.
-    for (const FieldChannelInfo &channel : offeredFieldChannels()) {
-        m_fieldChoice->addItem(channel.name, QVariant::fromValue(int(channel.channel)));
-    }
+    offerFieldChannels(m_fieldResult.twoCameras.used);
     connect(m_fieldChoice, &QComboBox::currentIndexChanged, this, [this](int index) {
         if (index < 0)
             return;

@@ -21,6 +21,10 @@ FieldMesh buildFieldMesh(const CorrelationResult &result)
         const CorrelationPoint &point = result.points.at(i);
         if (point.gridIndex < 0 || point.gridIndex >= cells)
             continue;
+        // Two cameras: a point never located on the reference has no position
+        // to put it at. One lost only in this frame keeps its place.
+        if (result.twoCameras.used && !point.space.located)
+            continue;
         meshPointAt[point.gridIndex] = mesh.pointSource.size();
         mesh.pointSource.append(i);
     }

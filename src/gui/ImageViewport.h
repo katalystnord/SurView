@@ -400,6 +400,8 @@ private:
 
     QFrame *m_fieldBar = nullptr;
     QComboBox *m_fieldChoice = nullptr;
+    // One camera and two measure different things, so each has its own list.
+    void offerFieldChannels(bool twoCameras);
     QLabel *m_fieldNote = nullptr;
     // The notes, scrolled inside the bar once they outgrow its share of the
     // viewport.

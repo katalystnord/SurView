@@ -53,6 +53,13 @@ struct FieldProvenance
     KnownLength scale;
     QVector<Landmark> landmarks;
 
+    // The other camera's photographs of the same two moments and what relates
+    // the cameras, for a run with two (core/TwoCameras.h).
+    ImageRecord rightReference;
+    ImageRecord rightTarget;
+    QString calibrationPath;
+    QString calibrationSha256;
+
     QString applicationVersion;
     QString enginePin;   // the OpenCorr commit this build is pinned to
 };

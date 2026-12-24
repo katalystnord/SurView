@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Roi.h"
 #include "core/StereoSurface.h"
 #include "core/StrainFit.h"
 
@@ -28,6 +29,9 @@ struct StereoMatch
     QPointF right;          // px, where the right camera has it
     float zncc = 0.f;
     float sigma = 0.f;      // px, the noise floor of the match; 0 if unknown
+    float validShare = 1.f; // of the patch, clear of the cuts (core/Masking.h)
+    float clippedShare = -1.f;      // of the patch (core/Clipping.h); -1 if unknown
+    bool secondPass = false;        // found from its neighbors
     SpacePoint place;       // in the left camera's frame, mm
     QString problem;        // why there is no match; empty when there is
 
@@ -45,6 +49,8 @@ struct StereoMatching
     // figure more than the matches': cameras that are no longer where they
     // were raise it everywhere at once.
     double mismatch = SpacePoint::kNone;
+    double noise = 0.0;         // gray levels, estimated in the left photograph
+    int rounds = 0;             // of the second pass
 };
 
 struct StereoMatchSettings
@@ -55,8 +61,15 @@ struct StereoMatchSettings
     // Below this a match is not one.
     double leastCorrelation = 0.8;
 
+    // Ground cut out of this region is left out of the patches beside it. Every
+    // match is made from the left reference photograph, where the cuts were
+    // drawn, so they are where they were drawn for every frame.
+    RegionOfInterest cuts;
+    double minValidShare = 0.25;
+
     // Of the surface (core/StrainFit.h says what fitting it means). The radius
     // is in the left reference photograph, as in a run with one camera.
+    bool strain = true;
     double strainRadius = 25.0;     // px
     int strainMinPoints = 5;
     StrainMeasure strainMeasure = StrainMeasure::Cauchy;
@@ -75,6 +88,8 @@ struct StereoMovement
 {
     QPointF left, right;        // px, where the two cameras have it now
     float leftZncc = 0.f, rightZncc = 0.f;
+    float conditioning = -1.f;  // the worse of the two matches' beta; -1 if unusable
+    bool secondPass = false;
     SpacePoint place;           // now, in the left camera's frame, mm
     SpacePoint movement;        // since the reference, along the specimen's axes, mm
     QString problem;
@@ -94,6 +109,7 @@ struct StereoFrame
     QVector<StereoMovement> points;     // in the order of the points asked for
     int measured = 0;
     int strained = 0;
+    int rounds = 0;
     double mismatch = SpacePoint::kNone;    // px, the middle one, as in StereoMatching
 };
 

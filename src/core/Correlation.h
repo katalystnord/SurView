@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/StereoSurface.h"
 #include "core/CarriedCuts.h"
 #include "core/Recovery.h"
 #include "core/Roi.h"
@@ -13,6 +14,7 @@
 #include <QVector>
 
 #include <atomic>
+#include <cmath>
 #include <limits>
 
 // SurView's point of contact with the OpenCorr engine, together with
@@ -123,6 +125,33 @@ QString shapeOrderName(int shapeOrder);
 QVector<SolverChoice> offeredSolverChoices();
 
 // One measured point. Positions are in reference-image pixels.
+// What two cameras add to a point. Along the specimen's own axes: x along its
+// length, z out of it toward the cameras (core/StereoSurface.h).
+struct SpaceReading
+{
+    bool located = false;                   // on the reference: x, y, z hold
+    bool measured = false;                  // and in this frame: the rest hold
+    float x = 0.f, y = 0.f, z = 0.f;        // mm, on the reference
+    float dx = 0.f, dy = 0.f, dz = 0.f;     // mm, since then
+    // One standard deviation of the movement, mm, from the matching alone. A
+    // lower bound: about two thirds of the true error on simulated photographs.
+    float sigmaX = 0.f, sigmaY = 0.f, sigmaZ = 0.f;
+    float mismatch = 0.f;                   // px, rms over both photographs
+
+    float movement() const { return std::sqrt(dx * dx + dy * dy + dz * dz); }
+    float sigma() const { return std::sqrt(sigmaX * sigmaX + sigmaY * sigmaY + sigmaZ * sigmaZ); }
+};
+
+struct TwoCameraRecord
+{
+    bool used = false;
+    // The middle point's mismatch, px, in this frame and on the reference. The
+    // calibration's figure more than the points'.
+    double mismatch = 0.0;
+    double referenceMismatch = 0.0;
+    SpecimenAxes axes;
+};
+
 struct CorrelationPoint
 {
     // Which cell of the result's grid this point occupies, as row * columns +
@@ -208,6 +237,10 @@ struct CorrelationPoint
     // the pull-in: what took part in the correlation.
     float validShare = 1.f;
     bool  masked = false;
+
+    // Where the point is and how it moved, in millimeters, when two cameras
+    // measured it. u and v are then its movement in the LEFT photograph, px.
+    SpaceReading space;
 };
 
 struct CorrelationResult
@@ -303,6 +336,10 @@ struct CorrelationResult
     int  recoveredPoints = 0;
     int  recoveryRounds = 0;
     int  stillUnrecovered = 0;   // attempted, and still below the retry bar
+
+    // Set when two cameras measured this frame; `space` of each point is then
+    // the measurement, and strain is of the surface, along `axes`.
+    TwoCameraRecord twoCameras;
 
     // A target from a separate session: how it was brought onto the reference,
     // and on what. NotAligned for the ordinary run. See core/SessionAlignment.h.
