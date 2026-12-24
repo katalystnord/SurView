@@ -156,6 +156,7 @@ add_library(surview_gui STATIC
     gui/SurfaceWindow.h
     gui/FieldView.h
     gui/NoteLabel.h
+    gui/PanelScrollArea.h
     gui/ImageViewport.cpp
     gui/ImageViewport.h
     gui/PlotPanel.cpp

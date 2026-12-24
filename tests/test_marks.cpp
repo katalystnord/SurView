@@ -501,6 +501,73 @@ private slots:
         QVERIFY2(off < 0.1, qPrintable(QString::number(off)));
     }
 
+    // Correlated against what was filled in beyond the edge, it would still agree
+    // well enough over the rest of it.
+    void an_island_partly_out_of_the_photograph_is_not_read_and_one_just_inside_is()
+    {
+        for (int side = 0; side < 4; side++) {
+            for (const bool out : {true, false}) {
+                MarkScene before;
+                DrawnMark m;
+                m.kind = DrawnMark::Island;
+                m.at = {210, 160};
+                m.size = 26;
+                before.marks = {m};
+                MarkScene after = before;
+                const double to = out ? 16 : 22;    // from the edge, to its middle; its radius is 18
+                after.marks[0].moved = side == 0   ? cv::Point2d(to - 210, 0)
+                                       : side == 1 ? cv::Point2d(0, to - 160)
+                                       : side == 2 ? cv::Point2d(419 - to - 210, 0)
+                                                   : cv::Point2d(0, 319 - to - 160);
+                const MarkPhoto reference = photo(before);
+                const QVector<Mark> marks{markAt(reference, {210, 160}, 18, nullptr)};
+                // the frame before was close to it, as it is in a sequence
+                MarkFrame last;
+                last.readings.resize(1);
+                last.readings[0].found = true;
+                last.readings[0].at = {210 + after.marks[0].moved.x * 0.97, 160 + after.marks[0].moved.y * 0.97};
+                const MarkFrame frame = followMarks(reference, marks, photo(after), &last);
+                QVERIFY2(frame.readings[0].found != out, qPrintable(QStringLiteral("side %1, out %2").arg(side).arg(out)));
+            }
+        }
+    }
+
+    void the_middle_of_a_marker_is_its_middle_also_seen_at_a_tilt()
+    {
+        MarkScene before;
+        for (int i = 0; i < 2; i++) {
+            DrawnMark m;
+            m.kind = DrawnMark::Code;
+            m.at = {120.0 + 170 * i, 160};
+            m.size = 45;
+            m.turned = 25;
+            m.seed = 21 + i;
+            before.marks.push_back(m);
+        }
+        MarkScene after = before;
+        after.camera(2, 0) = 6e-4;
+        after.camera(2, 1) = 4e-4;
+        const MarkPhoto reference = photo(before);
+        const QVector<Mark> marks = findMarks(reference);
+        QCOMPARE(marks.size(), qsizetype(2));
+        const MarkFrame frame = followMarks(reference, marks, photo(after));
+        for (int i = 0; i < 2; i++) {
+            QVERIFY(frame.readings[i].found);
+            const cv::Point2d is = seenAt(after.camera, before.marks[size_t(i)].at);
+            const double off = std::hypot(frame.readings[i].at.x() - is.x, frame.readings[i].at.y() - is.y);
+            QVERIFY2(off < 0.1, qPrintable(QString::number(off)));     // the mean of the corners is 0.6 off
+        }
+    }
+
+    void dots_in_a_faint_sixteen_bit_photograph_are_found()
+    {
+        cv::Mat faint;
+        photographOf(dots()).convertTo(faint, CV_16U, 2.0, 9000.0);
+        const QString path = m_dir.filePath(QStringLiteral("faint.tif"));
+        cv::imwrite(path.toStdString(), faint);
+        QCOMPARE(findMarks(MarkPhoto(path)).size(), qsizetype(7));
+    }
+
     void a_click_on_a_plain_place_or_a_single_edge_is_refused()
     {
         MarkScene scene = dots();

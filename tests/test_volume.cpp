@@ -301,6 +301,36 @@ private slots:
         QVERIFY(stated > 0.6 * spread && stated < 1.7 * spread);
     }
 
+    // Worked out by hand: a slope of 2, 4 and 6 along the three directions; the
+    // weakest one adds 4 at each of the 27 voxels.
+    void the_noise_floor_takes_the_weakest_direction_and_stops_at_the_sides()
+    {
+        Volume v = Volume::of(9, 10, 11, QStringLiteral("slopes"));
+        for (int z = 0; z < 11; z++)
+            for (int y = 0; y < 10; y++)
+                for (int x = 0; x < 9; x++)
+                    v.set(x, y, z, float(2 * x + 4 * y + 6 * z));
+        // over a cube of 3 a side, each direction's own variance is 2/3 of its slope squared
+        const double variance = (4.0 + 16.0 + 36.0) * 2.0 / 3.0;
+        const double expected = std::sqrt(2.0 * (1.0 - 0.9) * variance / (27 * 4.0));
+        const double got = volumeNoise(v, 4, 5, 5, 1, 0.9);
+        QVERIFY2(std::abs(got - expected) < 1e-6, qPrintable(QStringLiteral("%1, not %2").arg(got).arg(expected)));
+        // the cube and the one voxel more its gradient takes have to fit
+        for (const std::array<int, 3> &in : {std::array<int, 3>{2, 5, 5}, {6, 5, 5}, {4, 2, 5}, {4, 7, 5}, {4, 5, 2}, {4, 5, 8}})
+            QVERIFY(volumeNoise(v, in[0], in[1], in[2], 1, 0.9) > 0);
+        for (const std::array<int, 3> &out : {std::array<int, 3>{1, 5, 5}, {7, 5, 5}, {4, 1, 5}, {4, 8, 5}, {4, 5, 1}, {4, 5, 9}})
+            QCOMPARE(volumeNoise(v, out[0], out[1], out[2], 1, 0.9), -1.0);
+        QCOMPARE(volumeNoise(v, 4, 5, 5, 1, 0.0), -1.0);
+    }
+
+    void the_memory_stated_counts_both_volumes_and_what_is_made_of_them()
+    {
+        VolumeRecord a, b;
+        a.x = 10; a.y = 20; a.z = 30;
+        b.x = 7; b.y = 11; b.z = 13;
+        QCOMPARE(volumeMemory(a, b), qint64(4) * (4 * 6000 + 2 * 1001));
+    }
+
     void strain_is_fitted_only_where_enough_points_are_near()
     {
         const SimulatedMaterial material;
@@ -428,6 +458,11 @@ private slots:
         QCOMPARE(volumeValue(p, VolumeChannel::Movement), 3.0);
         QCOMPARE(volumeValue(p, VolumeChannel::Ezx), 6.0);
         QCOMPARE(volumeValue(p, VolumeChannel::W, {0, 0, 1}), -3.0);
+        QCOMPARE(volumeValue(p, VolumeChannel::V, {0, 5, 0}), double(p.v) - 5.0);
+        QCOMPARE(volumeValue(p, VolumeChannel::U, {4, 0, 0}), double(p.u) - 4.0);
+        // colors centered on zero for the strains, and for nothing else
+        for (const VolumeChannelInfo &c : volumeChannels(r))
+            QCOMPARE(c.diverging, c.name.contains(QStringLiteral("train")));
         r.settings.strain = false;
         QCOMPARE(volumeChannels(r).size(), 7);
         p.strainFitted = false;

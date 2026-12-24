@@ -2,6 +2,7 @@
 
 #include "CollapsibleSection.h"
 #include "NoteLabel.h"
+#include "PanelScrollArea.h"
 #include "CalibrationWindow.h"
 #include "VolumeWindow.h"
 #include "MarksWindow.h"
@@ -63,7 +64,6 @@
 #include <QClipboard>
 #include <QLineEdit>
 #include <QProgressBar>
-#include <QScrollArea>
 #include <QStandardItemModel>
 #include <QThread>
 #include <QSpinBox>
@@ -1119,11 +1119,10 @@ void MainWindow::createDockPanels()
     // a checkbox on top of it. A wrapped QLabel reports a single line as its
     // minimum, so nothing about that is loud -- the panel simply looks broken,
     // and only at the sizes where it is.
-    auto *analysis = new QScrollArea;
+    auto *analysis = new PanelScrollArea;
     QWidget *analysisPanel = createAnalysisPanel();
     WheelGuard::protect(analysisPanel);
     analysis->setWidget(analysisPanel);
-    analysis->setWidgetResizable(true);
     // ⚑ The scrollbar is always there, whether or not it is needed. Left to
     // appear on demand it takes its width out of a panel that has already laid
     // its word-wrapped notes out, and the last line of the speckle estimate was
@@ -1131,8 +1130,6 @@ void MainWindow::createDockPanels()
     // unreadable, which is worse than text that is absent. Reserving the space
     // costs 15 px and cannot go wrong.
     analysis->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
-    analysis->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    analysis->setFrameShape(QFrame::NoFrame);
     QDockWidget *analysisDock = addDock(tr("Analysis"), analysis,
                                        Qt::RightDockWidgetArea);
 
@@ -1140,11 +1137,8 @@ void MainWindow::createDockPanels()
     // interpretation side of the window, where a reader is already looking
     // when they ask what a point measured.
     m_point = new PointPanel;
-    auto *pointScroll = new QScrollArea;
+    auto *pointScroll = new PanelScrollArea;
     pointScroll->setWidget(m_point);
-    pointScroll->setWidgetResizable(true);
-    pointScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    pointScroll->setFrameShape(QFrame::NoFrame);
     QDockWidget *pointDock = addDock(tr("Point"), pointScroll,
                                      Qt::RightDockWidgetArea);
     splitDockWidget(analysisDock, pointDock, Qt::Vertical);
@@ -1726,7 +1720,11 @@ QWidget *MainWindow::createAnalysisPanel()
     m_loadedAt = new QDateTimeEdit;
     // No zone and no daylight saving of its own: what is typed is what the
     // camera's clock read, and every hour of the year has to be reachable.
-    m_loadedAt->setTimeZone(QTimeZone::UTC);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+    m_loadedAt->setTimeZone(QTimeZone::utc());
+#else
+    m_loadedAt->setTimeSpec(Qt::UTC);
+#endif
     m_loadedAt->setDisplayFormat(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
     m_loadedAt->setToolTip(tr("As the camera's clock would have shown it. If that clock is "
                               "wrong, give the wrong time it showed"));
@@ -1871,7 +1869,7 @@ void MainWindow::applyFrameTimeSettings(const FrameTimeSettings &settings)
     m_frameTimePattern->setText(settings.pattern);
     m_frameRate->setValue(settings.framesPerSecond);
     m_frameInterval->setValue(settings.secondsBetween);
-    m_loadedAt->setDateTime(QDateTime::fromSecsSinceEpoch(settings.loadedAt, QTimeZone::UTC));
+    m_loadedAt->setDateTime(QDateTime::fromSecsSinceEpoch(settings.loadedAt, QTimeZone::utc()));
     m_fromLoading->setChecked(settings.fromLoading);
     m_frameTimeSource->setCurrentIndex(m_frameTimeSource->findData(int(settings.source)));
     updateFrameTimes();
@@ -1885,7 +1883,7 @@ void MainWindow::updateFrameTimes()
     if (m_loadedAt->dateTime().toSecsSinceEpoch() == 0 && m_referenceRecord.captured.known) {
         const QSignalBlocker blocked(m_loadedAt);
         m_loadedAt->setDateTime(QDateTime::fromSecsSinceEpoch(
-            m_referenceRecord.captured.wallSeconds, QTimeZone::UTC));
+            m_referenceRecord.captured.wallSeconds, QTimeZone::utc()));
     }
     m_frameTimeForm->setRowVisible(m_fromLoading, fromFiles);
     m_frameTimeForm->setRowVisible(m_loadedAt, fromFiles && m_fromLoading->isChecked());

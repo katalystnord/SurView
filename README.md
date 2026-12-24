@@ -34,17 +34,18 @@ A single-file AppImage, which is how somebody who did not build SurView gets to
 run it:
 
 ```sh
-tools/make-appimage.sh          # dist/SurView-<version>-x86_64.AppImage
+tools/make-appimage.sh --release      # dist/SurView-<version>-x86_64.AppImage
+tools/appimage/check-runs.sh dist/SurView-<version>-x86_64.AppImage
 tools/make-appimage.sh --stage-only   # build and stage only, no packaging tools needed
 ```
 
-It needs `patchelf`, `linuxdeploy` and `linuxdeploy-plugin-qt` on PATH; the
-script names what is missing rather than substituting anything. The result is
-about 136 MB, and it has been run on this machine with a scrubbed environment:
-it opens a shipped example, measures a four-frame sequence and plots the curve
-without anything from the build tree. The AppImage
-carries Qt, VTK and OpenCV with it, so it runs on a machine that has never had
-them installed - which is the point, and also why it is large. It refuses to
+`--release` builds in a Debian 12 container, so it needs docker and nothing else, and
+the first time it builds VTK and OpenCV, about ten minutes. The result is about 80 MB,
+carries Qt, VTK and OpenCV with it, and needs glibc 2.35: Ubuntu 22.04, Debian 12, or
+newer. `check-runs.sh` starts it on bare copies of three such systems, measures a
+shipped example there and looks at the picture. Without `--release` it is built from
+what this computer has, for this computer: `patchelf`, `linuxdeploy` and
+`linuxdeploy-plugin-qt` are then needed on PATH. It refuses to
 package against an OpenCorr checkout that is not the pinned commit: every field
 SurView exports states that commit, and a package built against something else
 would attribute measurements to an engine that did not make them.

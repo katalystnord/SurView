@@ -171,7 +171,7 @@ void fromMetadata(const FrameTimeSettings &settings, const ImageRecord &referenc
              ? QObject::tr("In seconds after the load was applied, at %1 on the camera's clock "
                            "as the user gave it, from the date taken that each image file "
                            "records (EXIF DateTimeOriginal).")
-                   .arg(QDateTime::fromSecsSinceEpoch(settings.loadedAt, QTimeZone::UTC)
+                   .arg(QDateTime::fromSecsSinceEpoch(settings.loadedAt, QTimeZone::utc())
                             .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")))
          : zero == &reference.captured
              ? QObject::tr("In seconds after the reference image, from the date taken that "

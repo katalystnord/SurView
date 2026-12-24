@@ -27,12 +27,19 @@
 # Usage:
 #   tools/make-appimage.sh [--opencorr <path>] [--allow-engine-drift]
 #   tools/make-appimage.sh --stage-only   # build and stage AppDir, package nothing
+#   tools/make-appimage.sh --release      # in a Debian 12 container: what to hand out
+#
+# ⚑ ONLY --release MAKES A PACKAGE FOR OTHER PEOPLE. An AppImage does not carry the
+# C library, so one built here starts only on a system as new as this one, and it
+# carries whatever this distribution's OpenCV drags in, GPL libraries among them.
+# See tools/appimage/Dockerfile. The first time takes about ten minutes more, for
+# building VTK and OpenCV; docker keeps them.
 #
 # Output: dist/SurView-<version>-x86_64.AppImage
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-build="$repo/build-appimage"
+build="${SURVIEW_PACKAGE_BUILD:-$repo/build-appimage}"
 appdir="$build/AppDir"
 dist="$repo/dist"
 
@@ -43,15 +50,32 @@ allow_drift=0
 # whether the application can find its own examples from there -- can be run and
 # checked on a machine without the AppImage tooling installed.
 stage_only=0
+release=0
+passed=("$@")
 while [ $# -gt 0 ]; do
     case "$1" in
         --opencorr) opencorr="$2"; shift 2 ;;
         --allow-engine-drift) allow_drift=1; shift ;;
         --stage-only) stage_only=1; shift ;;
-        -h|--help) sed -n '3,30p' "${BASH_SOURCE[0]}"; exit 0 ;;
+        --release) release=1; shift ;;
+        -h|--help) sed -n '3,38p' "${BASH_SOURCE[0]}"; exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+
+# --- the same again, on an older system ------------------------------------
+if [ "$release" -eq 1 ]; then
+    command -v docker >/dev/null 2>&1 || { echo "make-appimage: --release needs docker" >&2; exit 3; }
+    opencorr="$(cd "$opencorr" && pwd)"
+    docker build -t surview-appimage "$repo/tools/appimage"
+    rest=()
+    for argument in "${passed[@]}"; do [ "$argument" = --release ] || rest+=("$argument"); done
+    # Both checkouts at their own paths, and the files made ours.
+    exec docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+        --env SURVIEW_PACKAGE_BUILD="$repo/build-release" --env SURVIEW_RELEASE=1 \
+        --volume "$repo:$repo" --volume "$opencorr:$opencorr" --workdir "$repo" \
+        surview-appimage tools/make-appimage.sh "${rest[@]}"
+fi
 
 # --- the tools this needs, named outright ----------------------------------
 # Named rather than worked around: an AppImage built by some other route is not
@@ -142,11 +166,41 @@ if [ -z "${LDAI_UPDATE_INFORMATION:-}" ]; then
 fi
 
 cd "$dist"
+rm -f "$LDAI_OUTPUT"
 linuxdeploy --appdir "$appdir" \
             --desktop-file "$appdir/usr/share/applications/surview.desktop" \
             --icon-file "$appdir/usr/share/icons/hicolor/scalable/apps/surview.svg" \
-            --plugin qt \
-            --output appimage
+            --plugin qt
+
+# ⚑ libOpenGL.so.0 is left out as something every desktop has, and a bare Ubuntu 22.04
+# with working graphics has not: SurView did not start there. Carrying ours made
+# it start with a black window, since it was newer than the system's own half of it.
+# libGL.so.1 offers the same calls and is on every machine with a screen.
+find "$appdir/usr" -type f \( -name '*.so*' -o -name SurView \) -print0 | while IFS= read -r -d '' file; do
+    if patchelf --print-needed "$file" 2>/dev/null | grep -qx libOpenGL.so.0; then
+        patchelf --replace-needed libOpenGL.so.0 libGL.so.1 "$file"
+    fi
+done
+linuxdeploy --appdir "$appdir" --output appimage
+
+# --- what it asks of the machine, and what it carries -----------------------
+needs="$(find "$appdir/usr" -type f \( -name '*.so*' -o -name SurView \) -exec objdump -T {} + 2>/dev/null \
+         | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -1)"
+echo "make-appimage: needs $needs or newer"
+# A library under the GPL puts the package as a whole under it, whatever SurView's own
+# license. These arrive through a distribution's OpenCV and its GDAL, for nothing.
+# ⚑ FFTW is under the GPL too and is not listed, because the engine needs it: see
+# ROADMAP.md, "Packaging".
+gpl="$(find "$appdir/usr/lib" -name 'libpoppler*' -o -name 'libmysqlclient*' -o -name 'libmariadb*' \
+       -o -name 'libspatialite*' -o -name 'librttopo*' -o -name 'libfyba*' -o -name 'libQt6Charts*' | sort)"
+if [ -n "$gpl" ]; then
+    echo "make-appimage: NOT FOR HANDING OUT, it carries GPL libraries:" >&2
+    echo "$gpl" | sed 's|.*/|  |' >&2
+    if [ -n "${SURVIEW_RELEASE:-}" ]; then
+        rm -f "$LDAI_OUTPUT"
+        exit 6
+    fi
+fi
 
 echo
 echo "make-appimage: wrote $dist/$LDAI_OUTPUT"

@@ -31,16 +31,12 @@ the idiom of the field, and these are what we do not have yet:
   on every tag and attaches it to a draft release, and both refuse to package
   against an engine that is not the pin.
 
-  ⚑ **What is left is REACH, not packaging.** The AppImage is built on Ubuntu
-  26.04, because that is the first runner image whose VTK is a Qt6 build, and an
-  AppImage needs a glibc at least as new as the machine that built it. So it
-  runs on distributions of about that vintage and newer, and refuses to start on
-  anything older. Fixing that means building Qt and VTK from source in CI on an
-  old image, which is a real piece of work and not yet worth it. Also still
-  open: a `.deb`, which needs a decision about which VTK and OpenCV versions the
-  target distributions actually carry, and Windows and macOS builds, each of
-  which is its own dependency problem (VTK has no MSVC binaries; a usable macOS
-  .dmg needs signing and notarisation).
+  Built in a Debian 12 container since 2026-12-25 (`--release`), it runs on Ubuntu
+  22.04, Debian 12 and newer, checked by measuring an example on each. Still open: a
+  `.deb`, which needs a decision about which VTK and OpenCV versions the target
+  distributions actually carry, and Windows and macOS builds, each of which is its own
+  dependency problem (VTK has no MSVC binaries; a usable macOS .dmg needs signing and
+  notarization).
 - ~~**Stereo and 3D.**~~ Built 2026-12-24 for two calibrated cameras, with a view of
   the surface that can be turned (*Stereo and 3D* below).
 - ~~**Volumes.**~~ Built 2026-12-24 for two CT scans (*Volumetric DVC* below).
@@ -1065,7 +1061,13 @@ Understood well enough to start, large enough to need their own care.
   never heard of VTK. What is still missing is PUBLISHING it: the one
   release so far, v2026.09.0, carries the manual and no binary, so the next
   one should carry the AppImage and let somebody download the tool rather
-  than build it. Then the `.deb`, which first wants a survey of what
+  than build it.
+  ⚑ **FFTW is under the GPL (2 or later), and the engine links it.** SurView's own
+  source stays LGPL, but a package that carries FFTW is under the GPL as a whole, which
+  is not what the license section of CLAUDE.md set out to have. It is allowed, and
+  has to be said beside the download. The way out is another transform in the engine's
+  two FFT classes (pocketfft is BSD, and does two and three dimensions).
+  Then the `.deb`, which first wants a survey of what
   the target distributions ship, and Windows and macOS builds.
 
 ## Big

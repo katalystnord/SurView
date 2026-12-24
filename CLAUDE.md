@@ -670,13 +670,25 @@ measurements to an engine that never made them. The configure-time check is
 advisory on purpose (see cmake/OpenCorrPin.cmake); this one is not, because a
 package leaves the machine.
 
+⚑ **What is handed out is built with `--release`, in a Debian 12 container**
+(2026-12-25, `tools/appimage/`). An AppImage does not carry the C library, so one built
+on this computer starts only on a system as new; it also carried GPL libraries that
+came with Ubuntu's OpenCV. `tools/appimage/check-runs.sh` measures an example on three
+bare systems and looks at the picture: ⚑ one package answered `--version` and opened a
+black window, because it carried a `libOpenGL.so.0` newer than the system's half of it.
+SurView is therefore linked to `libGL.so.1` in the package.
+
+⚑ **A column of settings is a `PanelScrollArea`, never a plain QScrollArea**
+(`gui/PanelScrollArea.h`): that one asks for no width, and with a wide font the ends of
+the notes were cut off without a trace. Found on the first bare system tried.
+
 ⚑ **`LDAI_UPDATE_INFORMATION` must be UNSET, not empty.** Exported empty it
 reaches appimagetool as `-u ""`, which it rejects -- and it rejects it at the
 very last instruction, after the squashfs is built, so it reads as a packaging
 failure rather than as an argument nobody meant to pass.
 
-Verified rather than assumed, 2026-09-08: the AppImage is 136 MB, and run with
-`env -i` on a virtual display it opens a shipped example, measures the
+Verified rather than assumed, 2026-09-08: the AppImage, run with
+`env -i` on a virtual display, opens a shipped example, measures the
 four-frame translation sequence (682 points solved, strain fitted at 651) and
 plots the curve, with the Record panel naming its own mount point as the file's
 location. The bundle stands on its own.

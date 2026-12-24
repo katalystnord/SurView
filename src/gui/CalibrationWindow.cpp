@@ -4,6 +4,7 @@
 #include "core/ImagePairs.h"
 #include "gui/DotPicture.h"
 #include "gui/NoteLabel.h"
+#include "gui/PanelScrollArea.h"
 
 #include <QCheckBox>
 #include <QDoubleSpinBox>
@@ -14,7 +15,6 @@
 #include <QHeaderView>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QThread>
@@ -181,12 +181,8 @@ CalibrationWindow::CalibrationWindow(QWidget *parent) : QWidget(parent, Qt::Wind
     column->addWidget(resultBox);
     column->addStretch(0);
 
-    auto *scroll = new QScrollArea(split);
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setFrameShape(QFrame::NoFrame);
+    auto *scroll = new PanelScrollArea(split);
     scroll->setWidget(panel);
-    scroll->setMinimumWidth(620);
     split->addWidget(scroll);
 
     auto *pictures = new QWidget(split);

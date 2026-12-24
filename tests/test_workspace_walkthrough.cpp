@@ -57,6 +57,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QSignalSpy>
 #include <QStatusBar>
@@ -457,6 +458,7 @@ private slots:
     void the_frame_times_follow_the_images_and_say_what_is_missing();
     void the_record_says_when_an_image_was_taken_or_that_it_does_not_say();
     void a_scale_and_landmarks_are_marked_after_a_run_and_reach_the_file();
+    void with_a_wide_font_no_panel_is_cut_off_at_the_right();
     void separate_marks_are_drawn_against_force_and_come_back_with_the_project();
     void the_printed_size_of_code_markers_gives_the_scale();
     void a_mark_is_placed_on_the_reference_and_goes_with_it();
@@ -3314,6 +3316,35 @@ static QComboBox *comboOffering(QWidget *inside, const QString &entry)
             return box;
     }
     return nullptr;
+}
+
+// Found on a bare Ubuntu, where the font was DejaVu Sans: the Analysis panel's notes
+// lost the ends of their lines.
+void TestWorkspaceWalkthrough::with_a_wide_font_no_panel_is_cut_off_at_the_right()
+{
+    const QFont before = QApplication::font();
+    const auto restore = qScopeGuard([&before] { QApplication::setFont(before); });
+    QFont wide = before;
+    wide.setStretch(125);
+    QApplication::setFont(wide);
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    for (const char *title : {"Follow Separate Marks…", "Measure Inside a Specimen…", "Calibrate Two Cameras…"})
+        actionLabelled(&window, QString::fromUtf8(title))->trigger();
+    for (CollapsibleSection *section : window.findChildren<CollapsibleSection *>())
+        section->setCollapsed(false);
+    QTest::qWait(50);
+    int seen = 0;
+    for (QScrollArea *area : window.findChildren<QScrollArea *>()) {
+        if (!area->isVisible() || !area->widget() || area->horizontalScrollBarPolicy() != Qt::ScrollBarAlwaysOff)
+            continue;
+        seen++;
+        QVERIFY2(area->widget()->width() <= area->viewport()->width(),
+                 qPrintable(QStringLiteral("%1 px of %2 in %3").arg(area->widget()->width()).arg(area->viewport()->width())
+                                .arg(area->window()->windowTitle())));
+    }
+    QVERIFY2(seen >= 4, qPrintable(QString::number(seen)));
 }
 
 void TestWorkspaceWalkthrough::separate_marks_are_drawn_against_force_and_come_back_with_the_project()

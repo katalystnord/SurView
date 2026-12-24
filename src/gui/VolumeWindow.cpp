@@ -3,6 +3,7 @@
 #include "core/VolumeExport.h"
 #include "gui/FieldColours.h"
 #include "gui/NoteLabel.h"
+#include "gui/PanelScrollArea.h"
 #include "gui/SliceView.h"
 
 #include <QCheckBox>
@@ -17,7 +18,6 @@
 #include <QLocale>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
@@ -194,12 +194,8 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     column->addWidget(run);
     column->addStretch(1);
 
-    auto *scroll = new QScrollArea;
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setFrameShape(QFrame::NoFrame);
+    auto *scroll = new PanelScrollArea;
     scroll->setWidget(panel);
-    scroll->setMinimumWidth(430);
     split->addWidget(scroll);
 
     auto *pictures = new QWidget;

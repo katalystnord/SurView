@@ -3,6 +3,7 @@
 #include "core/PhotoLook.h"
 #include "gui/MarkView.h"
 #include "gui/NoteLabel.h"
+#include "gui/PanelScrollArea.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -16,7 +17,6 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSaveFile>
-#include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSplitter>
@@ -175,12 +175,8 @@ MarksWindow::MarksWindow(QWidget *parent) : QWidget(parent, Qt::Window)
     runColumn->addWidget(m_report);
     column->addWidget(run);
 
-    auto *scroll = new QScrollArea;
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setFrameShape(QFrame::NoFrame);
+    auto *scroll = new PanelScrollArea;
     scroll->setWidget(panel);
-    scroll->setMinimumWidth(440);
     split->addWidget(scroll);
 
     auto *right = new QWidget;
