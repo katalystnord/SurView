@@ -445,22 +445,32 @@ specimens apart. **Both built 2026-12-24**: PatternFab prints them, `core/CodeMa
 reads them, manual chapter 14. Still open: a scale from markers of known size. Not tried: ground that is a narrow strip,
 or that lies in another plane than the specimen, which no flat fit can put right.
 
-**7. What the engine review of 2026-12-24 left.** Thirteen faults, eleven fixed
-the same night; the tests are the fork's `solver_edges_smoke_test.cpp` and
-`board_reading_smoke_test.cpp`. Left alone on purpose: FFTCC2D hands back a point
-it cannot place with zncc 0, since a failure code would have the solver after it
-refuse points it can solve; and `setImages()` without `prepare()` measures the
-old target, which is upstream's design. Worth doing, in this order:
+**7. What the engine reviews of 2026-12-24 left.** Two reviews, together the
+whole engine. The first found thirteen faults and the second about twenty, in
+the file, feature and volume code; the tests are the fork's
+`solver_edges_smoke_test.cpp`, `board_reading_smoke_test.cpp` and
+`files_and_volumes_smoke_test.cpp`. The steps that existed in several copies
+(sampling the target subset, the bounds check, the neighbor search with its
+plane fit, the fundamental matrix) are one each now, held by
+`shared_steps_smoke_test.cpp`.
 
-- One routine that samples the target subset, with its test for leaving the
-  image. There were three versions of it, and two were wrong.
-- One bounds check shared by the solvers, against the right image on each side.
-- One neighbor search and plane fit for `Strain` and `RegionFit2D`: the second
-  does not check that its points determine a plane.
-- One fundamental matrix; there are three copies.
+Left alone on purpose:
 
-Not read in that review: `.cine` and file I/O, speckle quality, the crack
-residual, phase correlation, the gradients, and most of the 3D (volume) solvers.
+- FFTCC2D hands back a point it cannot place with zncc 0, since a failure code
+  would have the solver after it refuse points it can solve.
+- `setImages()` without `prepare()` measures the old target: upstream's design.
+- The 2D solvers read a reference subset at the whole pixel a point falls in and
+  warp the target from the point itself, so a point between pixels is wrong by
+  the fraction. SurView hands them whole pixels only. ICGN3D1 had the same and
+  is fixed, since nobody rounds for it.
+
+Not settled:
+
+- SIFT3D's blur does not take account of voxels that are longer one way than
+  another; what upstream meant is not clear. Its descriptor rounds toward zero
+  where it should round down.
+- The spline is less exact in the outermost pixels of an image.
+- `.cine` rows padded to a multiple of four bytes: no sample file to test on.
 
 ## Now
 
