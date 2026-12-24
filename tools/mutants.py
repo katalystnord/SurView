@@ -24,6 +24,7 @@ Usage:
   tools/mutants.py                      # SurView's core, all operators
   tools/mutants.py --limit 40 --seed 1  # a quick sample
   tools/mutants.py --engine             # the pinned OpenCorr fork instead
+  tools/mutants.py --engine --files ../OpenCorr/src/oc_subset.cpp --tests 'shared|edges'
   tools/mutants.py --files src/core/PoiGrid.cpp
   tools/mutants.py --include-slow       # do not skip the slow tests
   tools/mutants.py --files src/core/Correlation.cpp --lines 184-420
@@ -282,6 +283,11 @@ def main():
     ap.add_argument("--files", nargs="*", help="source files to mutate")
     ap.add_argument("--engine", action="store_true",
                     help="mutate the pinned OpenCorr fork instead of SurView")
+    ap.add_argument("--tests", metavar="REGEX",
+                    help="run only the tests whose names match. Needed with "
+                         "--engine and --files: the engine's default tests "
+                         "cover only its default files, and any other file "
+                         "would score as if nothing tested it.")
     ap.add_argument("--limit", type=int, default=0, help="sample this many mutants")
     ap.add_argument("--lines", metavar="FIRST-LAST",
                     help="mutate only these lines (inclusive) of the files given. "
@@ -365,6 +371,13 @@ def main():
         test_filter = [] if args.include_slow else ["-E", slow]
         ctest_dir = build
         ctest_cwd = build
+
+    if args.tests:
+        test_filter = ["-R", args.tests]
+    elif args.engine and args.files:
+        print("mutants.py: --engine with --files needs --tests, naming the "
+              "tests that cover them", file=sys.stderr)
+        return 2
 
     files = [Path(f).resolve() for f in args.files] if args.files else default_files
     files = [f for f in files if f.exists()]

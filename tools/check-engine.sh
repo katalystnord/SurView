@@ -80,12 +80,14 @@ echo
 # hardcoded number means these do not need updating as either side grows.
 echo "=== 2. our upstreamed fixes, by content ==="
 
+# fork_pattern is for a fix whose code the fork has since rewritten: then the two sides
+# are counted by their own wording. Set it on the line of the probe that needs it.
 probe() {
 	label=$1
 	pattern=$2
 	shift 2
 
-	fork_n=$($git grep -c -e "$pattern" "$SURVIEW_OPENCORR_BRANCH" -- "$@" 2>/dev/null |
+	fork_n=$($git grep -c -e "${fork_pattern:-$pattern}" "$SURVIEW_OPENCORR_BRANCH" -- "$@" 2>/dev/null |
 		awk -F: '{s += $NF} END {print s + 0}')
 	up_n=$($git grep -c -e "$pattern" upstream/main -- "$@" 2>/dev/null |
 		awk -F: '{s += $NF} END {print s + 0}')
@@ -100,17 +102,13 @@ probe() {
 }
 
 probe "#24 <random> include"        '#include <random>'                    'src/oc_feature_affine.cpp'
-# ⚑ The pattern is the guard's PURPOSE, not its original text. #25 shipped as
-# `eg_mat.array() < 0.f`, which was wrong: an interpolated value can be
-# legitimately negative through spline undershoot, so it discarded valid points.
-# The fork now compares for equality against the interpolator's sentinel. Probing
-# for the old text would report the guard as missing when it is present and
-# better, and probing for neither would let it vanish unnoticed -- so this
-# matches the part that is common to both forms, the .any() reduction over the
-# target subset, which no other line in the file performs.
-#
-# Upstream still carries the original, buggy form. That fix is worth sending
-# upstream on its own; until it is, this probe is deliberately shape-agnostic.
+# ⚑ #25 as merged upstream refuses a subset with any value below zero, which was wrong:
+# an interpolated value can be negative through spline undershoot, so it discarded valid
+# points. The fork compares with the interpolator's own mark for "off the image", and
+# since 2026-12-24 does it in one place, sampleWarped(), which every ICGN body calls. So
+# upstream is counted by its reduction over the target subset, the fork by those calls.
+# Upstream still carries the first form.
+fork_pattern='sampleWarped(' \
 probe "#25 partial-OOB subset guard" 'eg_mat.array()'                      'src/oc_icgn.cpp'
 probe "#25 partial-OOB guard (3D)"   'tar_subset_out_of_range'             'src/oc_icgn.cpp'
 probe "#26 num_threads pinning"      'num_threads(thread_number)'          'src/*.cpp'

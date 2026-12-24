@@ -442,7 +442,9 @@ speckled ground, no lens distortion, perspective fit on, second-order subsets):
 
 What markers are for, then: ground that carries no speckle, and telling
 specimens apart. **Both built 2026-12-24**: PatternFab prints them, `core/CodeMarkers.h`
-reads them, manual chapter 14. Still open: a scale from markers of known size. Not tried: ground that is a narrow strip,
+reads them, manual chapter 14. Still open: a scale from markers of known size (a setting of its own beside
+the known length, since the gain is in averaging many sides; a button that marks
+one side saves two clicks and no more). Not tried: ground that is a narrow strip,
 or that lies in another plane than the specimen, which no flat fit can put right.
 
 **7. What the engine reviews of 2026-12-24 left.** Two reviews, together the
@@ -1462,6 +1464,17 @@ as a backlog with everything in it.
   strain as a machine displacement.
 
 ## Test and tooling debt
+
+- **The engine, 2026-12-24.** Seventy changes sampled over six files the
+  reviews had rewritten: 52 viable, 29 noticed, 37 after new cases. It found a
+  fault no reader had: the speckle map read a third high along every edge. Of
+  the rest most change nothing observable; still untested is a feature fit with
+  exactly the least number of features. Run other engine files with
+  `tools/mutants.py --engine --files ... --tests REGEX`.
+- **Threads, 2026-12-24.** All 31 engine tests run clean under the thread
+  sanitizer, which does report a planted race. It needs clang with libomp and
+  its archer library: with gcc's own OpenMP every barrier reads as a race. Not
+  in CI yet. SurView's own threads have not been checked this way.
 
 - **Mutation testing** exists (`tools/mutants.py`) and was run in earnest for
   the first time on 2026-09-09. The 22 core sources other than
