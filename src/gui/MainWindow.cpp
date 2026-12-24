@@ -790,6 +790,7 @@ void MainWindow::applySettings(const CorrelationSettings &settings,
     m_reanchorEnabled->setChecked(policy.enabled);
     m_separateSessions->setChecked(settings.separateSessions);
     m_perspective->setChecked(settings.perspective);
+    m_tiltAutomatic->setChecked(settings.tiltAutomatic);
     m_reanchorThreshold->setValue(policy.znccThreshold);
     m_reanchorShare->setValue(int(qRound(policy.percentile * 100.0)));
 
@@ -1427,6 +1428,9 @@ QWidget *MainWindow::createAnalysisPanel()
     // on a checkbox itself move nothing (found by screenshot).
     auto *perspectiveColumn = new QVBoxLayout;
     perspectiveColumn->setContentsMargins(22, 4, 0, 0);
+    m_tiltAutomatic = new QCheckBox(tiltAutomaticLabel());
+    m_tiltAutomatic->setChecked(CorrelationSettings().tiltAutomatic);
+    perspectiveColumn->addWidget(m_tiltAutomatic);
     m_perspective = new QCheckBox(perspectiveLabel());
     m_perspective->setChecked(CorrelationSettings().perspective);
     perspectiveColumn->addWidget(m_perspective);
@@ -1741,6 +1745,8 @@ QWidget *MainWindow::createAnalysisPanel()
             &MainWindow::updateReferenceUpdateControls);
     connect(m_separateSessions, &QCheckBox::toggled, this,
             &MainWindow::onSeparateSessionsToggled);
+    connect(m_tiltAutomatic, &QCheckBox::toggled, this,
+            &MainWindow::updateReferenceUpdateControls);
     connect(m_perspective, &QCheckBox::toggled, this, [this] {
         updateReferenceUpdateControls();
         updateSectionSummaries();
@@ -2042,7 +2048,10 @@ void MainWindow::updateReferenceUpdateControls()
     m_separateSessionsNote->setText(
         separateSessionsPanelNote(across, m_roi.hasGround(), m_roi.knownLength.isValid()));
     m_perspective->setEnabled(across);
-    const QString perspective = perspectiveNote(across, m_roi.hasGround(), m_perspective->isChecked());
+    m_tiltAutomatic->setEnabled(across && !m_perspective->isChecked());
+    const QString perspective = 
+        perspectiveNote(across, m_roi.hasGround(), m_perspective->isChecked(),
+                        m_tiltAutomatic->isChecked());
     m_perspectiveNote->setText(perspective);
     m_perspectiveNote->setVisible(!perspective.isEmpty());
 
@@ -2851,6 +2860,7 @@ CorrelationSettings MainWindow::currentSettings() const
     settings.minValidShare = m_minValidShare->value() / 100.0;
     settings.separateSessions = m_separateSessions && m_separateSessions->isChecked();
     settings.perspective = m_perspective && m_perspective->isChecked();
+    settings.tiltAutomatic = !m_tiltAutomatic || m_tiltAutomatic->isChecked();
 
     settings.strainEnabled = m_strainEnabled->isChecked();
     settings.strainRadius = m_strainRadius->value();

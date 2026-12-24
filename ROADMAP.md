@@ -421,8 +421,8 @@ important use. There is one camera that may be set up anew each time, a load
 that does not change, and images far apart in time. What serves it: separate
 sessions on marked ground, the patches of ground that moved marked, frame times
 from the files, a logarithmic time axis in days. Since 2026-12-24 also
-time counted from when the weight was hung, and one hung mass for the whole
-test. What does not, yet: two cameras must keep the calibration they
+time counted from when the weight was hung, one hung mass for the whole test,
+and a camera that tilted found from the ground and corrected. What does not, yet: two cameras must keep the calibration they
 have, since a disturbed pair cannot be aligned on ground.
 
 Markers and warping, raised by David 2026-12-24 for tests taken far apart.

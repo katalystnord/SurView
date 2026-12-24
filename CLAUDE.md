@@ -1070,6 +1070,12 @@ files say about it. Manual chapter 14.
   tilted fixture), which is how a reader learns of a tilt from one run. The
   switch is never greyed for want of ground, because a project's settings are
   applied before its region; its note says so instead. Project files version 5.
+- ⚑ **A tilt is found by how well each fit follows the ground, never by how far
+  they part** (`groundShowsTilt()`, 2026-12-24, `tiltAutomatic`, on by default).
+  From a narrow strip a level camera's two fits part by 0.2 px across the
+  picture, all noise. Twice as close is where correcting starts to pay. The fit
+  used is made afresh, not taken from the check, which starts from the wrong
+  camera. Older projects open with it off; version 7 where it can act.
 - **Pair by pair.** Re-anchoring is refused across sessions, and ⚑ a sequence
   must not hand a frame the points followed from the frame before
   (`SequenceRunner`): it did, and every separate-sessions sequence of more than

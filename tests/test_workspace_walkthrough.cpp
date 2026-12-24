@@ -5281,6 +5281,19 @@ void TestWorkspaceWalkthrough::a_tilted_camera_is_fitted_where_the_screen_says()
                  && logged.contains(QStringLiteral("Homography from reference to target pixels")),
              qPrintable(logged));
     QVERIFY(!logged.contains(QStringLiteral("cannot follow the camera's tilt")));
+
+    // Not asked for, the run finds the tilt itself and says so.
+    auto *automatic = byVisibleText<QCheckBox>(&window, tiltAutomaticLabel());
+    QVERIFY(automatic && automatic->isChecked() && !automatic->isEnabled());
+    tilt->click();
+    QVERIFY(automatic->isEnabled());
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("unless the ground shows")));
+    run->trigger();
+    QVERIFY(!run->isEnabled());
+    QVERIFY(QTest::qWaitFor([run] { return run->isEnabled(); }, 120000));
+    QVERIFY(window.lastResult().alignment.tiltFound);
+    QVERIFY(logView(&window)->toPlainText().contains(
+        QStringLiteral("SurView found the tilt from the ground")));
 }
 
 void TestWorkspaceWalkthrough::the_separate_sessions_switch_is_saved_with_the_project()

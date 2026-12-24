@@ -238,6 +238,7 @@ void CorrelationRunner::run()
             aligner.setImages(ref_img, tar_img);
             aligner.setGround(fitOn.get());
             aligner.setPerspective(m_settings.perspective);
+            const bool onGround = record.fittedOn == SessionAlignmentRecord::Ground;
 
             // The known length gives the scale where the fit cannot: not on
             // ground, which measures the scale itself from far more than two points.
@@ -250,7 +251,26 @@ void CorrelationRunner::run()
                 aligner.setKnownLength(Point2D(float(known.a.x()), float(known.a.y())),
                                        Point2D(float(known.b.x()), float(known.b.y())));
             }
-            const AlignmentResult fit = aligner.compute();
+            AlignmentResult fit = aligner.compute();
+            // ⚑ Fitted afresh and not taken from the check: that one starts from
+            // the fit without a tilt, which under a strong tilt loses most of
+            // the ground (at 30 degrees it is 0.03 px out and this one 0.001).
+            if (m_settings.tiltAutomatic && !m_settings.perspective && onGround) {
+                const bool aligned = fit.status == AlignmentStatus::ok;
+                if (!aligned || (fit.projective_fitted
+                                 && groundShowsTilt(fit.residual_rms, fit.projective_rms))) {
+                    aligner.setPerspective(true);
+                    const AlignmentResult tilted = aligner.compute();
+                    // Most of the ground has to agree: eight unknowns can be
+                    // made to pass near a handful of subsets that do not.
+                    if (tilted.status == AlignmentStatus::ok
+                        && 2 * tilted.refined_used >= tilted.refined_points) {
+                        record.tiltFound = true;
+                        record.plainRms = aligned ? fit.residual_rms : 0.0;
+                        fit = tilted;
+                    }
+                }
+            }
             if (fit.known_length_used) {
                 record.knownLengthUsed = true;
                 record.knownLengthTarget = std::hypot(
@@ -266,7 +286,7 @@ void CorrelationRunner::run()
             record.groundPoints = fit.refined_points;
             record.groundPointsUsed = fit.refined_used;
             record.residualRms = fit.residual_rms;
-            if (record.fittedOn == SessionAlignmentRecord::Ground) {
+            if (onGround) {
                 for (size_t i = 0; i < fit.refined_centre.size(); i++) {
                     if (fit.refined_kept[i] || !std::isfinite(fit.refined_residual[i]))
                         continue;
@@ -349,6 +369,7 @@ void CorrelationRunner::run()
             }
             if (fit.perspective) {
                 record.perspective = true;
+                record.tiltedRms = fit.projective_rms;
                 for (int k = 0; k < 9; k++)
                     record.homography[k] = fit.projective.h[k];
                 double least = 0, most = 0;
@@ -379,6 +400,8 @@ void CorrelationRunner::run()
                     apart = std::max(apart, double(std::hypot(a.x - b.x, a.y - b.y)));
                 }
                 record.perspectiveDeparture = apart;
+                record.plainRms = fit.residual_rms;
+                record.tiltedRms = fit.projective_rms;
             }
             emit progress(1, 1, tr("aligning the two sessions"));
         }

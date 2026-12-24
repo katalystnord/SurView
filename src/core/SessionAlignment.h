@@ -103,6 +103,15 @@ struct SessionAlignmentRecord
     // measured, in target pixels. What tells a tilted camera from a level one
     // in a single run. Negative when the check could not be fitted.
     double perspectiveDeparture = -1.0;
+    // How closely each fit follows the ground, px rms. ⚑ The departure alone
+    // does not show a tilt: from a narrow strip of ground a camera that never
+    // moved departs by 0.2 px across the picture, which is only noise carried
+    // far from where it was fitted.
+    double plainRms = 0.0;
+    double tiltedRms = 0.0;
+    // The tilt was found by the run and not asked for. plainRms is then zero if
+    // no fit without a tilt could be made at all.
+    bool tiltFound = false;
 
     // The run's shape function order, for what a tilt does to first-order
     // subsets.
@@ -144,7 +153,14 @@ QString separateSessionsLabel();
 // The Analysis panel's perspective switch, as it reads there and wherever it
 // is named; and the note beside it, saying what it does or why it cannot.
 QString perspectiveLabel();
-QString perspectiveNote(bool separateSessions, bool groundMarked, bool on);
+QString tiltAutomaticLabel();
+
+// Whether the ground is followed so much better by a camera that tilted that
+// it must have. Twice, measured: with no tilt the two are within 1.1 of each
+// other, and two is about where correcting begins to lower the error, on wide
+// ground (0.05 degrees) and on a narrow strip (0.2 degrees) alike.
+bool groundShowsTilt(double plainRms, double tiltedRms);
+QString perspectiveNote(bool separateSessions, bool groundMarked, bool on, bool automatic);
 
 // The toolbar tool that marks stationary ground (core/Roi.h), as it reads
 // there and wherever the screen names it.

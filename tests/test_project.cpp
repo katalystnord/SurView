@@ -71,6 +71,7 @@ Project sampleProject(const QString &dir)
     // Separate sessions with a tilted camera: both off by default.
     project.settings.separateSessions = true;
     project.settings.perspective = true;
+    project.settings.tiltAutomatic = false;
 
     // Deliberately every field different from its default, so a field the
     // writer forgot cannot pass by coming back as the default it never left.
@@ -213,6 +214,7 @@ private slots:
     void ground_is_kept_from_a_surview_that_would_measure_it();
     void a_known_length_is_kept_from_a_surview_that_would_ignore_it();
     void a_tilted_camera_is_kept_from_a_surview_that_would_fit_a_similarity();
+    void a_project_from_before_tilts_were_looked_for_measures_as_it_did();
 };
 
 void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
@@ -253,6 +255,7 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QCOMPARE(loaded.project.settings.convergence, saved.settings.convergence);
     QCOMPARE(loaded.project.settings.separateSessions, saved.settings.separateSessions);
     QCOMPARE(loaded.project.settings.perspective, saved.settings.perspective);
+    QVERIFY(!loaded.project.settings.tiltAutomatic);
     QCOMPARE(loaded.project.settings.strainEnabled, saved.settings.strainEnabled);
     QCOMPARE(loaded.project.settings.strainRadius, saved.settings.strainRadius);
     QCOMPARE(loaded.project.settings.strainMinPoints, saved.settings.strainMinPoints);
@@ -584,6 +587,46 @@ void TestProject::a_tilted_camera_is_kept_from_a_surview_that_would_fit_a_simila
     const QJsonObject root = QJsonDocument::fromJson(written.readAll()).object();
     QVERIFY2(root[QStringLiteral("version")].toInt() >= 5,
              "a SurView that fits only a similarity would open this file");
+}
+
+void TestProject::a_project_from_before_tilts_were_looked_for_measures_as_it_did()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("sessions.svproj"));
+    Project project = sampleProject(dir.path());
+    project.settings.perspective = false;
+    project.settings.separateSessions = true;
+    project.settings.tiltAutomatic = true;
+    project.otherViews.clear();
+    project.calibrationPath.clear();
+    QVERIFY(project.roi.hasGround());
+    const auto written = [&] {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object()
+                                              : QJsonObject();
+    };
+    // A SurView that would not look for the tilt refuses the file.
+    QVERIFY(saveProject(path, project).isEmpty());
+    QJsonObject root = written();
+    QCOMPARE(root[QStringLiteral("version")].toInt(), 7);
+    QVERIFY(loadProject(path).project.settings.tiltAutomatic);
+
+    // And one that never had the setting did not look.
+    QJsonObject settings = root[QStringLiteral("settings")].toObject();
+    QVERIFY(settings.contains(QStringLiteral("tiltAutomatic")));
+    settings.remove(QStringLiteral("tiltAutomatic"));
+    root[QStringLiteral("settings")] = settings;
+    root[QStringLiteral("version")] = 5;
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QJsonDocument(root).toJson());
+    file.close();
+    QVERIFY(!loadProject(path).project.settings.tiltAutomatic);
+
+    // Where it changes nothing, an older SurView may still open the file.
+    project.settings.separateSessions = false;
+    QVERIFY(saveProject(path, project).isEmpty());
+    QCOMPARE(written()[QStringLiteral("version")].toInt(), 5);
 }
 
 void TestProject::a_project_written_before_shapes_opens_as_the_same_region()

@@ -720,13 +720,25 @@ footer a:hover { color: var(--accent-strong); }
   <p>
     Every run aligned on ground also fits a <strong>perspective</strong>
     move through the same ground, as a check, and the report says how far
-    it departs from the similarity over the region measured: under a
-    thousandth of a pixel on a camera that did not tilt, about 7 px on the
-    test pair. Where that is not small beside the movement being
-    measured, turn on <strong>Camera tilted between the sessions
-    (perspective)</strong>, beneath the sessions switch. The move is then
-    fitted as a homography, and the report gives its scale as a range
-    across the region measured, with the homography itself.
+    it departs from the similarity over the region measured, and how closely
+    each of the two follows the ground. When the perspective follows it more
+    than twice as closely, the camera must have tilted, and SurView uses that
+    fit and says so. The report then gives the scale as a range across the
+    region measured, with the homography itself.
+  </p>
+  <p>
+    The departure alone is no proof of a tilt. With the ground marked all
+    round, a camera that did not tilt departs by about a thousandth of a
+    pixel; with only a narrow strip at one side it departed by 0.2 px across
+    a simulated picture, all of it noise. Mark ground on more than one side
+    of the specimen where you can.
+  </p>
+  <p>
+    <strong>Correct for a tilted camera when the ground shows one</strong>,
+    beneath the sessions switch, turns this off. <strong>Camera tilted
+    between the sessions (perspective)</strong> uses the perspective fit
+    whatever the ground shows. A project saved before SurView looked for
+    tilts opens with the first one off, and measures as it did.
   </p>
   <ul>
     <li>

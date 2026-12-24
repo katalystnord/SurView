@@ -42,7 +42,12 @@ constexpr const char *kMagic = "SurView DIC project";
 // VIEWS and a calibration. A version 5 SurView would open it as the first
 // camera's alone and measure in pixels what was measured in millimeters. A
 // project with one camera is still written as version 5, which it is.
-constexpr int kVersion = 6;
+//
+// 7 since 2026-12-24, and only for one camera with separate sessions on ground
+// and CorrelationSettings::tiltAutomatic: a version 5 SurView would measure a
+// tilted camera's pictures as if it had not tilted.
+constexpr int kVersion = 7;
+constexpr int kVersionTwoCameras = 6;
 constexpr int kVersionOneCamera = 5;
 
 QString hashOf(const QString &path)
@@ -107,7 +112,11 @@ QString saveProject(const QString &path, const Project &project)
     QJsonObject root;
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
-    root[QStringLiteral("version")] = oneCamera ? kVersionOneCamera : kVersion;
+    root[QStringLiteral("version")] = !oneCamera ? kVersionTwoCameras
+        : project.settings.separateSessions && project.settings.tiltAutomatic
+                && !project.settings.perspective && project.roi.hasGround()
+            ? kVersion
+            : kVersionOneCamera;
 
     if (!project.referencePath.isEmpty())
         root[QStringLiteral("reference")] = imageEntry(base, project.referencePath);

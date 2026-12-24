@@ -78,6 +78,10 @@
 // first; the overlap, or the known length's ends inside, never recorded; each
 // of the three report lines removed.
 //
+// A tilt found without being asked for (2026-12-24), each red here: never looked
+// for, taken from the check instead of fitted afresh, and any fit that follows
+// the ground better at all, not twice as closely, taken for a tilt.
+//
 // A camera that also tilted (2026-10-17), each run and reverted, each red here:
 // the setting never handed to the engine; the similarity used though the
 // homography was fitted (4.4 px out); no refusal without ground; the scale
@@ -231,6 +235,7 @@ CorrelationSettings tilted(bool perspective, int shapeOrder)
     CorrelationSettings s = settings();
     s.separateSessions = true;
     s.perspective = perspective;
+    s.tiltAutomatic = false;   // what is asked for, and nothing found
     s.shapeOrder = shapeOrder;
     return s;
 }
@@ -302,6 +307,8 @@ private slots:
     void ground_too_narrow_for_a_subset_is_refused_saying_why();
     void a_tilted_camera_is_measured_through_the_perspective_fit_on_ground();
     void a_tilted_camera_fitted_as_a_similarity_is_said_in_pixels();
+    void a_tilt_is_found_and_corrected_without_being_asked_for();
+    void a_level_camera_is_not_called_tilted_from_a_narrow_strip_of_ground();
     void first_order_subsets_under_a_tilt_are_cautioned();
     void perspective_without_ground_is_refused_saying_why();
 };
@@ -957,6 +964,64 @@ void TestSeparateSessions::a_tilted_camera_fitted_as_a_similarity_is_said_in_pix
     QVERIFY2(level.result.alignment.perspectiveDeparture >= 0
                  && level.result.alignment.perspectiveDeparture < 0.01,
              qPrintable(QString::number(level.result.alignment.perspectiveDeparture)));
+}
+
+void TestSeparateSessions::a_tilt_is_found_and_corrected_without_being_asked_for()
+{
+    CorrelationSettings s = tilted(false, 2);
+    s.tiltAutomatic = true;
+    const auto on = [&](const char *target) {
+        return runWith(s, withGround(specimenRegion()), QStringLiteral("session_reference.tif"),
+                       QString::fromLatin1(target));
+    };
+    const Outcome found = on("session_tilted_target.tif");
+    QVERIFY2(found.failure.isEmpty(), qPrintable(found.failure));
+    const SessionAlignmentRecord &a = found.result.alignment;
+    QVERIFY(a.perspective && a.tiltFound);
+    QVERIFY(groundShowsTilt(a.plainRms, a.tiltedRms));
+    const QString report = alignmentReport(a).join(QLatin1Char('\n'));
+    QVERIFY2(report.contains(QStringLiteral("SurView found the tilt from the ground")),
+             qPrintable(report));
+
+    // Exactly the run that asks for it.
+    const Outcome asked = runWith(tilted(true, 2), withGround(specimenRegion()),
+                                  QStringLiteral("session_reference.tif"),
+                                  QStringLiteral("session_tilted_target.tif"));
+    QVERIFY(!asked.result.alignment.tiltFound);
+    for (int k = 0; k < 9; k++)
+        QVERIFY(std::abs(a.homography[k] - asked.result.alignment.homography[k])
+                < 1e-3 * std::max(1.0, std::abs(a.homography[k])));
+
+    const Outcome level = on("session_target.tif");
+    QVERIFY2(level.failure.isEmpty(), qPrintable(level.failure));
+    QVERIFY(!level.result.alignment.perspective && !level.result.alignment.tiltFound);
+    QVERIFY(alignmentReport(level.result.alignment).join(QLatin1Char(' ')).contains(
+        QStringLiteral("they show no tilt")));
+
+    // With no ground there is nothing to find it from, and nothing to refuse.
+    const Outcome bare = runWith(s, specimenRegion(), QStringLiteral("session_reference.tif"),
+                                 QStringLiteral("session_target.tif"));
+    QVERIFY2(bare.failure.isEmpty(), qPrintable(bare.failure));
+    QVERIFY(!bare.result.alignment.perspective);
+}
+
+void TestSeparateSessions::a_level_camera_is_not_called_tilted_from_a_narrow_strip_of_ground()
+{
+    // The figures of a camera that never tilted, on a strip 90 px wide at the
+    // side of a 720 px picture: 0.18 px of departure, and no better a fit.
+    SessionAlignmentRecord record;
+    record.fittedOn = SessionAlignmentRecord::Ground;
+    record.targetWidth = 720;
+    record.targetHeight = 560;
+    record.perspectiveDeparture = 0.1823;
+    record.plainRms = 0.0068;
+    record.tiltedRms = 0.0066;
+    const QString report = alignmentReport(record).join(QLatin1Char(' '));
+    QVERIFY2(report.contains(QStringLiteral("they show no tilt"))
+                 && !report.contains(QStringLiteral("The camera tilted")), qPrintable(report));
+
+    QVERIFY(!groundShowsTilt(0.0108, 0.0059));   // 0.05 degrees: not yet worth it
+    QVERIFY(groundShowsTilt(0.0186, 0.0078));    // 0.2 degrees on the strip
 }
 
 void TestSeparateSessions::first_order_subsets_under_a_tilt_are_cautioned()

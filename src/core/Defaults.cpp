@@ -165,6 +165,7 @@ QVector<SettingLine> settingLines(const RunDefaults &defaults)
         {reference, separateSessionsLabel(), onOff(s.separateSessions),
          onOff(o.separateSessions)},
         {reference, perspectiveLabel(), onOff(s.perspective), onOff(o.perspective)},
+        {reference, tiltAutomaticLabel(), onOff(s.tiltAutomatic), onOff(o.tiltAutomatic)},
         {reference, QObject::tr("Re-anchor the reference when tracking degrades"),
          onOff(p.enabled), onOff(op.enabled)},
         {reference, QObject::tr("Correlation a point must keep"),
@@ -200,6 +201,7 @@ QJsonObject correlationSettingsToJson(const CorrelationSettings &s)
     settings[QStringLiteral("minValidShare")] = s.minValidShare;
     settings[QStringLiteral("separateSessions")] = s.separateSessions;
     settings[QStringLiteral("perspective")] = s.perspective;
+    settings[QStringLiteral("tiltAutomatic")] = s.tiltAutomatic;
     settings[QStringLiteral("strainEnabled")] = s.strainEnabled;
     settings[QStringLiteral("strainRadius")] = s.strainRadius;
     settings[QStringLiteral("strainMinPoints")] = s.strainMinPoints;
@@ -227,6 +229,9 @@ CorrelationSettings correlationSettingsFromJson(const QJsonObject &settings)
     s.separateSessions =
         settings[QStringLiteral("separateSessions")].toBool(s.separateSessions);
     s.perspective = settings[QStringLiteral("perspective")].toBool(s.perspective);
+    // ⚑ Absent beside separate sessions means a file from before it existed,
+    // whose runs did not look for a tilt; opened, it must measure as it did.
+    s.tiltAutomatic = settings[QStringLiteral("tiltAutomatic")].toBool(!s.separateSessions);
     s.strainEnabled = settings[QStringLiteral("strainEnabled")].toBool(s.strainEnabled);
     s.strainRadius = settings[QStringLiteral("strainRadius")].toDouble(s.strainRadius);
     s.strainMinPoints = settings[QStringLiteral("strainMinPoints")].toInt(s.strainMinPoints);

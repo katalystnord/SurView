@@ -77,6 +77,11 @@ struct CorrelationSettings
     // for it with no ground marked is refused. Off by default.
     bool   perspective = false;
 
+    // The same fit, turned on by the run itself where the ground marked shows
+    // that the camera tilted (groundShowsTilt(), core/SessionAlignment.h), and
+    // said in the report. Without ground it does nothing.
+    bool   tiltAutomatic = true;
+
     // --- the second pass at points that failed ------------------------------
     // How forgiving the run is about repairing points the first solve could not
     // measure well. On by default; see core/Recovery.h for why, and for why

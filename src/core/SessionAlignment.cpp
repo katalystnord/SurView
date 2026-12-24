@@ -118,6 +118,15 @@ QStringList alignmentReport(const SessionAlignmentRecord &alignment)
                      .arg(h[0], 0, 'g', 9).arg(h[1], 0, 'g', 9).arg(h[2], 0, 'g', 9)
                      .arg(h[3], 0, 'g', 9).arg(h[4], 0, 'g', 9).arg(h[5], 0, 'g', 9)
                      .arg(h[6], 0, 'g', 9).arg(h[7], 0, 'g', 9);
+        if (alignment.tiltFound) {
+            lines << (alignment.plainRms > 0.0
+                          ? tr("SurView found the tilt from the ground: without it the fit "
+                               "misses the ground by %1 px rms, with it by %2 px.")
+                                .arg(alignment.plainRms, 0, 'f', 4)
+                                .arg(alignment.tiltedRms, 0, 'f', 4)
+                          : tr("SurView found the tilt from the ground: without it no fit "
+                               "could be made."));
+        }
     } else {
         lines << tr("Target from a separate session (%1 x %2 px), aligned on %3: scale "
                     "%4, turned %5 degrees, shifted (%6, %7) px.")
@@ -138,15 +147,17 @@ QStringList alignmentReport(const SessionAlignmentRecord &alignment)
                  .arg(alignment.residualRms, 0, 'f', 4);
     if (alignment.fittedOn == SessionAlignmentRecord::Ground) {
         if (!alignment.perspective && alignment.perspectiveDeparture >= 0) {
-            // Always given on ground, so a level camera is seen to be level: the
-            // reader judges the number against the movement measured rather than
-            // against a threshold invented here.
+            // Always given on ground, so a level camera is seen to be level.
             lines << tr("A perspective fit through the same ground departs from this one "
-                        "by up to %1 px over the region measured. Where that is not small "
-                        "beside the movement being measured, the camera tilted between the "
-                        "sessions: \"%2\" in the Reference section fits the tilt.")
+                        "by up to %1 px over the region measured, and misses the ground by "
+                        "%2 px rms where this one misses it by %3 px.")
                          .arg(alignment.perspectiveDeparture, 0, 'f', 3)
-                         .arg(perspectiveLabel());
+                         .arg(alignment.tiltedRms, 0, 'f', 4)
+                         .arg(alignment.plainRms, 0, 'f', 4)
+                  << (groundShowsTilt(alignment.plainRms, alignment.tiltedRms)
+                          ? tr("The camera tilted between the sessions: \"%1\" in the "
+                               "Reference section fits the tilt.").arg(perspectiveLabel())
+                          : tr("Following it about equally well, they show no tilt."));
         }
         if (alignment.perspective && alignment.shapeOrder < 2) {
             // The figures are the tilted test pair's, held to the run by
@@ -274,7 +285,17 @@ QString perspectiveLabel()
     return tr("Camera tilted between the sessions (perspective)");
 }
 
-QString perspectiveNote(bool separateSessions, bool groundMarked, bool on)
+QString tiltAutomaticLabel()
+{
+    return tr("Correct for a tilted camera when the ground shows one");
+}
+
+bool groundShowsTilt(double plainRms, double tiltedRms)
+{
+    return plainRms > 2.0 * tiltedRms;
+}
+
+QString perspectiveNote(bool separateSessions, bool groundMarked, bool on, bool automatic)
 {
     if (!separateSessions)
         return QString();
@@ -287,6 +308,11 @@ QString perspectiveNote(bool separateSessions, bool groundMarked, bool on)
         return tr("On: the camera move is fitted as a homography on the ground, so a "
                   "camera that tilted, and sees the scene larger at one side than the "
                   "other, is described. Use the second-order shape function with it.");
+    }
+    if (automatic) {
+        return tr("The camera move is a scale, a turn and a shift, unless the ground shows "
+                  "that the camera also tilted. The run report says which was used, and why. "
+                  "Use the second-order shape function if it tilted.");
     }
     return tr("Off: the camera move is a scale, a turn and a shift. The run report says "
               "how far a perspective fit through the same ground departs from it.");

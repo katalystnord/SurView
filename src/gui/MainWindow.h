@@ -483,6 +483,7 @@ private:
     QCheckBox *m_separateSessions = nullptr;
     NoteLabel *m_separateSessionsNote = nullptr;
     QCheckBox *m_perspective = nullptr;
+    QCheckBox *m_tiltAutomatic = nullptr;
     NoteLabel *m_perspectiveNote = nullptr;
     NoteLabel *m_reanchorUnavailable = nullptr;
 
