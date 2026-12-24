@@ -3426,7 +3426,10 @@ void TestWorkspaceWalkthrough::forces_are_typed_or_pasted_for_each_frame_and_exp
     QVERIFY(somethingOnScreenSays(&window, QStringLiteral("already at 5 N")));
     // However many lines the note wraps to, the chart stays inside the panel.
     // (Red with a plain QLabel for the note, 2026-12-24.)
+    // 226 px is the height the panel gets where the fonts are other ones; there it
+    // failed, on GitHub's machine, with a chart that refused to go under 140 px.
     plot->parentWidget()->setMaximumWidth(420);
+    plot->setMaximumHeight(226);
     QTest::qWait(50);
     auto *view = plot->findChild<QVTKOpenGLNativeWidget *>();
     QVERIFY2(view->geometry().bottom() < plot->height(),

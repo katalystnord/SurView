@@ -43,6 +43,7 @@ the idiom of the field, and these are what we do not have yet:
   .dmg needs signing and notarisation).
 - ~~**Stereo and 3D.**~~ Built 2026-12-24 for two calibrated cameras, with a view of
   the surface that can be turned (*Stereo and 3D* below).
+- ~~**Volumes.**~~ Built 2026-12-24 for two CT scans (*Volumetric DVC* below).
 - ~~**A line probe.**~~ Built 2026-10-10: Line Probe on the toolbar.
 - **Image acquisition.** iCorrVision has a frame grabber and drives the
   camera. Out of scope for now, noted because it is a real difference.
@@ -1249,42 +1250,26 @@ as a backlog with everything in it.
   displacement). This is the only entry that measures the inside, and it is
   the only one where "3D" is the whole truth rather than a convention.
 
-  The engine carries real building blocks, checked rather than assumed:
-  `Image3D` loads a volume from a binary file or a multi-page TIFF, `POI3D`
-  carries a 3D deformation vector and a six-component 3D strain vector, there
-  is a `DVC` base class beside `DIC`, and `examples/dvc/` ships working
-  demos with real volume data (`al_foam4_0.bin`, a torus set) driven through
-  FFTCC plus ICGN, and a strain example. Upstream's own GUI already exposes
-  DVC, which tells us the library APIs are sufficient for a real workflow.
+  **Built 2026-12-24**: *Analysis > Measure Inside a Specimen*, manual chapter 20.
+  Volumes from a TIFF of many pages, a file for each slice, or the engine's `.bin`;
+  a box; the whole shift found first; second tries from the neighbors; strain in
+  six components; a noise floor; three linked slices with the map over them; `.vtu`.
+  On the engine's own foam scans it gives the published answer to six decimals.
 
-  What is missing is ours, and it is more than the other entries need:
+  Not there, in rough order of use:
 
-  1. **Volume data in, with provenance.** Today the record pillar describes
-     2D images. A CT reconstruction is a stack or a volume file with its own
-     voxel spacing, bit depth and orientation conventions, and getting that
-     wrong is the volumetric version of the row-order trap: a volume read
-     with the wrong axis order gives a field that looks plausible and is
-     transposed. Formats worth supporting: multi-page TIFF and raw binary
-     (what the engine already reads), and probably DICOM, which is what a
-     scanner actually emits.
-  2. **A 3D region of interest.** A polygon with holes does not generalise to
-     a volume. This wants a box, or a mask volume, and the honest version of
-     "the subset must lie wholly inside the data" in three dimensions.
-  3. **A volume renderer.** VTK does this well and is already a dependency,
-     but showing a displacement field INSIDE a solid is a genuinely different
-     visualisation problem from drawing one on a photograph: slices, clipping
-     planes, isosurfaces, and the same care about never letting an unmeasured
-     voxel render as a measured zero.
-  4. **Cost.** A volume is not an image. A 1000-cubed volume is a billion
-     voxels, and a correlation over it is a different order of computation
-     from a 2D field. The chunked-progress-and-cancel trick still applies,
-     but memory does not: the engine's DVC API takes resident volumes.
-
-  Sequenced after stereo, for the same reason multi-view is: it reuses the
-  N-view project model, the calibration screen has nothing to do with it, and
-  the 3D view it needs is a superset of the one stereo builds. Worth writing
-  down now because it changes one decision early, exactly as multi-view did:
-  the record pillar should not assume an image is two-dimensional.
+  - **DICOM**, which is what many scanners write. It would be a new dependency; a
+    scan saved as TIFF does meanwhile.
+  - **Volumes larger than memory.** 24 bytes for each voxel of a pair of equal
+    scans while it measures: 24 GB for 1000 cubed.
+  - **More than two scans in one run**, and force and time on them.
+  - **A turned specimen, found first as such.** The shift is found on the whole
+    volume; a turn is reached from the middle outward by the second tries, which
+    needs the middle to be found.
+  - **Speed.** The solver is the natural next one for the graphics card after the
+    2D one.
+  - A mask in place of a box, voxels that are not cubes, and saving the set-up with
+    a project.
 
 - **Multi-view 3D from ONE camera, for slow or static tests.** David's, and the
   qualifier is the whole idea: stereo needs two synchronised cameras only
@@ -1471,6 +1456,9 @@ as a backlog with everything in it.
   the rest most change nothing observable; still untested is a feature fit with
   exactly the least number of features. Run other engine files with
   `tools/mutants.py --engine --files ... --tests REGEX`.
+  A second sample the same day, over the 2D solver, uncertainty, alignment, the
+  photograph reader, strain and the neighbor fit: 44 viable, 24 noticed, 26 after
+  cases for three things that were right and untested.
 - **Threads, 2026-12-24.** All 31 engine tests run clean under the thread
   sanitizer, which does report a planted race. It needs clang with libomp and
   its archer library, and `TSAN_OPTIONS=ignore_noninstrumented_modules=1`: with

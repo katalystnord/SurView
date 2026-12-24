@@ -206,6 +206,7 @@ PARTS = [
         ("lighting-and-imaging", "17. Lighting and imaging"),
         ("calibrating-two-cameras", "18. Calibrating two cameras"),
         ("measuring-with-two-cameras", "19. Measuring with two cameras"),
+        ("inside-a-specimen", "20. Measuring inside a specimen"),
     ]),
     ("appendix", "Appendix", None),
 ]
@@ -332,9 +333,7 @@ index_body = """
       movement using two calibrated cameras, is Chapters 18 and 19, and what
       the rest says about patterns, subsets, strain and trust holds for it
       too. <strong>Volumetric DVC</strong>, which correlates through the
-      inside of a solid from tomography data, is on
-      <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">the roadmap</a>
-      and has no workflow in the application yet.
+      inside of a solid from tomography data, is Chapter 20.
       <a href="part-1-what-dic-measures.html#two-dimensional-and-three">Chapter 1
       explains the difference</a>, because it decides which questions a
       measurement can answer at all.
@@ -511,8 +510,7 @@ part1_body = """
     One camera looks squarely at a flat, or nearly flat, surface, and
     measures how that surface moves <em>parallel to the image plane</em>:
     two components of displacement, in-plane, at every point. This is what
-    everything else in this manual describes, and what SurView measures
-    today.
+    this manual describes unless a chapter says otherwise.
   </p>
   <p>
     Its limitation is exactly its definition: it cannot see movement
@@ -555,15 +553,9 @@ part1_body = """
   <div class="callout warn">
     <p class="callout-label">Which one this manual covers</p>
     <p>
-      <strong>Two-dimensional DIC only.</strong> That is what SurView
-      measures today, and the rest of this manual is written for it
-      throughout. Stereo and volumetric correlation are both real,
-      tracked work on
-      <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">the roadmap</a>
-      - the correlation engine underneath SurView already carries much of
-      what each needs - but neither can be measured in the application yet,
-      and a chapter describing a screen that does not exist would be worse
-      than an honest gap. Read anything here about displacement, strain,
+      <strong>All three, but mostly the first.</strong> Two cameras are
+      Chapters 18 and 19, and volumes are Chapter 20. Everything else is
+      written for one camera: read anything there about displacement, strain,
       or reliability as in-plane unless it says otherwise.
     </p>
   </div>
@@ -2739,6 +2731,102 @@ part5_body = """
     never located on the reference has no position and is not in the file,
     which says how many there were.</li>
   </ul>
+
+  <h1 id="inside-a-specimen">20. Measuring inside a specimen</h1>
+  <p class="lede">
+    Two CT scans of the same specimen, before and after it was loaded, show
+    how the material moved inside. What Chapter 1 says about squares of a
+    photograph is done here with cubes of a scan.
+  </p>
+  <div class="status-note">
+    Tried on simulated scans, whose answer is known exactly, and on real scans
+    of an aluminum foam that come with the engine, where it gives the engine's
+    published answer.
+  </div>
+
+  <h2>What to give it</h2>
+  <p>
+    Choose <strong>Measure Inside a Specimen</strong> in the Analysis menu.
+    Open the reference volume, then the second one. A volume is either one TIFF
+    file with a page for each slice, or all its slice files chosen at once;
+    slice files are put in the order of the numbers in their names. The two
+    scans may differ in size, but not in how large a voxel is.
+  </p>
+  <p>
+    <strong>Look at all three slices before measuring.</strong> x runs along a
+    row of a slice, y down its rows, and z from slice to slice. A scan stored
+    with its axes in another order is measured just as readily, and the answer
+    is then about the wrong directions.
+  </p>
+
+  <h2>Choosing the cube and the box</h2>
+  <p>
+    The white square in the slices is the cube followed at each point. It has
+    to hold structure: grains, pores, fibers, particles. Where it holds
+    only empty pore or plain material there is nothing to follow, and the point
+    comes back as not measured. In the foam, cubes of radius 15 were found again
+    at two points in three, and cubes of radius 30, wider than a pore, at every
+    one tried. The price is the usual one: a larger cube averages over more of
+    the material.
+  </p>
+  <p>
+    Draw a box around the specimen to leave out the air around it.
+    <strong>Draw the Box</strong> sets two directions at a time; drag over one
+    slice, then over another. Time grows with the number of points and with the
+    cube's volume: twice the radius is eight times the work, and half the grid step
+    is eight times the points.
+  </p>
+
+  <h2>What it does</h2>
+  <ul>
+    <li>It first finds how far the whole specimen was moved, because nobody
+    puts it back in the scanner exactly where it was.</li>
+    <li>It then follows each cube, to a small part of a voxel.</li>
+    <li>Points that failed are tried again, starting from where their neighbors
+    went, round after round. That is how a specimen that was also turned is
+    measured out to its corners.</li>
+    <li>A point found far from where the points right around it went is tried
+    again, and set aside if it stays there. Material that repeats itself can be
+    found again in the wrong place, and correlate well there.</li>
+  </ul>
+
+  <h2>Reading the result</h2>
+  <ul>
+    <li><strong>Where the scan shows through the colors, nothing was
+    measured.</strong> Each colored square is one point.</li>
+    <li><strong>Leave out the average movement</strong> takes away how far the
+    whole specimen was carried, which says where it was put and nothing about
+    the material.</li>
+    <li><strong>The noise floor</strong> is the spread to expect from noise
+    alone, worked out for each point from what is left between its two cubes. On
+    simulated scans with noise it agreed with the real spread. It knows nothing
+    of the scanner's geometry.</li>
+    <li><strong>Strain</strong> is fitted over the points within the strain
+    radius, as in Chapter 2, and given in all six directions, shear as tensor
+    components. The Green-Lagrange form is the default here, because a
+    specimen put back is always turned a little and the linear form reads a turn
+    as strain.</li>
+  </ul>
+
+  <div class="callout warn">
+    <p class="callout-label">A scanner is not a ruler</p>
+    <p>
+      If the scanner magnifies a little more the second time, every direction
+      reads as stretched by the same amount, and nothing in the two volumes tells
+      that from real swelling. Scan the unloaded specimen twice, taking it
+      out in between, and measure one scan against the other. What that shows is
+      the least your real measurement can be trusted to.
+    </p>
+  </div>
+
+  <h2>Saving</h2>
+  <p>
+    <strong>Save Result</strong> writes a <code>.vtu</code> file for ParaView, with
+    every map at every point, not a number where nothing was measured, and both
+    scans named by their SHA-256. Lengths are in voxels. If you enter the
+    voxel's side, it is written beside them, and the readout gives millimeters
+    too.
+  </p>
 
   {nav}
 </main>

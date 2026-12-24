@@ -103,6 +103,12 @@ add_library(surview_core STATIC
     core/DisplacementArrows.h
     core/ViewFit.cpp
     core/ViewFit.h
+    core/Volume.cpp
+    core/Volume.h
+    core/VolumeCorrelation.cpp
+    core/VolumeCorrelation.h
+    core/VolumeExport.cpp
+    core/VolumeExport.h
     core/StrainFit.cpp
     core/StrainFit.h
 )
@@ -125,6 +131,10 @@ add_library(surview_gui STATIC
     gui/MainWindow.h
     gui/CalibrationWindow.cpp
     gui/CalibrationWindow.h
+    gui/SliceView.cpp
+    gui/SliceView.h
+    gui/VolumeWindow.cpp
+    gui/VolumeWindow.h
     gui/DotPicture.cpp
     gui/DotPicture.h
     gui/CollapsibleSection.cpp

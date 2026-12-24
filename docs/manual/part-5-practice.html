@@ -197,6 +197,7 @@ footer a:hover { color: var(--accent-strong); }
 <li><a href="part-5-practice.html#lighting-and-imaging" class="current">17. Lighting and imaging</a></li>
 <li><a href="part-5-practice.html#calibrating-two-cameras" class="current">18. Calibrating two cameras</a></li>
 <li><a href="part-5-practice.html#measuring-with-two-cameras" class="current">19. Measuring with two cameras</a></li>
+<li><a href="part-5-practice.html#inside-a-specimen" class="current">20. Measuring inside a specimen</a></li>
 </ol>
 <div class="toc-label">Reference</div><ol>
 <li><a href="appendix.html">Appendix</a></li>
@@ -719,6 +720,102 @@ footer a:hover { color: var(--accent-strong); }
     never located on the reference has no position and is not in the file,
     which says how many there were.</li>
   </ul>
+
+  <h1 id="inside-a-specimen">20. Measuring inside a specimen</h1>
+  <p class="lede">
+    Two CT scans of the same specimen, before and after it was loaded, show
+    how the material moved inside. What Chapter 1 says about squares of a
+    photograph is done here with cubes of a scan.
+  </p>
+  <div class="status-note">
+    Tried on simulated scans, whose answer is known exactly, and on real scans
+    of an aluminum foam that come with the engine, where it gives the engine's
+    published answer.
+  </div>
+
+  <h2>What to give it</h2>
+  <p>
+    Choose <strong>Measure Inside a Specimen</strong> in the Analysis menu.
+    Open the reference volume, then the second one. A volume is either one TIFF
+    file with a page for each slice, or all its slice files chosen at once;
+    slice files are put in the order of the numbers in their names. The two
+    scans may differ in size, but not in how large a voxel is.
+  </p>
+  <p>
+    <strong>Look at all three slices before measuring.</strong> x runs along a
+    row of a slice, y down its rows, and z from slice to slice. A scan stored
+    with its axes in another order is measured just as readily, and the answer
+    is then about the wrong directions.
+  </p>
+
+  <h2>Choosing the cube and the box</h2>
+  <p>
+    The white square in the slices is the cube followed at each point. It has
+    to hold structure: grains, pores, fibers, particles. Where it holds
+    only empty pore or plain material there is nothing to follow, and the point
+    comes back as not measured. In the foam, cubes of radius 15 were found again
+    at two points in three, and cubes of radius 30, wider than a pore, at every
+    one tried. The price is the usual one: a larger cube averages over more of
+    the material.
+  </p>
+  <p>
+    Draw a box around the specimen to leave out the air around it.
+    <strong>Draw the Box</strong> sets two directions at a time; drag over one
+    slice, then over another. Time grows with the number of points and with the
+    cube's volume: twice the radius is eight times the work, and half the grid step
+    is eight times the points.
+  </p>
+
+  <h2>What it does</h2>
+  <ul>
+    <li>It first finds how far the whole specimen was moved, because nobody
+    puts it back in the scanner exactly where it was.</li>
+    <li>It then follows each cube, to a small part of a voxel.</li>
+    <li>Points that failed are tried again, starting from where their neighbors
+    went, round after round. That is how a specimen that was also turned is
+    measured out to its corners.</li>
+    <li>A point found far from where the points right around it went is tried
+    again, and set aside if it stays there. Material that repeats itself can be
+    found again in the wrong place, and correlate well there.</li>
+  </ul>
+
+  <h2>Reading the result</h2>
+  <ul>
+    <li><strong>Where the scan shows through the colors, nothing was
+    measured.</strong> Each colored square is one point.</li>
+    <li><strong>Leave out the average movement</strong> takes away how far the
+    whole specimen was carried, which says where it was put and nothing about
+    the material.</li>
+    <li><strong>The noise floor</strong> is the spread to expect from noise
+    alone, worked out for each point from what is left between its two cubes. On
+    simulated scans with noise it agreed with the real spread. It knows nothing
+    of the scanner's geometry.</li>
+    <li><strong>Strain</strong> is fitted over the points within the strain
+    radius, as in Chapter 2, and given in all six directions, shear as tensor
+    components. The Green-Lagrange form is the default here, because a
+    specimen put back is always turned a little and the linear form reads a turn
+    as strain.</li>
+  </ul>
+
+  <div class="callout warn">
+    <p class="callout-label">A scanner is not a ruler</p>
+    <p>
+      If the scanner magnifies a little more the second time, every direction
+      reads as stretched by the same amount, and nothing in the two volumes tells
+      that from real swelling. Scan the unloaded specimen twice, taking it
+      out in between, and measure one scan against the other. What that shows is
+      the least your real measurement can be trusted to.
+    </p>
+  </div>
+
+  <h2>Saving</h2>
+  <p>
+    <strong>Save Result</strong> writes a <code>.vtu</code> file for ParaView, with
+    every map at every point, not a number where nothing was measured, and both
+    scans named by their SHA-256. Lengths are in voxels. If you enter the
+    voxel's side, it is written beside them, and the readout gives millimeters
+    too.
+  </p>
 
   <div class="chapter-nav">
 <a class="prev" href="part-4-beyond-one-field.html"><small>Previous</small>Part IV: Beyond one field</a>

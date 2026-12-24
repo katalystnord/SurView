@@ -36,6 +36,7 @@ class QThread;
 class QTreeWidget;
 class QTreeWidgetItem;
 class CalibrationWindow;
+class VolumeWindow;
 class ComparisonWindow;
 class SurfaceWindow;
 class FlipWindow;
@@ -582,6 +583,7 @@ private:
     // Built on first use and kept, so a reader who closes it and opens it again
     // gets the same window rather than a second one.
     CalibrationWindow *m_calibration = nullptr;
+    VolumeWindow *m_volumes = nullptr;
     ComparisonWindow *m_comparison = nullptr;
     SurfaceWindow *m_surface = nullptr;
     // The reference and the target of the frame on screen, one over the other.

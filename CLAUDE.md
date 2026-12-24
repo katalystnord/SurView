@@ -1181,6 +1181,29 @@ shape, and no other picture may have them.
 - There is no stereo rig: test on `tests/stereo_photos.h` and on the engine's
   published pairs in `examples/3d_dic`.
 
+### Measuring inside a specimen (2026-12-24)
+
+*Analysis > Measure Inside a Specimen*: `core/Volume.h` (reading),
+`core/VolumeCorrelation.h` (everything measured, no screen), `core/VolumeExport.h`,
+`gui/VolumeWindow` over `gui/SliceView`. A window of its own: nothing in the
+workspace has a third direction. Manual chapter 20.
+
+- ⚑ **A repeating material is found again in the wrong place, and correlates
+  there** (up to 0.83, 17 voxels off, in a test), so correlation cannot tell. A point more
+  than half a subset radius from the median movement of those right around it is tried
+  again from its neighbors, and set aside and counted if it stays.
+- ⚑ **Air and noise converge too**, so there is a least correlation, 0.5.
+- **Strain only where ten points lie within the radius.** The engine takes the
+  nearest ones however far off; here that is no strain.
+- **Green-Lagrange is the default here**, unlike for photographs: a specimen put
+  back in a scanner is always turned.
+- **The noise floor is ours, not the engine's**: from 1 - ZNCC and the gradient of
+  the reference cube. 0.0113 stated against 0.0114 found.
+- A second try is made only where a neighbor became reliable since the last one:
+  the same field to the last digit, a fifth faster on the foam.
+- ⚑ The map is drawn on the reference volume only, and half a step past the outermost
+  points it ends.
+
 ### The field leaving the application (2026-08-19)
 
 `Export Results (.vtu)` writes the measured field as a VTK unstructured grid,

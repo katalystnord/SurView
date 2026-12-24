@@ -3,6 +3,7 @@
 #include "CollapsibleSection.h"
 #include "NoteLabel.h"
 #include "CalibrationWindow.h"
+#include "VolumeWindow.h"
 #include "ComparisonWindow.h"
 #include "FlipWindow.h"
 #include "SurfaceWindow.h"
@@ -665,6 +666,17 @@ void MainWindow::createMenus()
         m_calibration->show();
         m_calibration->raise();
         m_calibration->activateWindow();
+    });
+    QAction *inside = analysisMenu->addAction(tr("Measure Inside a Specimen…"));
+    inside->setStatusTip(tr("Movement and strain of the material's interior, from two CT volumes"));
+    connect(inside, &QAction::triggered, this, [this] {
+        if (!m_volumes) {
+            m_volumes = new VolumeWindow(this);
+            connect(m_volumes, &VolumeWindow::said, this, [this](const QString &what) { log(what); });
+        }
+        m_volumes->show();
+        m_volumes->raise();
+        m_volumes->activateWindow();
     });
 
     QMenu *helpMenu = menuBar()->addMenu(tr("&Help"));

@@ -1,0 +1,439 @@
+// Volumes read, and the movement inside a specimen measured from two of them,
+// against movements known exactly.
+//
+// NEGATIVE CHECKS (2026-12-24), each turned a case here red: slices left in the
+// order given; one slice taken for a volume; two components of the whole shift
+// swapped; second tries for one round only; a point kept that its neighbors contradict; strain from
+// points outside the radius; the linear form for the other; two shears swapped; no
+// least correlation; the noise floor from all three gradients; a cell's corners out
+// of order; strain arrays in a file of a run without strain; a failed write not
+// noticed.
+#include "core/VolumeCorrelation.h"
+#include "core/VolumeExport.h"
+#include "volume_scans.h"
+
+#include <vtkCell.h>
+#include <vtkFieldData.h>
+#include <vtkNew.h>
+#include <vtkPointData.h>
+#include <vtkStringArray.h>
+#include <vtkUnstructuredGrid.h>
+#include <vtkXMLUnstructuredGridReader.h>
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <opencv2/imgcodecs.hpp>
+
+namespace {
+
+constexpr std::array<int, 3> kSize{72, 66, 60};    // no two sides alike
+
+// A stretch, a turn and a shift, about the middle: every term lopsided.
+struct Motion
+{
+    double f[3][3] = {{1.012, -0.071, 0.004}, {0.067, 0.994, -0.049}, {-0.006, 0.053, 1.005}};
+    Place shift{2.3, -1.4, 0.6};
+    Place middle{36, 33, 30};
+
+    Place to(Place p) const
+    {
+        Place q;
+        for (int i = 0; i < 3; i++) {
+            q[size_t(i)] = middle[size_t(i)] + shift[size_t(i)];
+            for (int j = 0; j < 3; j++)
+                q[size_t(i)] += f[i][j] * (p[size_t(j)] - middle[size_t(j)]);
+        }
+        return q;
+    }
+    Place from(Place q) const
+    {
+        const cv::Matx33d inverse = cv::Matx33d(&f[0][0]).inv();
+        const cv::Vec3d p = inverse * cv::Vec3d(q[0] - middle[0] - shift[0], q[1] - middle[1] - shift[1],
+                                                q[2] - middle[2] - shift[2]);
+        return {p[0] + middle[0], p[1] + middle[1], p[2] + middle[2]};
+    }
+};
+
+VolumeSettings settings()
+{
+    VolumeSettings s;
+    s.subsetRadius = 8;
+    s.step = 7;
+    s.strainRadius = 22;
+    return s;
+}
+
+double worst(const VolumeResult &r, const std::function<Place(Place)> &to)
+{
+    double most = 0;
+    for (const VolumePoint &p : r.points) {
+        if (!p.solved)
+            continue;
+        const Place q = to({p.x, p.y, p.z});
+        most = std::max({most, std::abs(p.x + p.u - q[0]), std::abs(p.y + p.v - q[1]), std::abs(p.z + p.w - q[2])});
+    }
+    return most;
+}
+
+} // namespace
+
+class TestVolume : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void a_folder_of_slices_is_one_volume_in_the_order_of_their_numbers()
+    {
+        QTemporaryDir dir;
+        QStringList files;
+        for (int z = 0; z < 12; z++) {
+            cv::Mat slice(5, 9, CV_16U);
+            for (int y = 0; y < 5; y++)
+                for (int x = 0; x < 9; x++)
+                    slice.at<ushort>(y, x) = ushort(1000 * z + 100 * y + x);
+            files << dir.filePath(QStringLiteral("s_%1.tif").arg(z + 1));
+            QVERIFY(cv::imwrite(files.last().toStdString(), slice));
+        }
+        std::sort(files.begin(), files.end());      // as a computer sorts: 1, 10, 11, 12, 2
+        QString why;
+        const Volume volume = Volume::read(files, &why);
+        QVERIFY2(volume.isValid(), qPrintable(why));
+        QCOMPARE(volume.record().x, 9);
+        QCOMPARE(volume.record().y, 5);
+        QCOMPARE(volume.record().z, 12);
+        QCOMPARE(volume.at(7, 3, 10), 10307.f);
+        QCOMPARE(volume.record().valueType, QStringLiteral("16-bit"));
+        QCOMPARE(volume.record().most, 11408.0);
+        QCOMPARE(volume.record().files.at(1), dir.filePath(QStringLiteral("s_2.tif")));
+        QCOMPARE(volume.record().sha256.size(), 64);
+    }
+
+    void one_file_of_many_pages_is_the_same_volume()
+    {
+        QTemporaryDir dir;
+        std::vector<cv::Mat> pages;
+        for (int z = 0; z < 3; z++) {
+            pages.emplace_back(5, 9, CV_16U);
+            for (int y = 0; y < 5; y++)
+                for (int x = 0; x < 9; x++)
+                    pages.back().at<ushort>(y, x) = ushort(1000 * z + 100 * y + x);
+        }
+        const QString path = dir.filePath("v.tif");
+        QVERIFY(cv::imwritemulti(path.toStdString(), pages));
+        const Volume volume = Volume::read({path}, nullptr);
+        QCOMPARE(volume.record().z, 3);
+        QCOMPARE(volume.at(7, 3, 2), 2307.f);
+        QCOMPARE(volume.record().valueType, QStringLiteral("16-bit"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(volume.record().sha256, QString::fromLatin1(
+                     QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256).toHex()));
+    }
+
+    void what_is_not_a_volume_is_refused_in_words()
+    {
+        QTemporaryDir dir;
+        const auto write = [&](const char *name, cv::Mat m) {
+            const QString path = dir.filePath(QString::fromLatin1(name));
+            cv::imwrite(path.toStdString(), m);
+            return path;
+        };
+        const QString a = write("a1.tif", cv::Mat(5, 9, CV_8U, cv::Scalar(3)));
+        const QString b = write("a2.tif", cv::Mat(5, 8, CV_8U, cv::Scalar(3)));
+        const QString deep = write("a3.tif", cv::Mat(5, 9, CV_16U, cv::Scalar(3)));
+        const QString text = dir.filePath("a4.tif");
+        QFile file(text);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("not a picture");
+        file.close();
+        const std::pair<QStringList, QString> cases[] = {
+            {{}, "No file"}, {{a}, "one slice only"}, {{a, b}, "same size"}, {{a, deep}, "same size"},
+            {{a, text}, "could not be read"}, {{text}, "could not be read"}, {{dir.filePath("gone.tif")}, "not there"}};
+        for (const auto &[files, expected] : cases) {
+            QString why;
+            QVERIFY(!Volume::read(files, &why).isValid());
+            QVERIFY2(why.contains(expected), qPrintable(why));
+        }
+    }
+
+    void a_stretch_a_turn_and_a_shift_are_read_back_with_their_strain()
+    {
+        const SimulatedMaterial material;
+        const Motion motion;
+        const Volume before = scan(material, kSize);
+        const Volume after = scan(material, kSize, [&](Place p) { return motion.from(p); });
+        VolumeSettings s = settings();
+        const VolumeResult r = measureVolume(before, after, s);
+        QVERIFY2(r.failure.isEmpty(), qPrintable(r.failure));
+        QCOMPARE(qint64(r.points.size()), r.grid.points());
+        // all of them, but for those the movement carried out of the scan
+        for (const VolumePoint &p : r.points) {
+            const Place q = motion.to({p.x, p.y, p.z});
+            if (q[0] > 11 && q[1] > 11 && q[2] > 11 && q[0] < 60 && q[1] < 54 && q[2] < 48)
+                QVERIFY2(p.solved, qPrintable(QStringLiteral("%1 %2 %3: %4").arg(p.x).arg(p.y).arg(p.z).arg(p.zncc)));
+        }
+        QVERIFY2(worst(r, [&](Place p) { return motion.to(p); }) < 0.03,
+                 qPrintable(QString::number(worst(r, [&](Place p) { return motion.to(p); }))));
+
+        // Green-Lagrange, from the stretch and turn that were put in
+        const cv::Matx33d f(&motion.f[0][0]);
+        const cv::Matx33d e = 0.5 * (f.t() * f - cv::Matx33d::eye());
+        const double truth[6] = {e(0, 0), e(1, 1), e(2, 2), e(0, 1), e(1, 2), e(2, 0)};
+        QVERIFY(r.strainFitted > 0.8 * r.solved);
+        for (const VolumePoint &p : r.points)
+            for (size_t i = 0; p.strainFitted && i < 6; i++)
+                QVERIFY2(std::abs(p.strain[i] - truth[i]) < 5e-4,
+                         qPrintable(QStringLiteral("%1: %2, not %3").arg(i).arg(p.strain[i]).arg(truth[i])));
+
+        // and the linear form, which counts the turn as well
+        s.strainMeasure = StrainMeasure::Cauchy;
+        const VolumeResult linear = measureVolume(before, after, s);
+        const VolumePoint &p = linear.points.at(linear.index(3, 3, 2));
+        QVERIFY(p.strainFitted);
+        QVERIFY(std::abs(p.strain[3] - 0.5 * (motion.f[0][1] + motion.f[1][0])) < 5e-4);
+        QVERIFY(std::abs(p.strain[1] - (motion.f[1][1] - 1)) < 5e-4);
+    }
+
+    void a_specimen_put_back_somewhere_else_is_still_found()
+    {
+        // twice as far as a subset reaches, in a volume of another size
+        const SimulatedMaterial material;
+        const Place shift{17.4, -14.7, 12.2};
+        const Volume before = scan(material, kSize);
+        const Volume after = scan(material, {90, 80, 84},
+                                  [&](Place p) { return Place{p[0] - shift[0], p[1] - shift[1], p[2] - shift[2]}; });
+        const VolumeResult r = measureVolume(before, after, settings());
+        QCOMPARE(r.shift, (std::array<int, 3>{17, -15, 12}));
+        QVERIFY2(r.solved > 0.5 * r.points.size(), qPrintable(volumeReport(r)));
+        QVERIFY(worst(r, [&](Place p) { return Place{p[0] + shift[0], p[1] + shift[1], p[2] + shift[2]}; }) < 0.03);
+    }
+
+    void ground_the_first_try_cannot_reach_is_measured_from_its_neighbors()
+    {
+        // turned eight degrees about z: the far corners move more than a subset
+        const SimulatedMaterial material;
+        const std::array<int, 3> size{190, 180, 40};
+        const double c = std::cos(0.14), s = std::sin(0.14);
+        const Volume before = scan(material, size);
+        const Volume after = scan(material, size, [&](Place p) {
+            const double x = p[0] - 95, y = p[1] - 90;
+            return Place{95 + c * x + s * y, 90 - s * x + c * y, p[2]};
+        });
+        VolumeSettings set = settings();
+        set.strain = false;
+        set.step = 7;
+        set.secondPass = false;
+        const VolumeResult once = measureVolume(before, after, set);
+        set.secondPass = true;
+        const VolumeResult again = measureVolume(before, after, set);
+        QCOMPARE(once.recovered, 0);
+        QVERIFY2(again.solved > once.solved + 20,
+                 qPrintable(QStringLiteral("%1 then %2").arg(once.solved).arg(again.solved)));
+        QVERIFY(again.recovered >= again.solved - once.solved);
+        // Round after round: every point the turn left inside the scan.
+        int missed = 0;
+        for (const VolumePoint &p : again.points) {
+            const double x = p.x - 95, y = p.y - 90;
+            const double u = 95 + c * x - s * y, v = 90 + s * x + c * y;
+            missed += !p.solved && u > 12 && v > 12 && u < 177 && v < 167;
+        }
+        QCOMPARE(missed, 0);
+        const double off = worst(again, [&](Place p) {
+            const double x = p[0] - 95, y = p[1] - 90;
+            return Place{95 + c * x - s * y, 90 + s * x + c * y, p[2]};
+        });
+        QVERIFY2(off < 0.05, qPrintable(QString::number(off)));
+        // Two that the turn carried out of the scan were found again elsewhere in it,
+        // one of them at a correlation of 0.83. Their neighbors know better.
+        QCOMPARE(again.contradicted, 2);
+        QVERIFY(volumeReport(again).contains(QStringLiteral("their neighbors went: 2.")));
+    }
+
+    void noise_and_air_are_not_taken_for_movement()
+    {
+        // half the volume is empty but for the scanner's noise
+        const SimulatedMaterial material;
+        const auto half = [&](unsigned seed) {
+            Volume v = scan(material, kSize, [](Place p) { return p; }, 40, seed);
+            const Volume air = scan(SimulatedMaterial(1, 1e6, 1e6), kSize, [](Place p) { return p; }, 40, seed + 5);
+            for (int z = 0; z < kSize[2]; z++)
+                for (int y = 0; y < kSize[1]; y++)
+                    for (int x = 0; x < 34; x++)
+                        v.set(x, y, z, air.at(x, y, z));
+            return v;
+        };
+        VolumeSettings s = settings();
+        const VolumeResult r = measureVolume(half(1), half(2), s);
+        int air = 0, inside = 0;
+        for (const VolumePoint &p : r.points) {
+            if (p.x < 34 - 8) {
+                air++;
+                QVERIFY2(!p.solved, qPrintable(QStringLiteral("%1 %2 %3: %4").arg(p.x).arg(p.y).arg(p.z).arg(p.zncc)));
+                QVERIFY(std::isnan(volumeValue(p, VolumeChannel::Movement)));
+                QVERIFY(!p.strainFitted);
+            } else if (p.x > 34 + 8) {
+                inside++;
+                QVERIFY(p.solved);
+            }
+        }
+        QVERIFY(air > 50 && inside > 50);
+    }
+
+    void the_noise_floor_is_the_spread_there_is()
+    {
+        const SimulatedMaterial material;
+        VolumeSettings s = settings();
+        s.strain = false;
+        const VolumeResult r = measureVolume(scan(material, kSize, [](Place p) { return p; }, 60, 1),
+                                             scan(material, kSize, [](Place p) { return p; }, 60, 2), s);
+        double squares = 0, stated = 0;
+        for (const VolumePoint &p : r.points) {
+            QVERIFY(p.solved && p.noise > 0);
+            squares += (p.u * p.u + p.v * p.v + p.w * p.w) / 3.0;
+            stated += p.noise;
+        }
+        const double spread = std::sqrt(squares / r.points.size());
+        stated /= r.points.size();
+        qInfo("spread %.4f, stated %.4f", spread, stated);
+        QVERIFY(stated > 0.6 * spread && stated < 1.7 * spread);
+    }
+
+    void strain_is_fitted_only_where_enough_points_are_near()
+    {
+        const SimulatedMaterial material;
+        const Volume v = scan(material, kSize);
+        VolumeSettings s = settings();
+        s.strainRadius = 7.5;       // the point and its six neighbors: too few
+        const VolumeResult r = measureVolume(v, v, s);
+        QVERIFY(r.solved > 0);
+        QCOMPARE(r.strainFitted, 0);
+        QVERIFY(std::isnan(volumeValue(r.points.at(r.index(2, 2, 2)), VolumeChannel::Exx)));
+    }
+
+    void the_box_says_where_and_a_subset_never_leaves_the_volume()
+    {
+        VolumeSettings s = settings();
+        s.box = {{20, 0, 31}, {40, 65, 59}};
+        const VolumeGrid grid = volumeGrid(kSize[0], kSize[1], kSize[2], s);
+        QVERIFY(grid.isValid());
+        QCOMPARE(grid.first, (std::array<int, 3>{20, 10, 31}));
+        QCOMPARE(grid.count, (std::array<int, 3>{3, 7, 3}));     // to 40, 55 and 49
+        const VolumeResult r = measureVolume(scan({}, kSize), scan({}, kSize), s);
+        QCOMPARE(r.solved, 63);
+        QCOMPARE(r.points.at(r.index(2, 5, 1)).x, 34.f);
+        QCOMPARE(r.points.at(r.index(2, 5, 1)).y, 45.f);
+        QCOMPARE(r.points.at(r.index(2, 5, 1)).z, 38.f);
+
+        s.subsetRadius = 29;
+        QVERIFY(volumeGrid(kSize[0], kSize[1], kSize[2], s).refusal.contains(QStringLiteral("60 voxels along z")));
+        s = settings();
+        s.box = {{66, 20, 20}, {70, 40, 40}};
+        QVERIFY(volumeGrid(kSize[0], kSize[1], kSize[2], s).refusal.contains(QStringLiteral("along x")));
+    }
+
+    void a_stopped_run_says_so_and_claims_nothing_it_did_not_reach()
+    {
+        const Volume v = scan({}, kSize);
+        VolumeSettings s = settings();
+        s.step = 3;
+        std::atomic<bool> stop{false};
+        int pieces = 0;
+        const VolumeResult r = measureVolume(v, v, s, [&](qint64, qint64 total, const QString &stage) {
+            if (total > 0 && stage == QStringLiteral("measuring") && ++pieces == 2)
+                stop = true;
+        }, &stop);
+        QVERIFY(r.cancelled);
+        QVERIFY(r.solved > 0 && r.solved < r.points.size() / 2);
+        QCOMPARE(r.strainFitted, 0);
+        QVERIFY(volumeReport(r).startsWith(QStringLiteral("Stopped")));
+    }
+
+    void the_saved_file_holds_the_field_and_says_how_it_was_made()
+    {
+        const SimulatedMaterial material;
+        const Volume before = scan(material, kSize);
+        const Volume after = scan(material, kSize, [](Place p) { return Place{p[0] - 1.25, p[1] + 0.5, p[2] - 2}; });
+        VolumeResult r = measureVolume(before, after, settings());
+        r.points[r.index(1, 2, 1)].solved = false;      // one that was not found
+        QTemporaryDir dir;
+        const QString path = dir.filePath("inside.vtu");
+        QCOMPARE(writeVolumeResult(path, r, {"9.9", "abc123", 0.02}), QString());
+
+        vtkNew<vtkXMLUnstructuredGridReader> reader;
+        reader->SetFileName(path.toLocal8Bit().constData());
+        reader->Update();
+        vtkUnstructuredGrid *grid = reader->GetOutput();
+        QCOMPARE(qint64(grid->GetNumberOfPoints()), qint64(r.points.size()));
+        const auto &n = r.grid.count;
+        QCOMPARE(int(grid->GetNumberOfCells()), (n[0] - 1) * (n[1] - 1) * (n[2] - 1));
+        // Every cell a cube of one step, its corners in VTK's order: round the
+        // bottom, then round the top.
+        const double corner[8][3] = {{0, 0, 0}, {7, 0, 0}, {7, 7, 0}, {0, 7, 0}, {0, 0, 7}, {7, 0, 7}, {7, 7, 7}, {0, 7, 7}};
+        for (vtkIdType c = 0; c < grid->GetNumberOfCells(); c++) {
+            vtkIdList *ids = grid->GetCell(c)->GetPointIds();
+            QCOMPARE(ids->GetNumberOfIds(), vtkIdType(8));
+            for (int i = 0; i < 8; i++)
+                for (int d = 0; d < 3; d++)
+                    QCOMPARE(grid->GetPoint(ids->GetId(i))[d] - grid->GetPoint(ids->GetId(0))[d], corner[i][d]);
+        }
+
+        const int at = r.index(2, 1, 3);
+        QCOMPARE(grid->GetPoint(at)[0], 24.0);
+        QCOMPARE(grid->GetPoint(at)[1], 17.0);
+        QCOMPARE(grid->GetPoint(at)[2], 31.0);
+        vtkDataArray *moved = grid->GetPointData()->GetArray("displacement");
+        QVERIFY(std::abs(moved->GetComponent(at, 0) - 1.25) < 0.02 && std::abs(moved->GetComponent(at, 1) + 0.5) < 0.02
+                && std::abs(moved->GetComponent(at, 2) - 2) < 0.02);
+        const int lost = r.index(1, 2, 1);
+        QVERIFY(std::isnan(moved->GetComponent(lost, 0)));
+        QVERIFY(std::isnan(grid->GetPointData()->GetArray("strain_ezx")->GetComponent(lost, 0)));
+        QCOMPARE(grid->GetPointData()->GetArray("solved")->GetComponent(lost, 0), 0.0);
+        QCOMPARE(grid->GetPointData()->GetArray("solved")->GetComponent(at, 0), 1.0);
+
+        vtkFieldData *said = grid->GetFieldData();
+        const auto text = [&](const char *name) {
+            auto *a = vtkStringArray::SafeDownCast(said->GetAbstractArray(name));
+            return a ? QString::fromStdString(a->GetValue(0)) : QString();
+        };
+        QVERIFY(text("engine").contains(QStringLiteral("abc123")));
+        QCOMPARE(text("coordinates"), QStringLiteral("reference_voxels"));
+        QCOMPARE(text("strain_measure"), QStringLiteral("green_lagrange"));
+        QCOMPARE(said->GetArray("grid_step_voxels")->GetComponent(0, 0), 7.0);
+        QCOMPARE(said->GetArray("subset_radius_voxels")->GetComponent(0, 0), 8.0);
+        QCOMPARE(float(said->GetArray("mm_per_voxel")->GetComponent(0, 0)), 0.02f);
+
+        r.settings.strain = false;
+        QCOMPARE(writeVolumeResult(path, r, {}), QString());
+        vtkNew<vtkXMLUnstructuredGridReader> plain;
+        plain->SetFileName(path.toLocal8Bit().constData());
+        plain->Update();
+        QVERIFY(!plain->GetOutput()->GetPointData()->GetArray("strain_exx"));
+        QVERIFY(!plain->GetOutput()->GetFieldData()->GetArray("mm_per_voxel"));
+        QVERIFY(writeVolumeResult(dir.filePath("no/such/folder.vtu"), r, {}).contains(QStringLiteral("Could not write")));
+    }
+
+    void every_map_says_what_it_shows()
+    {
+        VolumePoint p;
+        p.solved = p.strainFitted = true;
+        p.u = 1; p.v = 2; p.w = -2; p.zncc = 0.9f; p.noise = 0.01f;
+        p.strain = {1, 2, 3, 4, 5, 6};
+        VolumeResult r;
+        QCOMPARE(volumeChannels(r).size(), 13);
+        for (const VolumeChannelInfo &c : volumeChannels(r))
+            QVERIFY(!c.name.isEmpty() && !c.note.isEmpty() && std::isfinite(volumeValue(p, c.channel)));
+        QCOMPARE(volumeValue(p, VolumeChannel::Movement), 3.0);
+        QCOMPARE(volumeValue(p, VolumeChannel::Ezx), 6.0);
+        QCOMPARE(volumeValue(p, VolumeChannel::W, {0, 0, 1}), -3.0);
+        r.settings.strain = false;
+        QCOMPARE(volumeChannels(r).size(), 7);
+        p.strainFitted = false;
+        QVERIFY(std::isnan(volumeValue(p, VolumeChannel::Eyy)));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestVolume)
+#include "test_volume.moc"

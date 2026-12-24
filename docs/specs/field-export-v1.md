@@ -355,6 +355,19 @@ under `*STEP, NLGEOM` and small strain otherwise, with tensor shear. It
 matches SurView's two measures one for one, so `E` can serve as a sanity
 check on step 3, but step 3 does not use it.
 
+### 6.1 Volumes (SurView, 2026-12-24; not reviewed by David yet)
+
+A measurement inside a specimen (`core/VolumeExport.cpp`) is a file of its own
+kind: points in voxels of the reference volume, hexahedra, and
+`volume_format_version` = 1 in place of `format_version`, so that no reader takes
+it for a photograph's. `coordinates` = `reference_voxels`. Beside the point arrays
+that keep their names (`displacement`, `displacement_magnitude`, `zncc`, `solved`,
+`recovered_on_second_pass`, `displacement_noise_floor`, `strain_exx`, `strain_eyy`,
+`strain_exy`) there are `strain_ezz`, `strain_eyz` and `strain_ezx`. Values:
+`subset_radius_voxels`, `grid_step_voxels`, `volume_size_voxels` (three),
+`strain_measure`, `strain_shear`, `strain_fit`, `strain_fit_radius_voxels`, and
+`mm_per_voxel` where the user gave it.
+
 ## 7. Not in version 1
 
 - **Stereo and out-of-plane displacement.** `w` stays 0 until SurView

@@ -1,0 +1,134 @@
+#pragma once
+
+#include "core/StrainFit.h"
+#include "core/Volume.h"
+
+#include <QString>
+#include <QVector>
+
+#include <array>
+#include <atomic>
+#include <functional>
+
+// Following the inside of a specimen from one volume to another: digital volume
+// correlation. What 2D correlation does with squares of a photograph, done with
+// cubes of a scan, so movement and strain are of the material's interior.
+//
+// Everything is in voxels of the reference volume, x, y and z as in core/Volume.h.
+// A voxel is taken to be a cube, as a CT reconstruction's is.
+
+// Both ends are inside. Not valid: the whole volume.
+struct VolumeBox
+{
+    std::array<int, 3> from{0, 0, 0};
+    std::array<int, 3> to{-1, -1, -1};
+
+    bool isValid() const { return to[0] >= from[0] && to[1] >= from[1] && to[2] >= from[2]; }
+    bool operator==(const VolumeBox &) const = default;
+};
+
+struct VolumeSettings
+{
+    int subsetRadius = 12;
+    int step = 8;
+    VolumeBox box;
+
+    // A cube of plain noise, or of the air around a specimen, still converges on
+    // something. Below this it is taken for not measured.
+    double leastCorrelation = 0.5;
+
+    // Points that failed, tried again from where their neighbors went.
+    bool secondPass = true;
+
+    bool strain = true;
+    double strainRadius = 24.0;
+    // ⚑ Not the linear form that is the default for photographs' small strains: a
+    // specimen put back in a scanner is always turned a little, and the linear form
+    // reads a turn as strain.
+    StrainMeasure strainMeasure = StrainMeasure::GreenLagrange;
+
+    int threads = 0;    // 0: as many as the computer has
+};
+
+struct VolumePoint
+{
+    float x = 0, y = 0, z = 0;
+    float u = 0, v = 0, w = 0;
+    float zncc = 0;             // the engine's status code where it is negative
+    float noise = -1;           // voxels, see volumeNoise(); -1 where there is none
+    bool solved = false;
+    bool contradicted = false;  // found, and set aside; see VolumeResult::contradicted
+    bool recovered = false;
+    bool strainFitted = false;
+    std::array<float, 6> strain{};  // xx yy zz xy yz zx, shear as tensor components
+};
+
+// Where a run can place points, or why it can place none.
+struct VolumeGrid
+{
+    QString refusal;
+    std::array<int, 3> first{};
+    std::array<int, 3> count{};
+    int step = 1;
+
+    bool isValid() const { return refusal.isEmpty(); }
+    qint64 points() const { return qint64(count[0]) * count[1] * count[2]; }
+};
+
+VolumeGrid volumeGrid(int x, int y, int z, const VolumeSettings &settings);
+
+struct VolumeResult
+{
+    QString failure;            // in words; empty for a run that was made
+    bool cancelled = false;
+
+    VolumeRecord reference, target;
+    VolumeSettings settings;
+    VolumeGrid grid;
+    QVector<VolumePoint> points;    // every place in the grid, x fastest, then y
+
+    // How far the whole specimen had moved, found first on both volumes made smaller.
+    std::array<int, 3> shift{};
+    int solved = 0, recovered = 0, strainFitted = 0;
+    // ⚑ Material that repeats itself is found again in the wrong place, and
+    // correlates there. A point more than half a subset radius from where most of
+    // the points right around it went is tried again, and set aside if it stays.
+    int contradicted = 0;
+    double seconds = 0;
+
+    int index(int i, int j, int k) const { return (k * grid.count[1] + j) * grid.count[0] + i; }
+};
+
+using VolumeProgress = std::function<void(qint64 done, qint64 total, const QString &stage)>;
+
+// Blocks; `stop` is looked at every few hundred points.
+VolumeResult measureVolume(const Volume &reference, const Volume &target, const VolumeSettings &settings,
+                           const VolumeProgress &progress = {}, const std::atomic<bool> *stop = nullptr);
+
+// What the run holds in memory at its largest, both volumes included.
+qint64 volumeMemory(const VolumeRecord &reference, const VolumeRecord &target);
+
+// The spread in each displacement to expect of one cube, from what is left between
+// the two cubes and how strongly the reference's gray values change. It knows
+// nothing of a wrong scan geometry or of a cube that spans a crack.
+double volumeNoise(const Volume &reference, int x, int y, int z, int radius, double zncc);
+
+// The run in a few sentences.
+QString volumeReport(const VolumeResult &result);
+
+enum class VolumeChannel { Movement, U, V, W, Exx, Eyy, Ezz, Exy, Eyz, Ezx, Correlation, Noise, Recovered };
+struct VolumeChannelInfo
+{
+    VolumeChannel channel;
+    QString name;
+    QString unit;
+    QString note;       // what it is, and what it is not
+    bool diverging = false;
+    bool flag = false;
+};
+// The maps this result has; strain only where strain was asked for.
+QVector<VolumeChannelInfo> volumeChannels(const VolumeResult &result);
+// Not a number where nothing was measured. `movement` is taken from u, v and w when
+// the whole specimen's own shift is to be left out of them.
+double volumeValue(const VolumePoint &point, VolumeChannel channel, const std::array<double, 3> &movement = {});
+std::array<double, 3> averageMovement(const VolumeResult &result);

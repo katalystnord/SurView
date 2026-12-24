@@ -106,7 +106,8 @@ PlotPanel::PlotPanel(QWidget *parent)
 
     m_view = new QVTKOpenGLNativeWidget(this);
     m_view->installEventFilter(this);
-    m_view->setMinimumHeight(140);
+    // Room for the note to take another line or two in a panel that is not growing.
+    m_view->setMinimumHeight(100);
     column->addWidget(m_view, 1);
 
     vtkNew<vtkGenericOpenGLRenderWindow> window;
