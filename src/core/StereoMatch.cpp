@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 #include <omp.h>
@@ -24,12 +25,13 @@ constexpr int kRounds = 8;              // of passes over what failed
 
 QString tr(const char *text) { return QCoreApplication::translate("StereoMatch", text); }
 
-// How deep the surface is at a pixel. 1/z and not z, because across a plane 1/z
-// is exactly linear in the picture.
-struct Depth
+// Something known at a pixel, to be carried to the points around it: 1/z, or how
+// far that pixel has moved. 1/z and not z, because across a plane 1/z is exactly
+// linear in the picture.
+struct Known
 {
     Point2D at;
-    double inverse = 0.0;
+    double value[2] = {0.0, 0.0};
 };
 
 double middle(std::vector<double> values)
@@ -40,20 +42,21 @@ double middle(std::vector<double> values)
     return values[values.size() / 2];
 }
 
-// 1/z = c0 + c1 dx + c2 dy about a pixel, from the depths nearest to it. A
-// wrong feature match has any depth at all, so each is judged against the rest.
-std::optional<Eigen::Vector3d> surfaceAround(const Point2D &at, const std::vector<Depth> &depths,
-                                             const std::vector<int> &near)
+// value = c0 + c1 dx + c2 dy about a pixel, from what is known nearest to it. A
+// wrong feature match can say anything at all, so each is judged against the
+// rest, but never more finely than `least`.
+std::optional<Eigen::Vector3d> fitAround(const Point2D &at, const std::vector<Known> &known, int which,
+                                         const std::vector<int> &near, double least)
 {
     std::vector<int> use = near;
     Eigen::Vector3d fit = Eigen::Vector3d::Zero();
-    // The first judgment is by the middle depth alone, which a few wrong ones
+    // The first judgment is by the middle value alone, which a few wrong ones
     // cannot move; the slope across so small a patch is slight beside them.
     for (int round = 0; round < 5; round++) {
         std::vector<double> off, all;
         for (int i : near) {
-            const Eigen::Vector3d row(1.0, depths[i].at.x - at.x, depths[i].at.y - at.y);
-            all.push_back(depths[i].inverse - (round == 0 ? 0.0 : row.dot(fit)));
+            const Eigen::Vector3d row(1.0, known[i].at.x - at.x, known[i].at.y - at.y);
+            all.push_back(known[i].value[which] - (round == 0 ? 0.0 : row.dot(fit)));
         }
         if (round == 0) {
             const double center = middle(all);
@@ -62,7 +65,7 @@ std::optional<Eigen::Vector3d> surfaceAround(const Point2D &at, const std::vecto
         }
         for (double value : all)
             off.push_back(std::fabs(value));
-        const double limit = std::max(4.0 * 1.4826 * middle(off), 1e-6 * std::fabs(depths[near[0]].inverse));
+        const double limit = std::max(4.0 * 1.4826 * middle(off), least);
         use.clear();
         for (size_t i = 0; i < near.size(); i++) {
             if (off[i] <= limit)
@@ -73,8 +76,8 @@ std::optional<Eigen::Vector3d> surfaceAround(const Point2D &at, const std::vecto
         Eigen::MatrixXd rows(use.size(), 3);
         Eigen::VectorXd values(use.size());
         for (size_t i = 0; i < use.size(); i++) {
-            rows.row(i) << 1.0, depths[use[i]].at.x - at.x, depths[use[i]].at.y - at.y;
-            values(i) = depths[use[i]].inverse;
+            rows.row(i) << 1.0, known[use[i]].at.x - at.x, known[use[i]].at.y - at.y;
+            values(i) = known[use[i]].value[which];
         }
         const Eigen::ColPivHouseholderQR<Eigen::MatrixXd> solver(rows);
         if (solver.rank() < 3)
@@ -84,14 +87,9 @@ std::optional<Eigen::Vector3d> surfaceAround(const Point2D &at, const std::vecto
     return fit;
 }
 
-// What the left patch looks like to the right camera, as the solver's start.
-bool predict(POI2D &poi, const StereoSurface &surface, const Eigen::Vector3d &depth, double reach)
+// The solver's start, from where the pixels around a point are thought to go.
+template <typename Shift> bool predict(POI2D &poi, const Shift &shift, double h)
 {
-    const auto shift = [&](double dx, double dy) {
-        const QPointF left(poi.x + dx, poi.y + dy);
-        return surface.across(left, depth.dot(Eigen::Vector3d(1.0, dx, dy))) - left;
-    };
-    const double h = reach;
     const QPointF o = shift(0, 0), e = shift(h, 0), w = shift(-h, 0), s = shift(0, h), n = shift(0, -h);
     const QPointF se = shift(h, h), nw = shift(-h, -h), ne = shift(h, -h), sw = shift(-h, h);
     const auto fill = [&](double (QPointF::*c)() const, float *p) {
@@ -108,118 +106,147 @@ bool predict(POI2D &poi, const StereoSurface &surface, const Eigen::Vector3d &de
                        [](float value) { return std::isfinite(value); });
 }
 
+// How far a pixel (dx, dy) from the point has gone, by a solved deformation.
+QPointF gone(const POI2D &poi, double dx, double dy)
+{
+    const float *p = poi.deformation.p;
+    const auto along = [&](const float *c) {
+        return c[0] + c[1] * dx + c[2] * dy + 0.5 * c[3] * dx * dx + c[4] * dx * dy + 0.5 * c[5] * dy * dy;
+    };
+    return {along(p), along(p + 6)};
+}
+
+// What one photograph shows of the points of the left reference.
+struct Sighting
+{
+    POI2D poi{0, 0};
+    QString problem;
+    bool found = false;
+};
+
+QPointF seenAt(const POI2D &poi) { return {double(poi.x) + poi.deformation.u, double(poi.y) + poi.deformation.v}; }
+
+struct Stopped {};
+
 } // namespace
 
-StereoMatching matchStereo(const QString &leftImage, const QString &rightImage,
-                           const StereoCalibration &calibration, const QVector<QPoint> &points,
-                           const StereoMatchSettings &settings, const std::function<bool(double)> &goOn)
+struct StereoMeasurer::Private
 {
-    StereoMatching result;
-    if (points.isEmpty()) {
-        result.problem = tr("There are no points to measure.");
-        return result;
+    StereoCalibration calibration;
+    StereoSurface surface;
+    QVector<QPoint> points;
+    StereoMatchSettings settings;
+    int threads = 1;
+
+    StereoMatching reference;
+    SpecimenAxes axes;
+    std::unique_ptr<Image2D> left;          // the reference; the solver keeps looking at it
+    std::unique_ptr<ICGN2D2> solver;
+    std::vector<float> sigma;
+
+    Private(const StereoCalibration &c, const QVector<QPoint> &p, const StereoMatchSettings &s)
+        : calibration(c), surface(c), points(p), settings(s)
+    {
     }
-    const int threads = solverThreadCount(QThread::idealThreadCount());
-    omp_set_num_threads(threads);
-    const auto stopped = [&](double done) {
-        if (!goOn || goOn(done))
-            return false;
-        result.problem = tr("Stopped.");
-        return true;
-    };
 
-    try {
-        Image2D left(leftImage.toStdString()), right(rightImage.toStdString());
-        const auto wrongSize = [](const Image2D &image, QSize size) {
-            return !size.isEmpty() && (image.width != size.width() || image.height != size.height());
-        };
-        if (left.width <= 0 || right.width <= 0) {
-            result.problem = tr("%1 could not be read.").arg(left.width <= 0 ? leftImage : rightImage);
-            return result;
-        }
-        if (wrongSize(left, calibration.leftSize) || wrongSize(right, calibration.rightSize)) {
-            result.problem = tr("The photographs are not the size the cameras were calibrated at.");
-            return result;
-        }
+    std::unique_ptr<Image2D> read(const QString &path, QSize size) const
+    {
+        auto image = std::make_unique<Image2D>(path.toStdString());
+        if (image->width <= 0)
+            throw tr("%1 could not be read.").arg(path);
+        if (!size.isEmpty() && (image->width != size.width() || image->height != size.height()))
+            throw tr("The photographs are not the size the cameras were calibrated at.");
+        return image;
+    }
 
-        const StereoSurface surface(calibration);
-        SIFT2D sift;
-        sift.setImages(left, right);
+    static void features(Image2D &from, Image2D &to, SIFT2D &sift)
+    {
+        sift.setImages(from, to);
         sift.prepare();
         // Its search among the features draws random numbers. The same photographs
         // give the same answer every time, to the last digit.
         cv::setRNGSeed(1);
         sift.compute();
-        std::vector<Depth> depths;
+    }
+
+    // How deep the surface is, where both photographs of one moment show a feature.
+    std::vector<Known> depths(Image2D &leftNow, Image2D &rightNow) const
+    {
+        SIFT2D sift;
+        features(leftNow, rightNow, sift);
+        std::vector<Known> known;
         for (size_t i = 0; i < sift.ref_matched_kp.size(); i++) {
             const Point2D &l = sift.ref_matched_kp[i], &r = sift.tar_matched_kp[i];
             const SpacePoint place = surface.locate({l.x, l.y}, {r.x, r.y});
             if (place.isMeasured() && place.mismatch < kFeatureMismatch)
-                depths.push_back({l, 1.0 / place.z});
+                known.push_back({l, {1.0 / place.z, 0.0}});
         }
-        result.features = int(depths.size());
-        if (result.features < kLeastAround) {
-            result.problem = tr("Only %1 features were found in both photographs where the calibration allows "
-                                "them, too few to begin from. The two may not be of the same moment, or not from "
-                                "these cameras.").arg(result.features);
-            return result;
+        if (int(known.size()) < kLeastAround)
+            throw tr("Only %1 features were found in both photographs where the calibration allows "
+                     "them, too few to begin from. The two may not be of the same moment, or not from "
+                     "these cameras.").arg(known.size());
+        return known;
+    }
+
+    // Looks for every point not yet found or given up on, in rounds: first from
+    // the features, then from the solved neighbors of what failed. Returns how
+    // many the later rounds added.
+    //   at(i)              where to look among what is known
+    //   start(i, near, known, poi)   the first guess; false if there is none
+    //   learned(i)         what a found point adds to what is known
+    //   review()           may take points back
+    template <typename At, typename Start, typename Learned, typename Review>
+    int inRounds(Image2D &target, std::vector<Sighting> &seen, std::vector<Known> known, const At &at,
+                 const Start &start, const Learned &learned, const Review &review,
+                 const std::function<void(double)> &step)
+    {
+        solver->setImages(*left, target);
+        solver->prepareTar();
+        std::vector<int> wanted;
+        for (int i = 0; i < int(seen.size()); i++) {
+            if (seen[i].problem.isEmpty())
+                wanted.push_back(i);
         }
-        if (stopped(0.3))
-            return result;
-
-        // Second order, because perspective bends a patch.
-        ICGN2D2 solver(settings.subsetRadius, settings.subsetRadius, float(settings.convergence),
-                       float(settings.maxIterations), threads);
-        solver.setImages(left, right);
-        solver.prepare();
-        Uncertainty2D noise(settings.subsetRadius, settings.subsetRadius, threads);
-        noise.setImages(left, right);
-        noise.prepare();
-        if (stopped(0.4))
-            return result;
-
-        result.points.resize(points.size());
-        for (qsizetype i = 0; i < points.size(); i++) {
-            result.points[i].left = points.at(i);
-            result.points[i].problem = tr("The surface around it is not known.");
-        }
-
+        const auto count = [&] {
+            return int(std::count_if(wanted.begin(), wanted.end(), [&](int i) { return seen[i].found; }));
+        };
+        int first = 0;
         for (int round = 0; round <= kRounds; round++) {
             std::vector<int> open;
-            for (int i = 0; i < int(points.size()); i++) {
-                if (!result.points.at(i).isMatched())
+            for (int i : wanted) {
+                if (!seen[i].found)
                     open.push_back(i);
             }
             if (open.empty())
                 break;
             if (round > 0) {        // from here on by what the solver itself found
-                depths.clear();
-                for (const StereoMatch &point : result.points) {
-                    if (point.isMatched())
-                        depths.push_back({Point2D(point.left.x(), point.left.y()), 1.0 / point.place.z});
+                known.clear();
+                for (int i : wanted) {
+                    if (seen[i].found)
+                        known.push_back(learned(i));
                 }
             }
-            if (int(depths.size()) < kLeastAround)
+            if (int(known.size()) < kLeastAround)
                 break;
 
             std::vector<POI2D> queue(open.size(), POI2D(0, 0));
             std::vector<char> begun(open.size(), 0);
-            const int around = std::min(kAround, int(depths.size()));
+            const int around = std::min(kAround, int(known.size()));
 #pragma omp parallel for schedule(dynamic, 64)
             for (int k = 0; k < int(open.size()); k++) {
-                const QPoint &at = points.at(open[k]);
-                queue[k] = POI2D(at.x(), at.y());
-                std::vector<std::pair<float, int>> far(depths.size());
-                for (int j = 0; j < int(depths.size()); j++) {
-                    const float dx = depths[j].at.x - at.x(), dy = depths[j].at.y - at.y();
+                const int i = open[k];
+                queue[k] = POI2D(points.at(i).x(), points.at(i).y());
+                const Point2D here = at(i);
+                std::vector<std::pair<float, int>> far(known.size());
+                for (int j = 0; j < int(known.size()); j++) {
+                    const float dx = known[j].at.x - here.x, dy = known[j].at.y - here.y;
                     far[j] = {dx * dx + dy * dy, j};
                 }
                 std::nth_element(far.begin(), far.begin() + around - 1, far.end());
                 std::vector<int> near;
                 for (int j = 0; j < around; j++)
                     near.push_back(far[j].second);
-                if (const auto depth = surfaceAround(queue[k], depths, near))
-                    begun[k] = predict(queue[k], surface, *depth, settings.subsetRadius);
+                begun[k] = start(i, near, known, queue[k]);
             }
             std::vector<POI2D> ready;
             std::vector<int> whose;
@@ -227,75 +254,332 @@ StereoMatching matchStereo(const QString &leftImage, const QString &rightImage,
                 if (begun[k]) {
                     ready.push_back(queue[k]);
                     whose.push_back(open[k]);
+                } else if (seen[open[k]].problem.isEmpty()) {
+                    seen[open[k]].problem = tr("Too little is known around it to begin from.");
                 }
             }
-            solver.compute(ready);
-            noise.compute(ready);
-
-            int gained = 0;
+            const int before = count();
+            solver->compute(ready);
             for (size_t k = 0; k < ready.size(); k++) {
-                const POI2D &poi = ready[k];
-                StereoMatch &point = result.points[whose[k]];
-                point.zncc = poi.result.zncc;
-                if (!(poi.result.zncc >= 0.f)) {
-                    point.problem = QString::fromStdString(statusDescription(poi.result.zncc));
-                    continue;
-                }
-                if (poi.result.zncc < float(settings.leastCorrelation)) {
-                    point.problem = tr("The two cameras do not show the same pattern here.");
-                    continue;
-                }
-                point.right = QPointF(double(poi.x) + poi.deformation.u, double(poi.y) + poi.deformation.v);
-                point.sigma = poi.result.sigma > 0.f ? poi.result.sigma : 0.f;
-                // The left pixel is where it is by definition; all the
-                // uncertainty is in where the right camera has it.
-                const double sure = point.sigma > 0.f ? point.sigma : 1.0;
-                point.place = surface.locate(QPointF(point.left), point.right, sure, sure);
-                if (!point.place.isMeasured()) {
-                    point.problem = tr("The two sights do not meet in front of the cameras.");
-                    continue;
-                }
-                point.problem.clear();
-                gained++;
-            }
-
-            // Judged against the rest: a calibration that is a little off raises
-            // the mismatch of every point, and that is not the points' fault.
-            std::vector<double> mismatches;
-            for (const StereoMatch &point : result.points) {
-                if (point.isMatched())
-                    mismatches.push_back(point.place.mismatch);
-            }
-            result.mismatch = middle(mismatches);
-            const double limit = std::max(0.3, 5.0 * result.mismatch);
-            for (int i : whose) {
-                StereoMatch &point = result.points[i];
-                if (point.isMatched() && point.place.mismatch > limit) {
-                    point.problem = tr("The match is %1 px off the line the cameras allow.")
-                                        .arg(point.place.mismatch, 0, 'f', 2);
-                    point.place = SpacePoint();
-                    gained--;
+                Sighting &one = seen[whose[k]];
+                one.poi = ready[k];
+                // Which includes not having settled: the engine marks that here.
+                if (!(one.poi.result.zncc >= 0.f))
+                    one.problem = QString::fromStdString(statusDescription(one.poi.result.zncc));
+                else if (one.poi.result.zncc < float(settings.leastCorrelation))
+                    one.problem = tr("The photographs do not show the same pattern here.");
+                else {
+                    one.problem.clear();
+                    one.found = true;
                 }
             }
-            if (round > 0)
-                result.secondPass += gained;
-            if (stopped(0.6 + 0.4 * (round + 1) / (kRounds + 1)))
-                return result;
-            if (round > 0 && gained == 0)
-                break;
+            review();
+            const int after = count();
+            if (round == 0)
+                first = after;
+            step(double(round + 1) / (kRounds + 1));
+            if (round > 0 && after <= before)
+                return after - first;
         }
-        for (StereoMatch &point : result.points) {
-            if (point.isMatched())
+        return count() - first;
+    }
+
+    // The points in the right photograph of a moment, given where the left one
+    // of that moment has them. `leftNow` null means the reference itself.
+    int inRight(Image2D &right, const std::vector<Known> &known, const std::vector<Sighting> *leftNow,
+                std::vector<Sighting> &seen, std::vector<SpacePoint> &places, double &usual,
+                const std::function<void(double)> &step)
+    {
+        const auto nowAt = [&](int i) {
+            return leftNow ? seenAt((*leftNow)[i].poi) : QPointF(points.at(i));
+        };
+        return inRounds(
+            right, seen, known,
+            [&](int i) { const QPointF p = nowAt(i); return Point2D(float(p.x()), float(p.y())); },
+            [&](int i, const std::vector<int> &near, const std::vector<Known> &all, POI2D &poi) {
+                const QPointF from(points.at(i)), now = nowAt(i);
+                const auto depth = fitAround(Point2D(float(now.x()), float(now.y())), all, 0, near,
+                                             1e-6 * std::fabs(all[near[0]].value[0]));
+                return depth && predict(poi, [&](double dx, double dy) {
+                    QPointF pixel = from + QPointF(dx, dy);
+                    if (leftNow)
+                        pixel += gone((*leftNow)[i].poi, dx, dy);
+                    const QPointF off = pixel - now;
+                    return surface.across(pixel, depth->dot(Eigen::Vector3d(1.0, off.x(), off.y())))
+                           - from - QPointF(dx, dy);
+                }, settings.subsetRadius);
+            },
+            [&](int i) {
+                const QPointF p = nowAt(i);
+                return Known{Point2D(float(p.x()), float(p.y())), {1.0 / places[i].z, 0.0}};
+            },
+            [&] {
+                std::vector<double> mismatches;
+                for (size_t i = 0; i < seen.size(); i++) {
+                    if (!seen[i].found)
+                        continue;
+                    if (sigma.empty() || !(sigma[i] > 0.f))
+                        places[i] = surface.locate(nowAt(int(i)), seenAt(seen[i].poi));
+                    else
+                        places[i] = surface.locate(nowAt(int(i)), seenAt(seen[i].poi), sigma[i], sigma[i]);
+                    if (places[i].isMeasured()) {
+                        mismatches.push_back(places[i].mismatch);
+                    } else {
+                        seen[i].found = false;
+                        seen[i].problem = tr("The two sights do not meet in front of the cameras.");
+                    }
+                }
+                // Judged against the rest: a calibration that is a little off raises
+                // the mismatch of every point, and that is not the points' fault.
+                usual = middle(mismatches);
+                const double limit = std::max(0.3, 5.0 * usual);
+                for (size_t i = 0; i < seen.size(); i++) {
+                    if (seen[i].found && places[i].mismatch > limit) {
+                        seen[i].found = false;
+                        seen[i].problem = tr("The match is %1 px off the line the cameras allow.")
+                                              .arg(places[i].mismatch, 0, 'f', 2);
+                    }
+                }
+            },
+            step);
+    }
+
+    // The points of the left reference in a later left photograph.
+    void inLeft(Image2D &now, std::vector<Sighting> &seen, const std::function<void(double)> &step)
+    {
+        SIFT2D sift;
+        features(*left, now, sift);
+        std::vector<Known> moved;
+        for (size_t i = 0; i < sift.ref_matched_kp.size(); i++) {
+            const Point2D &a = sift.ref_matched_kp[i], &b = sift.tar_matched_kp[i];
+            moved.push_back({a, {double(b.x) - a.x, double(b.y) - a.y}});
+        }
+        if (int(moved.size()) < kLeastAround)
+            throw tr("Only %1 features of the left reference photograph were found again in this one, too few "
+                     "to begin from.").arg(moved.size());
+        inRounds(
+            now, seen, moved, [&](int i) { return Point2D(points.at(i).x(), points.at(i).y()); },
+            [&](int i, const std::vector<int> &near, const std::vector<Known> &all, POI2D &poi) {
+                const Point2D here(points.at(i).x(), points.at(i).y());
+                const auto u = fitAround(here, all, 0, near, 0.02), v = fitAround(here, all, 1, near, 0.02);
+                return u && v && predict(poi, [&](double dx, double dy) {
+                    const Eigen::Vector3d row(1.0, dx, dy);
+                    return QPointF(u->dot(row), v->dot(row));
+                }, settings.subsetRadius);
+            },
+            [&](int i) {
+                const POI2D &poi = seen[i].poi;
+                return Known{Point2D(poi.x, poi.y), {poi.deformation.u, poi.deformation.v}};
+            },
+            [] {}, step);
+    }
+
+    void strain(StereoFrame &frame) const
+    {
+        const float none = std::numeric_limits<float>::quiet_NaN();
+        std::vector<POI2DS> on;
+        for (qsizetype i = 0; i < points.size(); i++) {
+            const StereoMovement &point = frame.points.at(i);
+            POI2DS poi(float(points.at(i).x()), float(points.at(i).y()));
+            // Not-a-number where nothing was measured, which keeps it out of its
+            // neighbors' fits and gives it none of its own.
+            const SpacePoint from = point.isMeasured() ? axes.place(reference.points.at(i).place) : SpacePoint();
+            poi.ref_coor = Point3D(float(from.x), float(from.y), float(from.z));
+            poi.deformation.u = float(point.movement.x);
+            poi.deformation.v = float(point.movement.y);
+            poi.deformation.w = float(point.movement.z);
+            poi.result.r1r2_zncc = reference.points.at(i).zncc;
+            poi.result.r1t1_zncc = point.leftZncc;
+            poi.result.r1t2_zncc = point.rightZncc;
+            // The engine leaves them alone where it makes no fit, and an unfitted
+            // strain is not a strain of zero.
+            poi.strain.exx = poi.strain.eyy = poi.strain.exy = none;
+            on.push_back(poi);
+        }
+        Strain fit(float(settings.strainRadius), settings.strainMinPoints, threads);
+        fit.setZnccThreshold(kStrainFitCorrelationFloor);
+        fit.setApproximation(settings.strainMeasure == StrainMeasure::GreenLagrange ? 2 : 1);
+        fit.prepare(on);
+        fit.compute(on);
+        for (qsizetype i = 0; i < points.size(); i++) {
+            StereoMovement &point = frame.points[i];
+            const StrainVector3D &e = on[size_t(i)].strain;
+            if (!point.isMeasured() || !std::isfinite(e.exx) || !std::isfinite(e.eyy) || !std::isfinite(e.exy))
+                continue;
+            point.exx = e.exx;
+            point.eyy = e.eyy;
+            point.exy = e.exy;
+            point.strainReach = on[size_t(i)].strain_reach;
+            frame.strained++;
+        }
+    }
+};
+
+namespace {
+
+// Runs the work and turns whatever stops it into words.
+template <typename Work> QString inWords(const Work &work)
+{
+    try {
+        work();
+        return {};
+    } catch (const Stopped &) {
+        return tr("Stopped.");
+    } catch (const QString &why) {
+        return why;
+    } catch (const std::string &why) {
+        return QString::fromStdString(why);
+    } catch (const std::exception &why) {
+        return QString::fromLatin1(why.what());
+    }
+}
+
+// A stretch of the whole, for a step that counts from 0 to 1 itself.
+std::function<void(double)> part(const StereoMeasurer::GoOn &goOn, double from, double to)
+{
+    return [=](double done) {
+        if (goOn && !goOn(from + (to - from) * done))
+            throw Stopped();
+    };
+}
+
+} // namespace
+
+StereoMeasurer::StereoMeasurer(const StereoCalibration &calibration, const QVector<QPoint> &points,
+                               const StereoMatchSettings &settings)
+    : d(std::make_unique<Private>(calibration, points, settings))
+{
+}
+
+StereoMeasurer::~StereoMeasurer() = default;
+
+const StereoMatching &StereoMeasurer::reference() const { return d->reference; }
+const SpecimenAxes &StereoMeasurer::axes() const { return d->axes; }
+
+const StereoMatching &StereoMeasurer::setReference(const QString &leftImage, const QString &rightImage,
+                                                   const GoOn &goOn)
+{
+    StereoMatching &result = d->reference;
+    result = StereoMatching();
+    d->axes = SpecimenAxes();
+    d->sigma.clear();
+    d->threads = solverThreadCount(QThread::idealThreadCount());
+    omp_set_num_threads(d->threads);
+    const int radius = d->settings.subsetRadius;
+
+    result.problem = inWords([&] {
+        if (d->points.isEmpty())
+            throw tr("There are no points to measure.");
+        const auto step = part(goOn, 0.0, 0.4);
+        d->left = d->read(leftImage, d->calibration.leftSize);
+        const auto right = d->read(rightImage, d->calibration.rightSize);
+        const std::vector<Known> known = d->depths(*d->left, *right);
+        result.features = int(known.size());
+        step(0.75);
+
+        // Second order, because perspective bends a patch.
+        d->solver = std::make_unique<ICGN2D2>(radius, radius, float(d->settings.convergence),
+                                              float(d->settings.maxIterations), d->threads);
+        d->solver->setImages(*d->left, *right);
+        d->solver->prepareRef();
+        step(1.0);
+
+        std::vector<Sighting> seen(size_t(d->points.size()));
+        std::vector<SpacePoint> places(seen.size());
+        result.secondPass = d->inRight(*right, known, nullptr, seen, places, result.mismatch, part(goOn, 0.4, 0.9));
+
+        // The noise floor is of the reference patch, the same in every photograph
+        // it is looked for in.
+        Uncertainty2D noise(radius, radius, d->threads);
+        noise.setImages(*d->left, *right);
+        noise.prepare();
+        std::vector<POI2D> queue;
+        for (const Sighting &one : seen)
+            queue.push_back(one.poi);
+        noise.compute(queue);
+
+        for (size_t i = 0; i < seen.size(); i++) {
+            StereoMatch point;
+            point.left = d->points.at(qsizetype(i));
+            point.zncc = seen[i].poi.result.zncc;
+            point.problem = seen[i].problem;
+            d->sigma.push_back(0.f);
+            if (seen[i].found) {
+                point.right = seenAt(seen[i].poi);
+                if (queue[i].result.sigma > 0.f)
+                    d->sigma.back() = point.sigma = queue[i].result.sigma;
+                const double sure = point.sigma > 0.f ? point.sigma : 1.0;
+                point.place = d->surface.locate(QPointF(point.left), point.right, sure, sure);
                 result.matched++;
-            else
-                point.place = SpacePoint();
+            }
+            result.points.append(point);
         }
         if (result.matched == 0)
-            result.problem = tr("Nothing in the two photographs could be matched.");
-    } catch (const std::string &why) {
-        result.problem = QString::fromStdString(why);
-    } catch (const std::exception &why) {
-        result.problem = QString::fromLatin1(why.what());
-    }
+            throw tr("Nothing in the two photographs could be matched.");
+        QVector<SpacePoint> found;
+        for (const StereoMatch &point : std::as_const(result.points))
+            found.append(point.place);
+        d->axes = specimenAxes(found);
+        part(goOn, 0.9, 1.0)(1.0);
+    });
     return result;
+}
+
+StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rightImage, const GoOn &goOn)
+{
+    StereoFrame frame;
+    omp_set_num_threads(d->threads);
+    frame.problem = inWords([&] {
+        if (!d->reference.problem.isEmpty())
+            throw d->reference.problem;
+        if (!d->axes.isValid())
+            throw tr("Too few points were located on the reference to give the specimen axes.");
+        const auto left = d->read(leftImage, d->calibration.leftSize);
+        const auto right = d->read(rightImage, d->calibration.rightSize);
+
+        std::vector<Sighting> inLeft(size_t(d->points.size()));
+        for (size_t i = 0; i < inLeft.size(); i++) {
+            if (!d->reference.points.at(qsizetype(i)).isMatched())
+                inLeft[i].problem = tr("It was not located on the reference.");
+        }
+        d->inLeft(*left, inLeft, part(goOn, 0.2, 0.5));
+
+        const std::vector<Known> known = d->depths(*left, *right);
+        std::vector<Sighting> inRight(inLeft.size());
+        for (size_t i = 0; i < inLeft.size(); i++) {
+            if (!inLeft[i].found)
+                inRight[i].problem = inLeft[i].problem.isEmpty() ? tr("Too little is known around it to begin from.")
+                                                                 : inLeft[i].problem;
+        }
+        std::vector<SpacePoint> places(inLeft.size());
+        d->inRight(*right, known, &inLeft, inRight, places, frame.mismatch, part(goOn, 0.6, 0.95));
+
+        for (size_t i = 0; i < inLeft.size(); i++) {
+            StereoMovement point;
+            point.problem = inRight[i].problem;
+            point.leftZncc = inLeft[i].poi.result.zncc;
+            point.rightZncc = inRight[i].poi.result.zncc;
+            if (inRight[i].found) {
+                point.left = seenAt(inLeft[i].poi);
+                point.right = seenAt(inRight[i].poi);
+                point.place = places[i];
+                point.movement = d->axes.movement(d->reference.points.at(qsizetype(i)).place, point.place);
+                frame.measured++;
+            }
+            frame.points.append(point);
+        }
+        if (frame.measured == 0)
+            throw tr("Nothing of the reference could be found in these photographs.");
+        d->strain(frame);
+        part(goOn, 0.95, 1.0)(1.0);
+    });
+    return frame;
+}
+
+StereoMatching matchStereo(const QString &leftImage, const QString &rightImage,
+                           const StereoCalibration &calibration, const QVector<QPoint> &points,
+                           const StereoMatchSettings &settings, const std::function<bool(double)> &goOn)
+{
+    StereoMeasurer one(calibration, points, settings);
+    return one.setReference(leftImage, rightImage, goOn);
 }

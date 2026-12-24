@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/StereoSurface.h"
+#include "core/StrainFit.h"
 
 #include <QPoint>
 #include <QString>
@@ -51,13 +52,73 @@ struct StereoMatchSettings
     int subsetRadius = 16;
     int maxIterations = 20;
     double convergence = 0.001;
-    // Below this a match is not one. The two photographs are of the same
-    // moment, so nothing has deformed and good matches correlate well.
+    // Below this a match is not one.
     double leastCorrelation = 0.8;
+
+    // Of the surface (core/StrainFit.h says what fitting it means). The radius
+    // is in the left reference photograph, as in a run with one camera.
+    double strainRadius = 25.0;     // px
+    int strainMinPoints = 5;
+    StrainMeasure strainMeasure = StrainMeasure::Cauchy;
 };
 
-// `goOn` is asked between steps, with how far it is from 0 to 1.
+// Where the points of one left photograph are in the right one.
+//
+// `goOn` is asked between steps, with how far it is from 0 to 1; false stops.
 StereoMatching matchStereo(const QString &leftImage, const QString &rightImage,
                            const StereoCalibration &calibration, const QVector<QPoint> &points,
                            const StereoMatchSettings &settings = {},
                            const std::function<bool(double)> &goOn = {});
+
+// One point in one later pair of photographs, against the reference.
+struct StereoMovement
+{
+    QPointF left, right;        // px, where the two cameras have it now
+    float leftZncc = 0.f, rightZncc = 0.f;
+    SpacePoint place;           // now, in the left camera's frame, mm
+    SpacePoint movement;        // since the reference, along the specimen's axes, mm
+    QString problem;
+
+    // Along the surface where the point lies: x is the specimen's x laid down
+    // on it. ⚑ There is no strain through the surface: nothing measured it.
+    double exx = SpacePoint::kNone, eyy = SpacePoint::kNone, exy = SpacePoint::kNone;
+    double strainReach = SpacePoint::kNone;     // px, the farthest point its fit used
+
+    bool isMeasured() const { return problem.isEmpty() && movement.isMeasured(); }
+    bool hasStrain() const { return exx == exx; }
+};
+
+struct StereoFrame
+{
+    QString problem;
+    QVector<StereoMovement> points;     // in the order of the points asked for
+    int measured = 0;
+    int strained = 0;
+    double mismatch = SpacePoint::kNone;    // px, the middle one, as in StereoMatching
+};
+
+// Measures a specimen with two cameras: first where it is, then how it moved.
+//
+// ⚑ EVERY FRAME IS MEASURED FROM THE LEFT REFERENCE PHOTOGRAPH, in both cameras.
+// The four photographs of a frame then all show the patch that was chosen, and
+// nothing adds up from frame to frame.
+class StereoMeasurer
+{
+public:
+    using GoOn = std::function<bool(double)>;   // how far, 0 to 1; false stops
+
+    StereoMeasurer(const StereoCalibration &calibration, const QVector<QPoint> &points,
+                   const StereoMatchSettings &settings = {});
+    ~StereoMeasurer();
+
+    // Where the specimen is. Once, first; the axes come from it.
+    const StereoMatching &setReference(const QString &leftImage, const QString &rightImage, const GoOn &goOn = {});
+    const StereoMatching &reference() const;
+    const SpecimenAxes &axes() const;
+
+    StereoFrame measure(const QString &leftImage, const QString &rightImage, const GoOn &goOn = {});
+
+private:
+    struct Private;
+    std::unique_ptr<Private> d;
+};

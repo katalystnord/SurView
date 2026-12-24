@@ -53,6 +53,20 @@ struct Camera
 
 Vector3d vec(const SpacePoint &p) { return {p.x, p.y, p.z}; }
 
+Matrix3d spreadOf(const SpacePoint &p)
+{
+    const double *c = p.covariance;
+    Matrix3d m;
+    m << c[0], c[1], c[2], c[1], c[3], c[4], c[2], c[4], c[5];
+    return m;
+}
+
+void keep(const Matrix3d &m, SpacePoint &p)
+{
+    const double c[6] = {m(0, 0), m(0, 1), m(0, 2), m(1, 1), m(1, 2), m(2, 2)};
+    std::copy_n(c, 6, p.covariance);
+}
+
 } // namespace
 
 struct StereoSurface::Private
@@ -111,14 +125,11 @@ SpacePoint StereoSurface::locate(QPointF left, QPointF right, double leftSigma, 
     if (!at.allFinite() || at.z() <= 0 || (d->right.turn * at + d->right.shift).z() <= 0)
         return found;
 
-    const Vector3d sigma = normal.inverse().diagonal().cwiseSqrt();
+    keep(normal.inverse(), found);
     found.x = at.x();
     found.y = at.y();
     found.z = at.z();
     found.mismatch = std::sqrt(pixels / 2);
-    found.sigmaX = sigma.x();
-    found.sigmaY = sigma.y();
-    found.sigmaZ = sigma.z();
     return found;
 }
 
@@ -134,7 +145,9 @@ QPointF StereoSurface::across(QPointF left, double inverseDepth) const
 
 SpacePoint SpecimenAxes::place(const SpacePoint &point) const
 {
-    return movement({origin[0], origin[1], origin[2]}, point);
+    SpacePoint from{origin[0], origin[1], origin[2]};
+    std::fill_n(from.covariance, 6, 0.0);       // the origin is where it is by definition
+    return movement(from, point);
 }
 
 SpacePoint SpecimenAxes::movement(const SpacePoint &from, const SpacePoint &to) const
@@ -142,8 +155,13 @@ SpacePoint SpecimenAxes::movement(const SpacePoint &from, const SpacePoint &to) 
     if (!isValid() || !from.isMeasured() || !to.isMeasured())
         return {};
     const Vector3d by = vec(to) - vec(from);
-    return {by.dot(Eigen::Map<const Vector3d>(x)), by.dot(Eigen::Map<const Vector3d>(y)),
-            by.dot(Eigen::Map<const Vector3d>(z))};
+    Matrix3d axes;
+    axes << Eigen::Map<const Vector3d>(x), Eigen::Map<const Vector3d>(y), Eigen::Map<const Vector3d>(z);
+    const Vector3d along = axes.transpose() * by;
+    SpacePoint moved{along.x(), along.y(), along.z()};
+    moved.mismatch = to.mismatch;
+    keep(axes.transpose() * (spreadOf(from) + spreadOf(to)) * axes, moved);
+    return moved;
 }
 
 SpecimenAxes specimenAxes(const QVector<SpacePoint> &points)

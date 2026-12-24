@@ -122,13 +122,13 @@ private slots:
             }
         }
         const SpacePoint stated = surface.locate(l, r, 0.02, 0.05);
-        const double sure[3] = {stated.sigmaX, stated.sigmaY, stated.sigmaZ};
+        const double sure[3] = {stated.sigmaX(), stated.sigmaY(), stated.sigmaZ()};
         for (int k = 0; k < 3; k++) {
             const double spread = std::sqrt(squares[k] / n - (sum[k] / n) * (sum[k] / n));
             QVERIFY2(std::fabs(sure[k] / spread - 1) < 0.05,
                      qPrintable(QString("%1: %2 stated, %3 found").arg(k).arg(sure[k]).arg(spread)));
         }
-        QVERIFY(stated.sigmaZ > 2 * stated.sigmaX);     // depth is the weak direction
+        QVERIFY(stated.sigmaZ() > 2 * stated.sigmaX());     // depth is the weak direction
     }
 
     void a_point_missing_from_a_picture_is_nowhere_and_not_at_zero()
@@ -200,6 +200,20 @@ private slots:
         const SpacePoint moved = axes.movement(origin, later);
         QVERIFY(std::fabs(moved.x - 0.5) < 1e-9 && std::fabs(moved.y) < 1e-9 && std::fabs(moved.z - 1.0) < 1e-9);
         QVERIFY(!axes.movement(origin, SpacePoint()).isMeasured());
+
+        // The uncertainty turns with it. Sure in every direction but straight
+        // out of the specimen, it is so along the axes too.
+        SpacePoint a = origin, b = later;
+        int k = 0;
+        for (int i = 0; i < 3; i++)
+            for (int j = i; j < 3; j++, k++) {
+                a.covariance[k] = 9e-6 * axes.z[i] * axes.z[j];
+                b.covariance[k] = 16e-6 * axes.z[i] * axes.z[j];
+            }
+        const SpacePoint sure = axes.movement(a, b);
+        QVERIFY(std::fabs(sure.sigmaZ() - 0.005) < 1e-9);
+        QVERIFY(sure.sigmaX() < 1e-6 || std::isnan(sure.sigmaX()));    // a square root of rounding
+        QVERIFY(std::fabs(axes.place(b).sigmaZ() - 0.004) < 1e-9);
     }
 
     void too_little_to_fit_a_plane_to_has_no_axes()

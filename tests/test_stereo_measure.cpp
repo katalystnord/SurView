@@ -1,0 +1,345 @@
+// A specimen followed through a test by two cameras, against movements and
+// stretches that are known exactly.
+//
+// NEGATIVE CHECKS (2026-12-24), each turned a case here red: movements or strain
+// taken in the camera's frame and not the specimen's; the strain measure
+// ignored; an unfitted strain left as zero; the last left photograph kept for
+// the next frame; a point lost in the left photograph still sought in the right;
+// a failed reference, or one without axes, measured against all the same. The
+// uncertainty of a movement is held by test_stereo_surface.
+// Not caught: the first guess in the right photograph without the left one's
+// stretch, which the solver makes good; and either guard that keeps unmeasured
+// points out of the strain, because their movement is not-a-number already.
+
+#include "core/StereoMatch.h"
+
+#include "stereo_photos.h"
+
+#include <opencv2/imgcodecs.hpp>
+
+#include <QFile>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace stereo_photos;
+
+class TestStereoMeasure : public QObject
+{
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+    Rig m_rig;
+    cv::Mat m_drawing = pattern();
+    int m_seed = 1;
+
+    struct Pair { QString left, right; };
+
+    Pair take(const QString &name, const Surface &surface)
+    {
+        const Pair pair{m_dir.filePath(name + "_l.png"), m_dir.filePath(name + "_r.png")};
+        if (!QFile::exists(pair.left)) {
+            cv::imwrite(pair.left.toStdString(), m_rig.photograph(0, surface, m_drawing, m_seed++));
+            cv::imwrite(pair.right.toStdString(), m_rig.photograph(1, surface, m_drawing, m_seed++));
+        }
+        return pair;
+    }
+
+    const Surface kFlat{0.0, 0.2, {0, 0, 420}};
+    const Surface kRound{45.0, 0.1, {-6, 0, 412}};
+
+    static QVector<QPoint> grid(int margin, int step)
+    {
+        QVector<QPoint> points;
+        for (int y = margin; y < kPhoto.height - margin; y += step)
+            for (int x = margin; x < kPhoto.width - margin; x += step)
+                points.append({x, y});
+        return points;
+    }
+
+    static cv::Vec3d along(const double (&axis)[3]) { return {axis[0], axis[1], axis[2]}; }
+
+    // The errors of the movement along the three axes, rms, mm; and how many
+    // measured points were compared.
+    int movementError(const StereoMeasurer &by, const StereoFrame &frame, const Surface &before, const Surface &after,
+                      double (&rms)[3], double (&stated)[3])
+    {
+        int n = 0;
+        for (int k = 0; k < 3; k++)
+            rms[k] = stated[k] = 0;
+        for (int i = 0; i < frame.points.size(); i++) {
+            const StereoMovement &point = frame.points.at(i);
+            cv::Vec3d from, to;
+            if (!point.isMeasured() || !m_rig.moved(by.reference().points.at(i).left, before, after, from, to))
+                continue;
+            const cv::Vec3d by3 = to - from;
+            const double off[3] = {point.movement.x - by3.dot(along(by.axes().x)),
+                                   point.movement.y - by3.dot(along(by.axes().y)),
+                                   point.movement.z - by3.dot(along(by.axes().z))};
+            const double sure[3] = {point.movement.sigmaX(), point.movement.sigmaY(), point.movement.sigmaZ()};
+            for (int k = 0; k < 3; k++) {
+                rms[k] += off[k] * off[k];
+                stated[k] += sure[k];
+            }
+            n++;
+        }
+        for (int k = 0; k < 3; k++) {
+            rms[k] = std::sqrt(rms[k] / n);
+            stated[k] /= n;
+        }
+        qInfo("%d of %d: movement rms %.4f %.4f %.4f mm, stated %.4f %.4f %.4f; mismatch %.4f px", n,
+              int(frame.points.size()), rms[0], rms[1], rms[2], stated[0], stated[1], stated[2], frame.mismatch);
+        return n;
+    }
+
+    struct Strains { double xx = 0, yy = 0, xy = 0, scatter = 0; int n = 0; };
+
+    static Strains strains(const StereoFrame &frame)
+    {
+        Strains s;
+        for (const StereoMovement &p : frame.points) {
+            if (!p.hasStrain())
+                continue;
+            s.xx += p.exx; s.yy += p.eyy; s.xy += p.exy;
+            s.n++;
+        }
+        s.xx /= s.n; s.yy /= s.n; s.xy /= s.n;
+        for (const StereoMovement &p : frame.points)
+            if (p.hasStrain())
+                s.scatter += std::pow(p.exx - s.xx, 2) / s.n;
+        s.scatter = std::sqrt(s.scatter);
+        qInfo("strain at %d: exx %.5f eyy %.5f exy %.5f, scatter of exx %.5f", s.n, s.xx, s.yy, s.xy, s.scatter);
+        return s;
+    }
+
+    static StereoMatchSettings wide(StrainMeasure measure = StrainMeasure::GreenLagrange)
+    {
+        StereoMatchSettings settings;
+        settings.strainRadius = 60;
+        settings.strainMeasure = measure;
+        return settings;
+    }
+
+private slots:
+    // Turned and carried toward the cameras: a large movement and no strain.
+    void a_plate_that_moves_and_turns_is_followed_and_is_not_strained()
+    {
+        Surface after = kFlat;
+        after.tilt += 0.05;
+        after.middle += cv::Vec3d(2.5, -1.5, -6);
+        const Pair a = take("flat", kFlat), b = take("moved", after);
+        StereoMeasurer measurer(m_rig.c, grid(60, 20), wide());
+        QVERIFY2(measurer.setReference(a.left, a.right).problem.isEmpty(), qPrintable(measurer.reference().problem));
+        const StereoFrame frame = measurer.measure(b.left, b.right);
+        QVERIFY2(frame.problem.isEmpty(), qPrintable(frame.problem));
+        double rms[3], stated[3];
+        QVERIFY(movementError(measurer, frame, kFlat, after, rms, stated) > 0.9 * frame.points.size());
+        QVERIFY(rms[0] < 0.01 && rms[1] < 0.01 && rms[2] < 0.03);
+        for (int k = 0; k < 3; k++)
+            QVERIFY(rms[k] > 0.5 * stated[k] && rms[k] < 3 * stated[k]);
+        const Strains s = strains(frame);
+        QVERIFY(s.n > 0.9 * frame.points.size());
+        QVERIFY(std::fabs(s.xx) < 1e-4 && std::fabs(s.yy) < 1e-4 && std::fabs(s.xy) < 1e-4);
+        QVERIFY(s.scatter < 1e-3);
+    }
+
+    // Its x is the picture's here, and the two stretches differ in size and sign.
+    void a_plate_that_stretches_has_the_strain_it_was_given()
+    {
+        Surface after = kFlat;
+        after.stretchX = 0.02;
+        after.stretchY = -0.006;
+        after.middle += cv::Vec3d(1, 0.5, 3);
+        const Pair a = take("flat", kFlat), b = take("stretched", after);
+        StereoMeasurer measurer(m_rig.c, grid(60, 20), wide(StrainMeasure::Cauchy));
+        measurer.setReference(a.left, a.right);
+        QVERIFY(std::fabs(measurer.axes().x[0]) > 0.9);
+        const StereoFrame frame = measurer.measure(b.left, b.right);
+        QVERIFY2(frame.problem.isEmpty(), qPrintable(frame.problem));
+        double rms[3], stated[3];
+        QVERIFY(movementError(measurer, frame, kFlat, after, rms, stated) > 0.9 * frame.points.size());
+        const Strains s = strains(frame);
+        QVERIFY(std::fabs(s.xx - 0.02) < 1e-4);
+        QVERIFY(std::fabs(s.yy + 0.006) < 1e-4);
+        QVERIFY(std::fabs(s.xy) < 1e-4);
+    }
+
+    // The strain is of the surface where the point lies, not of a flat plane
+    // through the specimen: measured in that plane the sides would read short.
+    // This one stands, so its x is upright.
+    void a_cylinder_that_stretches_reads_the_same_strain_all_round_it()
+    {
+        Surface after = kRound;
+        after.stretchX = -0.004;
+        after.stretchY = 0.015;
+        const Pair a = take("round", kRound), b = take("round_stretched", after);
+        StereoMeasurer measurer(m_rig.c, grid(40, 12), wide());
+        measurer.setReference(a.left, a.right);
+        QVERIFY(std::fabs(measurer.axes().x[1]) > 0.9);
+        const StereoFrame frame = measurer.measure(b.left, b.right);
+        QVERIFY2(frame.problem.isEmpty(), qPrintable(frame.problem));
+        double rms[3], stated[3];
+        QVERIFY(movementError(measurer, frame, kRound, after, rms, stated) > 0.9 * measurer.reference().matched);
+        const Strains s = strains(frame);
+        QVERIFY(std::fabs(s.xx - (0.015 + 0.015 * 0.015 / 2)) < 3e-4);
+        QVERIFY(std::fabs(s.yy - (-0.004 + 0.004 * 0.004 / 2)) < 3e-4);
+        // The region is not quite upright, so neither is x, and off it by that
+        // little the two stretches make this much shear.
+        const double lean = measurer.axes().lean * M_PI / 180;
+        QVERIFY(std::fabs(std::cos(lean)) > 0.005);
+        QVERIFY(std::fabs(s.xy - std::sin(lean) * std::cos(lean) * 0.0191) < 1e-4);
+    }
+
+    void a_frame_stands_on_its_own_and_not_on_those_before_it()
+    {
+        Surface after = kFlat;
+        after.middle += cv::Vec3d(1, 0.5, 3);
+        after.stretchX = 0.02;
+        after.stretchY = -0.006;
+        Surface far = kFlat;
+        far.tilt += 0.05;
+        far.middle += cv::Vec3d(2.5, -1.5, -6);
+        const Pair a = take("flat", kFlat), b = take("moved", far), c = take("stretched", after);
+        const QVector<QPoint> points = grid(100, 60);
+        StereoMeasurer one(m_rig.c, points), other(m_rig.c, points);
+        one.setReference(a.left, a.right);
+        other.setReference(a.left, a.right);
+        other.measure(b.left, b.right);
+        const StereoFrame direct = one.measure(c.left, c.right), later = other.measure(c.left, c.right);
+        QVERIFY(direct.measured > 0);
+        for (int i = 0; i < points.size(); i++) {
+            QCOMPARE(later.points.at(i).left, direct.points.at(i).left);
+            QCOMPARE(later.points.at(i).right, direct.points.at(i).right);
+        }
+    }
+
+    // What was lost has no movement and no strain, says why, and gives its
+    // neighbors nothing: a point clear of the loss is as still as it was. A
+    // patch only partly over it can match and be a little off, as in any DIC.
+    // And so has a point the reference never had.
+    void a_point_lost_on_the_way_has_no_movement_and_says_why()
+    {
+        const Pair a = take("flat", kFlat);
+        cv::Mat photo = cv::imread(a.left.toStdString(), cv::IMREAD_GRAYSCALE);
+        const cv::Rect lost(300, 250, 140, 140);
+        cv::RNG random(4);
+        random.fill(photo(lost), cv::RNG::UNIFORM, 40, 200);
+        const QString path = m_dir.filePath("marred.png");
+        cv::imwrite(path.toStdString(), photo);
+
+        QVector<QPoint> points = grid(60, 20);
+        points.append({3, 3});      // no room for a patch
+        StereoMeasurer measurer(m_rig.c, points, wide());
+        measurer.setReference(a.left, a.right);
+        QVERIFY(!measurer.reference().points.last().isMatched());
+        const StereoFrame frame = measurer.measure(path, a.right);
+        QVERIFY2(frame.problem.isEmpty(), qPrintable(frame.problem));
+        int inside = 0, measured = 0, strained = 0;
+        for (int i = 0; i < points.size(); i++) {
+            const StereoMovement &p = frame.points.at(i);
+            QCOMPARE(p.problem.isEmpty(), p.isMeasured());
+            measured += p.isMeasured();
+            strained += p.hasStrain();
+            if (!p.isMeasured()) {
+                QVERIFY(std::isnan(p.movement.x) && std::isnan(p.place.z) && !p.hasStrain());
+            } else if (points.at(i).x() < 280 || points.at(i).x() > 460 || points.at(i).y() < 230
+                       || points.at(i).y() > 410) {
+                QVERIFY(std::hypot(p.movement.x, p.movement.y, p.movement.z) < 0.05);
+            }
+            if (points.at(i).x() > 324 && points.at(i).x() < 416 && points.at(i).y() > 274 && points.at(i).y() < 366) {
+                inside++;
+                QVERIFY(!p.isMeasured());
+            }
+        }
+        QVERIFY(inside >= 16);
+        QCOMPARE(frame.measured, measured);
+        QCOMPARE(frame.strained, strained);
+        QVERIFY(frame.points.last().problem.contains("reference"));
+    }
+
+    void a_point_without_enough_neighbors_has_a_movement_and_no_strain()
+    {
+        const Pair a = take("flat", kFlat);
+        StereoMeasurer measurer(m_rig.c, {{300, 300}, {330, 300}, {300, 340}, {3, 3}, {6, 3}});
+        measurer.setReference(a.left, a.right);
+        const StereoFrame frame = measurer.measure(a.left, a.right);
+        QCOMPARE(frame.measured, 3);
+        QCOMPARE(frame.strained, 0);
+        QVERIFY(!frame.points.first().hasStrain());
+        QVERIFY(std::isnan(frame.points.first().exx));
+    }
+
+    void a_frame_that_cannot_be_measured_says_why()
+    {
+        const Pair a = take("flat", kFlat);
+        const QVector<QPoint> points = grid(100, 60);
+        StereoMeasurer measurer(m_rig.c, points);
+        measurer.setReference(a.left, a.right);
+        QVERIFY(measurer.measure(m_dir.filePath("none.png"), a.right).problem.contains("none.png"));
+        QCOMPARE(measurer.measure(a.left, a.right, [](double) { return false; }).problem, QString("Stopped."));
+        const QString other = m_dir.filePath("other.png");
+        cv::imwrite(other.toStdString(), m_rig.photograph(0, kFlat, pattern(99), 3));
+        const StereoFrame strangers = measurer.measure(other, a.right);
+        QVERIFY(!strangers.problem.isEmpty());
+        QCOMPARE(strangers.measured, 0);
+
+        StereoMeasurer never(m_rig.c, points);
+        never.setReference(m_dir.filePath("none.png"), a.right);
+        QVERIFY(never.measure(a.left, a.right).problem.contains("none.png"));
+        StereoMeasurer two(m_rig.c, {{300, 300}, {400, 300}});
+        two.setReference(a.left, a.right);
+        QVERIFY(two.measure(a.left, a.right).problem.contains("axes"));
+    }
+
+    // Real photographs of a loaded specimen, with the engine authors' answer.
+    // ⚑ The left photograph differs a little everywhere, and should: they let a
+    // patch there stretch and shear only, and we let it bend too. Solved their
+    // way from here, theirs came back to 0.0001 px (checked 2026-12-24).
+    void a_published_test_gives_the_published_movement()
+    {
+        const QString folder = QStringLiteral(SURVIEW_ENGINE_SOURCE "/examples/3d_dic/");
+        QFile file(folder + "GT4-0273_0_epipolar_sift_r16.csv");
+        if (!file.open(QIODevice::ReadOnly))
+            QSKIP("The engine's examples are not here.");
+        QVector<QPoint> points;
+        QVector<QList<double>> theirs;
+        const QList<QByteArray> lines = file.readAll().split('\n');
+        for (int i = 1; i < lines.size(); i += 7) {
+            QList<double> v;
+            for (const QByteArray &one : lines.at(i).split(','))
+                v << one.toDouble();
+            if (v.size() < 20)
+                continue;
+            points << QPoint(int(v[0]), int(v[1]));
+            theirs << v;            // t1_x is 10, t2_x is 12, tar_x is 17
+        }
+        QVERIFY(points.size() > 1400);
+        StereoMeasurer measurer(published(), points);
+        measurer.setReference(folder + "GT4-0000_0.tif", folder + "GT4-0000_1.tif");
+        const StereoFrame frame = measurer.measure(folder + "GT4-0273_0.tif", folder + "GT4-0273_1.tif");
+        QVERIFY2(frame.problem.isEmpty(), qPrintable(frame.problem));
+        std::vector<double> inLeft, inRight, inSpace;
+        for (int i = 0; i < points.size(); i++) {
+            const StereoMovement &p = frame.points.at(i);
+            if (!p.isMeasured())
+                continue;
+            const QList<double> &v = theirs.at(i);
+            inLeft.push_back(std::hypot(p.left.x() - v[10], p.left.y() - v[11]));
+            inRight.push_back(std::hypot(p.right.x() - v[12], p.right.y() - v[13]));
+            inSpace.push_back(std::hypot(p.place.x - v[17], p.place.y - v[18], p.place.z - v[19]));
+        }
+        const auto report = [](const char *what, std::vector<double> v) {
+            std::sort(v.begin(), v.end());
+            qInfo("%s: half within %.5f, 99%% within %.5f, worst %.5f", what, v[v.size() / 2], v[v.size() * 99 / 100],
+                  v.back());
+            return v[v.size() * 99 / 100];
+        };
+        qInfo("%d of %d", frame.measured, int(points.size()));
+        QVERIFY(report("left, px", inLeft) < 0.2);
+        QVERIFY(report("right, px", inRight) < 0.002);
+        QVERIFY(report("place, mm", inSpace) < 0.02);
+        QVERIFY(frame.measured > 0.99 * points.size());
+    }
+};
+
+QTEST_GUILESS_MAIN(TestStereoMeasure)
+#include "test_stereo_measure.moc"

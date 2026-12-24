@@ -1148,8 +1148,21 @@ as a backlog with everything in it.
     subset radius the median difference is 0.0001 px, points are lost only
     along the cliffs, and 5 of ours stand more than 1 mm out from their
     neighbors against 136 of theirs above a correlation of 0.9.
-    Next: following both cameras through the frames, then the project of two
-    views and the screen. Nothing on screen uses any of it yet.
+  - **Following both cameras through a test: built 2026-12-24**,
+    `StereoMeasurer` in the same file. Every frame is matched from the left
+    reference photograph, and gives the movement in millimeters along the
+    specimen's axes and the strain of the surface. Simulated: movement right to
+    0.004, 0.0014 and 0.009 mm (rms; along, across and out of the specimen), a
+    stretch of 0.02 read as 0.0200, a plate moved and turned without strain read
+    within 0.00001 of none. On the real pair GT4 under load all 9997 points were
+    found, the right photograph within 0.0002 px (99 per cent of points) of the
+    published answer, the left within 0.11 px because the authors solve that one
+    with a simpler patch. The stated uncertainty is about two thirds of the true
+    error: it is the noise floor, a lower bound.
+    Next: the project of two views and the screen. Nothing on screen uses any of
+    it yet. Also open: cuts masked as with one camera, and the speed (5 s a
+    frame and 3 s for the reference on GT4 with other programs running, mostly
+    finding features).
   - **pyALDIC-3D 1.6.0, run and not only read (2026-12-23).** BSD-3-Clause,
     Python, essentially one author, seven stars, first published in July 2026.
     Two cameras, calibration through export, a guide of 14 chapters. Its own

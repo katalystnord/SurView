@@ -23,6 +23,19 @@ struct Surface
     double radius = 0.0;
     double tilt = 0.0;
     cv::Vec3d middle{0, 0, 420};
+    // How much longer it has become along the picture, and upright.
+    double stretchX = 0.0, stretchY = 0.0;
+
+    // Where a place on the pattern is now.
+    cv::Vec3d where(const cv::Point2d &on) const
+    {
+        const cv::Vec3d across(std::cos(tilt), 0, -std::sin(tilt)), out(std::sin(tilt), 0, std::cos(tilt));
+        const double s = on.x * (1 + stretchX), t = on.y * (1 + stretchY);
+        const cv::Vec3d up = middle + cv::Vec3d(0, t, 0);
+        if (radius <= 0)
+            return up + s * across;
+        return up + radius * std::sin(s / radius) * across + radius * (1 - std::cos(s / radius)) * out;
+    }
 
     // Where a ray from `from` along `along` meets it, and there on the pattern.
     bool hit(const cv::Vec3d &from, const cv::Vec3d &along, cv::Vec3d &at, cv::Point2d &on) const
@@ -45,6 +58,8 @@ struct Surface
         at = from + t * along;
         const cv::Vec3d r = at - middle;
         on = {radius <= 0 ? r.dot(across) : radius * std::atan2(r.dot(across), radius - r.dot(out)), r[1]};
+        on.x /= 1 + stretchX;
+        on.y /= 1 + stretchY;
         return true;
     }
 };
@@ -57,6 +72,19 @@ inline StereoCalibration cameras()
     c.left = {2400, 2405, 408.3, 315.1, -0.12, 0.08, 0.0004, -0.0003, 0.0};
     c.right = {2430, 2428, 397.7, 325.4, -0.10, 0.05, -0.0002, 0.0005, 0.0};
     const double turn[3] = {0.004, 0.29, -0.006}, shift[3] = {-118.0, 1.5, 14.0};
+    std::copy_n(turn, 3, c.turn);
+    std::copy_n(shift, 3, c.shift);
+    return c;
+}
+
+// The cameras of the pictures the engine's authors publish, GT4 in examples/3d_dic.
+inline StereoCalibration published()
+{
+    StereoCalibration c;
+    c.error = 0.01;
+    c.left = {6673.315918, 6669.302734, 872.15778, 579.95532, 0.032258954, -1.01141417, 0, 0, 29.78838921};
+    c.right = {6607.618164, 6602.857422, 917.9733887, 531.6352539, 0.064598486, -4.531373978, 0, 0, 29.78838921};
+    const double turn[3] = {0.00307711, -0.33278773, 0.00524556}, shift[3] = {122.24886, 1.8488892, 17.624638};
     std::copy_n(turn, 3, c.turn);
     std::copy_n(shift, 3, c.shift);
     return c;
@@ -136,6 +164,16 @@ struct Rig
         photo += noise;
         photo.convertTo(photo, CV_8U);
         return photo;
+    }
+
+    // Where what is at a pixel of the left picture of `before` is in `after`.
+    bool moved(QPoint pixel, const Surface &before, const Surface &after, cv::Vec3d &from, cv::Vec3d &to) const
+    {
+        cv::Point2d on;
+        if (!follow(0, undone(0, {{double(pixel.x()), double(pixel.y())}}).at<cv::Vec2d>(0), before, from, on))
+            return false;
+        to = after.where(on);
+        return true;
     }
 
     // What is truly at a pixel of the left picture.

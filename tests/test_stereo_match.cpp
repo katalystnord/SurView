@@ -62,7 +62,7 @@ class TestStereoMatch : public QObject
             const double e = point.place.z - at[2];
             off.bias += e;
             off.rms += e * e;
-            off.sigma += point.place.sigmaZ;
+            off.sigma += point.place.sigmaZ();
             off.worst = std::max(off.worst, std::fabs(e));
             off.n++;
         }
@@ -137,13 +137,7 @@ private slots:
         QFile file(folder + "GT4-0273_0_epipolar_sift_r16.csv");
         if (!file.open(QIODevice::ReadOnly))
             QSKIP("The engine's examples are not here.");
-        StereoCalibration c;
-        c.error = 0.01;
-        c.left = {6673.315918, 6669.302734, 872.15778, 579.95532, 0.032258954, -1.01141417, 0, 0, 29.78838921};
-        c.right = {6607.618164, 6602.857422, 917.9733887, 531.6352539, 0.064598486, -4.531373978, 0, 0, 29.78838921};
-        const double turn[3] = {0.00307711, -0.33278773, 0.00524556}, shift[3] = {122.24886, 1.8488892, 17.624638};
-        std::copy_n(turn, 3, c.turn);
-        std::copy_n(shift, 3, c.shift);
+        const StereoCalibration c = published();
         QVector<QPoint> points;
         QVector<QPointF> theirs;
         QVector<double> depth;

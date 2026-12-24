@@ -5,6 +5,7 @@
 #include <QPointF>
 #include <QVector>
 
+#include <cmath>
 #include <limits>
 #include <memory>
 
@@ -23,10 +24,14 @@ struct SpacePoint
     // line. One slid ALONG it gives another depth and a mismatch of zero.
     double mismatch = kNone;
 
-    // One standard deviation in mm, from the matching alone: an error of the
-    // calibration or a wrong check length is not in it. Kept in the left
-    // camera's frame; place() and movement() do not carry it.
-    double sigmaX = kNone, sigmaY = kNone, sigmaZ = kNone;
+    // How uncertain, in mm squared (xx, xy, xz, yy, yz, zz), from the matching
+    // alone: an error of the calibration or a wrong check length is not in it.
+    double covariance[6] = {kNone, kNone, kNone, kNone, kNone, kNone};
+
+    // One standard deviation along each axis, mm.
+    double sigmaX() const { return std::sqrt(covariance[0]); }
+    double sigmaY() const { return std::sqrt(covariance[3]); }
+    double sigmaZ() const { return std::sqrt(covariance[5]); }
 
     bool isMeasured() const { return z == z; }
 };
@@ -69,6 +74,8 @@ struct SpecimenAxes
 
     bool isValid() const { return x[0] != 0 || x[1] != 0 || x[2] != 0; }
 
+    // Along these axes, with the uncertainty turned the same way. That of a
+    // movement holds both ends': they are matched independently.
     SpacePoint place(const SpacePoint &point) const;
     SpacePoint movement(const SpacePoint &from, const SpacePoint &to) const;
 };

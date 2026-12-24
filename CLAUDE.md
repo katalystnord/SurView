@@ -1110,6 +1110,13 @@ yet.
   or a camera turned sideways, gives another depth and no mismatch at all.
 - ⚑ **A mismatch is judged against the other points'.** Everywhere at once it is
   the calibration's fault, and refusing the points would hide that.
+- ⚑ **Every frame is matched from the left reference photograph, in both
+  cameras**, so nothing adds up from frame to frame.
+- **Strain is of the surface where the point lies**, x being the specimen's x
+  laid down on it, and there is none through the surface. Movements are along
+  the specimen's own axes; places are in the left camera's frame.
+- **The stated uncertainty is the matching's noise floor**, about two thirds of
+  the true error on simulated photographs. Say so wherever it is shown.
 - ⚑ **The feature matcher draws random numbers**; its seed is set, so the same
   photographs give the same answer to the last digit.
 - There is no stereo rig: test on `tests/stereo_photos.h` and on the engine's
