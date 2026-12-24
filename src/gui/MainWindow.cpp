@@ -777,6 +777,7 @@ Project MainWindow::currentProject() const
     project.frameForces = currentFrameForceSettings();
     project.extensometers = m_gauges;
     project.landmarks = m_landmarks;
+    project.markerSideMm = m_markerSideMm;
     project.probe = m_probe;
     return project;
 }
@@ -887,6 +888,7 @@ void MainWindow::clearSession()
     m_plannedFrames.clear();
     m_gauges.clear();
     m_landmarks.clear();
+    m_markerSideMm = 0.0;
     showLandmarks();
     m_probe = LineProbe();
     m_viewport->showProbe(m_probe, 0);
@@ -977,7 +979,9 @@ bool MainWindow::openProjectFrom(const QString &path)
         else
             log(tr("A landmark in the project was left out: %1").arg(problem));
     }
+    m_markerSideMm = loaded.project.markerSideMm;
     showLandmarks();
+    updateScale();
 
     log(tr("Opened project %1.").arg(QFileInfo(path).fileName()));
 
@@ -1620,6 +1624,18 @@ QWidget *MainWindow::createAnalysisPanel()
     m_realLength->setSuffix(tr(" mm"));
     m_realLength->setSpecialValueText(tr("not given"));
     scaleForm->addRow(tr("Real length"), m_realLength);
+    // Or this one: whichever is typed last is the scale, and takes the other off.
+    m_markerSide = new QDoubleSpinBox;
+    m_markerSide->setDecimals(4);
+    m_markerSide->setRange(0.0, 10000.0);
+    m_markerSide->setStepType(QAbstractSpinBox::AdaptiveDecimalStepType);
+    m_markerSide->setSuffix(tr(" mm"));
+    m_markerSide->setSpecialValueText(tr("not given"));
+    // Not at every key: 1 on the way to 12.5 would take the known length off.
+    m_markerSide->setKeyboardTracking(false);
+    m_markerSide->setToolTip(tr("The side of the black square of the code markers on the "
+                                "specimen, without the white border"));
+    scaleForm->addRow(tr("Or code marker side"), m_markerSide);
     scaleColumn->addLayout(scaleForm);
     m_scaleNote = new NoteLabel;
     scaleColumn->addWidget(m_scaleNote);
@@ -1641,9 +1657,14 @@ QWidget *MainWindow::createAnalysisPanel()
     column->addWidget(m_scaleSection);
     connect(m_realLength, &QDoubleSpinBox::valueChanged, this, [this](double millimeters) {
         m_roi.knownLength.millimeters = millimeters;
+        if (millimeters > 0.0 && m_markerSideMm > 0.0) {
+            m_markerSideMm = 0.0;
+            log(tr("The scale is from the known length now, not from the code markers."));
+        }
         showRoiInProject();
         updateScale();
     });
+    connect(m_markerSide, &QDoubleSpinBox::valueChanged, this, &MainWindow::onMarkerSideTyped);
     connect(m_landmarkTable, &QTableWidget::cellChanged, this, &MainWindow::onLandmarkEdited);
     connect(m_landmarkTable, &QTableWidget::itemSelectionChanged, this,
             &MainWindow::updateActionStates);
@@ -2802,6 +2823,33 @@ void MainWindow::showLandmarks()
     updateActionStates();
 }
 
+MarkerScale MainWindow::currentMarkerScale()
+{
+    if (m_markerSideMm <= 0.0 || !m_referenceRecord.isValid() || twoCameras())
+        return MarkerScale();
+    return markerScale(referenceMarkers(), m_roi, m_markerSideMm);
+}
+
+bool MainWindow::hasScale()
+{
+    return mmPerPixel(m_roi.knownLength) > 0.0 || currentMarkerScale().isValid();
+}
+
+void MainWindow::onMarkerSideTyped(double millimeters)
+{
+    m_markerSideMm = millimeters;
+    if (millimeters > 0.0 && m_roi.knownLength.millimeters > 0.0) {
+        m_roi.knownLength.millimeters = 0.0;
+        log(tr("The scale is from the code markers now, not from the known length."));
+        showRoiInProject();
+    }
+    updateScale();
+    if (millimeters > 0.0) {
+        const MarkerScale scale = currentMarkerScale();
+        log(scale.isValid() ? scaleStatement(scale) : noMarkerScaleNote(referenceMarkers()));
+    }
+}
+
 void MainWindow::updateScale()
 {
     const KnownLength &known = m_roi.knownLength;
@@ -2810,11 +2858,19 @@ void MainWindow::updateScale()
         m_realLength->setValue(known.millimeters);
     }
     m_realLength->setEnabled(known.isValid());
+    {
+        const QSignalBlocker blocked(m_markerSide);
+        m_markerSide->setValue(m_markerSideMm);
+    }
+    m_markerSide->setEnabled(m_referenceRecord.isValid() && !twoCameras());
+    const MarkerScale markers = currentMarkerScale();
     m_scaleNote->setText(twoCameras() ? tr("With two cameras the calibration gives the millimeters, so a known "
                                            "length is not used.")
-                                      : scaleNote(known));
+                         : markers.isValid()    ? scaleNote(markers)
+                         : m_markerSideMm > 0.0 ? noMarkerScaleNote(referenceMarkers())
+                                                : scaleNote(known));
     m_landmarkNote->setText(landmarksNote(int(m_landmarks.size())));
-    const double scale = mmPerPixel(known);
+    const double scale = markers.isValid() ? mmPerPixel(markers) : mmPerPixel(known);
     m_scaleSection->setSummary(
         tr("%1, %2")
             .arg(twoCameras() ? tr("mm from the calibration")
@@ -3054,8 +3110,10 @@ void MainWindow::openReferenceImage(const QString &path)
     // read off the last one would be wrong here and look right. The marked ends
     // stay, as the region does, for a specimen photographed the same way.
     if (m_referenceRecord.isValid() && m_viewport->record().sha256 != m_referenceRecord.sha256
-        && (mmPerPixel(m_roi.knownLength) > 0.0 || !m_landmarks.isEmpty())) {
+        && (mmPerPixel(m_roi.knownLength) > 0.0 || m_markerSideMm > 0.0
+            || !m_landmarks.isEmpty())) {
         m_roi.knownLength.millimeters = 0.0;
+        m_markerSideMm = 0.0;
         m_landmarks.clear();
         showLandmarks();
         showRoiInProject();
@@ -4498,7 +4556,7 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
 
     // The scale and landmarks marked now, unless the reference has been changed
     // since the run: they would then describe another picture.
-    const bool marked = mmPerPixel(m_roi.knownLength) > 0.0 || !m_landmarks.isEmpty();
+    const bool marked = hasScale() || !m_landmarks.isEmpty();
     const bool marksApply = marked && marksBelongTo(m_frames.first().provenance);
     if (marked && !marksApply) {
         log(tr("The scale and landmarks were left out of the export: they are marked on %1, "
@@ -4520,8 +4578,10 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
         provenance.forceRecord = forces.record;
         provenance.forceStatement = forces.statement;
         if (marksApply) {
-            if (!m_frames.at(frame).result.twoCameras.used)
+            if (!m_frames.at(frame).result.twoCameras.used) {
                 provenance.scale = m_roi.knownLength;
+                provenance.markerScale = currentMarkerScale();
+            }
             provenance.landmarks = m_landmarks;
         }
 

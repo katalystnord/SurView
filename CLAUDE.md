@@ -1246,6 +1246,12 @@ sessions makes it part of a run; as a scale, marking it leaves the field alone.
 - ⚑ **Marks are placed on the reference, never on a target**: a click is read in
   reference pixels whatever is on screen, so on a target it would be off by the
   displacement itself. The two mark tools show the reference first.
+- ⚑ **A marker's size is read from its edges, not its corners**
+  (`core/MarkerScale.h`, `readEdges()`). Blur pulls corners inward, so every
+  marker read 0.4 to 2.5 per cent small, all sides alike, and their spread said
+  ten times less. Edges stay put: 0.06 per cent. One too soft for that gives no
+  scale, and neither does one on ground. One scale at a time: typing either takes
+  the other off, and says so.
 - **Landmark names are unique, ignoring case and spacing**, because the other
   program finds them by name.
 

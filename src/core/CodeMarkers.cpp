@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 
 namespace {
@@ -67,6 +68,127 @@ bool isFramed(const cv::Mat &gray, const std::vector<cv::Point2f> &corners)
     const auto black = std::count_if(values[1].begin(), values[1].end(),
                                      [between](float v) { return v < between; });
     return 4 * std::min(white, black) > 3 * std::ptrdiff_t(values[0].size());
+}
+
+// ⚑ Where the marker's four edges cross. Blur pulls a corner inward and leaves the
+// middle of a straight edge where it is, so corners found as corners make every
+// marker too small: by 0.4 to 2.5 per cent at 1.5 px of blur, and all four sides
+// alike, so nothing in them shows it. Edges read within 0.06 per cent on the same
+// pictures, down to 60 px wide (2026-12-24, 40 markers of each size).
+//
+// An edge is where the picture is halfway from the frame's black to the border's
+// white. False, and nothing changed, where the blur reaches across a cell: neither
+// is then seen in full, and halfway between them is somewhere else.
+bool readEdges(const cv::Mat &gray, CodeMarker &marker)
+{
+    constexpr double kReach = 0.75;       // cells, either way from the edge
+    constexpr double kCellsPerBlur = 5.0;
+    QPointF corner[4];
+    std::copy(std::begin(marker.corner), std::end(marker.corner), corner);
+    for (int round = 0; round < 3; round++) {
+        cv::Vec3d edge[4];
+        for (int i = 0; i < 4; i++) {
+            const QPointF from = corner[i];
+            const QPointF side = corner[(i + 1) % 4] - from;
+            const double length = std::hypot(side.x(), side.y());
+            const double cell = length / 6.0;
+            const QPointF along = side / length;
+            const QPointF out(along.y(), -along.x());
+            const int places = std::max(12, int(0.7 * length));
+            const int steps = std::max(8, int(std::ceil(2.0 * kReach * cell / 0.4)));
+            const double step = 2.0 * kReach * cell / steps;
+            const auto at = [&](int place) { return (0.15 + 0.7 * place / (places - 1)) * length; };
+            cv::Mat toX(places, steps + 1, CV_32F), toY(places, steps + 1, CV_32F), seen;
+            for (int p = 0; p < places; p++) {
+                for (int k = 0; k <= steps; k++) {
+                    const QPointF q = from + at(p) * along + (k * step - kReach * cell) * out;
+                    toX.at<float>(p, k) = float(q.x());
+                    toY.at<float>(p, k) = float(q.y());
+                }
+            }
+            cv::remap(gray, seen, toX, toY, cv::INTER_CUBIC, cv::BORDER_REPLICATE);
+
+            const auto middle = [](std::vector<double> v) {
+                std::nth_element(v.begin(), v.begin() + std::ptrdiff_t(v.size() / 2), v.end());
+                return v[v.size() / 2];
+            };
+            std::vector<double> darkest, lightest;
+            for (int p = 0; p < places; p++) {
+                double least = 0.0, most = 0.0;
+                cv::minMaxLoc(seen.row(p), &least, &most);
+                darkest.push_back(least);
+                lightest.push_back(most);
+            }
+            const double black = middle(darkest);
+            const double white = middle(lightest);
+            const double half = (black + white) / 2.0;
+
+            std::vector<cv::Point2d> crossings;   // how far along, how far out
+            std::vector<double> slopes;
+            for (int p = 0; p < places; p++) {
+                double best = kReach * cell;
+                double slope = 0.0;
+                for (int k = 0; k < steps; k++) {
+                    const double a = seen.at<float>(p, k);
+                    const double b = seen.at<float>(p, k + 1);
+                    if (a >= half || b < half)
+                        continue;
+                    const double where = (k + (half - a) / (b - a)) * step - kReach * cell;
+                    if (std::abs(where) < std::abs(best)) {
+                        best = where;
+                        slope = (b - a) / step;
+                    }
+                }
+                if (slope > 0.0) {
+                    crossings.emplace_back(at(p), best);
+                    slopes.push_back(slope);
+                }
+            }
+            if (4 * crossings.size() < size_t(3 * places))
+                return false;
+            const double blur = (white - black) / (middle(slopes) * std::sqrt(2.0 * CV_PI));
+            if (cell < kCellsPerBlur * blur)
+                return false;
+
+            // A line through them, twice more without what lies off it: dirt, or
+            // a crease in the paper.
+            double tilt = 0.0, offset = 0.0;
+            double limit = std::numeric_limits<double>::infinity();
+            for (int fit = 0; fit < 3; fit++) {
+                double n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+                for (const cv::Point2d &c : crossings) {
+                    if (std::abs(c.y - tilt * c.x - offset) > limit)
+                        continue;
+                    n++;
+                    sx += c.x;
+                    sy += c.y;
+                    sxx += c.x * c.x;
+                    sxy += c.x * c.y;
+                }
+                tilt = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+                offset = (sy - tilt * sx) / n;
+                std::vector<double> off;
+                for (const cv::Point2d &c : crossings)
+                    off.push_back(std::abs(c.y - tilt * c.x - offset));
+                limit = std::max(0.05, 2.5 * middle(off));
+            }
+            const QPointF a = from + offset * out;
+            const QPointF b = from + length * along + (offset + tilt * length) * out;
+            edge[i] = cv::Vec3d(a.x(), a.y(), 1.0).cross(cv::Vec3d(b.x(), b.y(), 1.0));
+        }
+        for (int i = 0; i < 4; i++) {
+            const cv::Vec3d meet = edge[(i + 3) % 4].cross(edge[i]);
+            corner[i] = QPointF(meet[0] / meet[2], meet[1] / meet[2]);
+        }
+    }
+    // Not finite, or gone off to another edge.
+    for (int i = 0; i < 4; i++) {
+        const QPointF moved = corner[i] - marker.corner[i];
+        if (!(std::hypot(moved.x(), moved.y()) < marker.side() / 6.0))
+            return false;
+    }
+    std::copy(std::begin(corner), std::end(corner), marker.corner);
+    return true;
 }
 
 const CodeMarker *numbered(const CodeMarkers &markers, int number)
@@ -162,6 +284,10 @@ CodeMarkers readCodeMarkers(const QString &path)
         if (read.found.size() + read.repeated.size() > best.found.size() + best.repeated.size())
             best = read;
     }
+    cv::Mat smooth;
+    gray.convertTo(smooth, CV_32F);
+    for (CodeMarker &marker : best.found)
+        marker.sharp = readEdges(smooth, marker);
     return best;
 }
 

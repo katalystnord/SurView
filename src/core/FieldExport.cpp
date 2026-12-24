@@ -105,6 +105,19 @@ QString forceStatement(const FrameForce &force, const FieldProvenance &provenanc
         .arg(provenance.forceStatement);
 }
 
+struct ScaleGiven
+{
+    double mmPerPixel = 0.0;
+    QString statement;
+};
+
+ScaleGiven scaleGiven(const FieldProvenance &provenance)
+{
+    if (const double known = mmPerPixel(provenance.scale); known > 0.0)
+        return {known, scaleStatement(provenance.scale)};
+    return {mmPerPixel(provenance.markerScale), scaleStatement(provenance.markerScale)};
+}
+
 // Every landmark, for a person.
 QString landmarkStatement(const FieldProvenance &provenance)
 {
@@ -475,9 +488,9 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     }
     // Absent rather than "none": a file with no scale is in pixels, which
     // coordinate_frame already says.
-    if (const double scale = mmPerPixel(provenance.scale); scale > 0.0) {
-        stateFloat(grid, "mm_per_px", scale);
-        state(grid, "scale_source", scaleStatement(provenance.scale));
+    if (const ScaleGiven given = scaleGiven(provenance); given.mmPerPixel > 0.0) {
+        stateFloat(grid, "mm_per_px", given.mmPerPixel);
+        state(grid, "scale_source", given.statement);
     }
     if (!provenance.landmarks.isEmpty()) {
         vtkNew<vtkStringArray> names;
@@ -733,10 +746,10 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
     csvNote(out, QObject::tr("frame force: %1").arg(forceStatement(provenance.force, provenance)));
     csvNote(out, QObject::tr("reference image force: %1")
                      .arg(forceStatement(provenance.referenceForce, provenance)));
-    if (const double scale = mmPerPixel(provenance.scale); scale > 0.0) {
+    if (const ScaleGiven given = scaleGiven(provenance); given.mmPerPixel > 0.0) {
         csvNote(out, QObject::tr("scale: %1 mm per px. %2")
-                         .arg(scale, 0, 'g', 9)
-                         .arg(scaleStatement(provenance.scale)));
+                         .arg(given.mmPerPixel, 0, 'g', 9)
+                         .arg(given.statement));
     }
     if (!provenance.landmarks.isEmpty())
         csvNote(out, QObject::tr("landmarks, x and y in px: %1").arg(landmarkStatement(provenance)));

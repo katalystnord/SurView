@@ -37,6 +37,8 @@ add_library(surview_core STATIC
     core/TestRecord.cpp
     core/TestRecord.h
     core/Landmark.cpp
+    core/MarkerScale.cpp
+    core/MarkerScale.h
     core/Landmark.h
     core/FrameTime.h
     core/FieldExport.cpp

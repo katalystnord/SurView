@@ -57,6 +57,10 @@ struct Project
     // Named places on the reference. No new file version, as above.
     QVector<Landmark> landmarks;
 
+    // The printed size of the code markers on the specimen, mm, where that is
+    // what gives the scale (core/MarkerScale.h). 0 is not given. As above.
+    double markerSideMm = 0.0;
+
     // The virtual extensometers placed on the reference image. Part of the
     // session, not of a run: placing one takes careful clicking, and a session
     // that reopened without them would have lost work.

@@ -455,6 +455,7 @@ private slots:
     void the_frame_times_follow_the_images_and_say_what_is_missing();
     void the_record_says_when_an_image_was_taken_or_that_it_does_not_say();
     void a_scale_and_landmarks_are_marked_after_a_run_and_reach_the_file();
+    void the_printed_size_of_code_markers_gives_the_scale();
     void a_mark_is_placed_on_the_reference_and_goes_with_it();
     void a_test_record_gives_each_frame_its_force_by_time();
     void a_creep_test_counts_from_the_hung_weight_and_carries_it();
@@ -3138,6 +3139,61 @@ void TestWorkspaceWalkthrough::a_scale_and_landmarks_are_marked_after_a_run_and_
     remove->trigger();
     QCOMPARE(table->rowCount(), 1);
     QCOMPARE(table->item(0, 0)->text(), QStringLiteral("L2"));
+}
+
+void TestWorkspaceWalkthrough::the_printed_size_of_code_markers_gives_the_scale()
+{
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    CollapsibleSection *section = sectionTitled(&window, QStringLiteral("Scale and landmarks"));
+    section->setCollapsed(false);
+    auto *side = controlLabelled<QDoubleSpinBox>(&window, QStringLiteral("Or code marker side"));
+    QVERIFY2(side && !side->isEnabled(), "a marker's size can be typed with no photograph");
+    window.openReferenceImage(fixture(QStringLiteral("marker_reference.tif")));
+    QVERIFY(side->isEnabled());
+
+    // A known length first, then the markers: one scale at a time, and said.
+    auto *viewport = window.findChild<ImageViewport *>();
+    auto *length = controlLabelled<QDoubleSpinBox>(&window, QStringLiteral("Real length"));
+    actionLabelled(&window, markKnownLengthLabel())->trigger();
+    QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, widgetPointForPixel(viewport, 90, 80));
+    QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, widgetPointForPixel(viewport, 150, 80));
+    length->setValue(7.0);
+    side->setValue(6.0);
+    QCOMPARE(length->value(), 0.0);
+    QVERIFY(logView(&window)->toPlainText().contains(QStringLiteral("not from the known length")));
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("from code markers 3, 7, 11 and 19")));
+
+    // Saved and reopened with the project; a new one starts without.
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("s.svproj"));
+    QVERIFY(window.saveProjectTo(path));
+    actionLabelled(&window, QStringLiteral("New Project"))->trigger();
+    QCOMPARE(side->value(), 0.0);
+    QVERIFY(window.openProjectFrom(path));
+    QCOMPARE(side->value(), 6.0);
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("from code markers 3, 7, 11 and 19")));
+
+    // On ground they stand on the bench, which may lie at another distance.
+    CollapsibleSection *reference = sectionTitled(&window, QStringLiteral("Reference"));
+    if (reference->isCollapsed())
+        reference->findChild<QToolButton *>()->click();
+    byVisibleText<QCheckBox>(&window, separateSessionsLabel())->click();
+    actionLabelled(&window, markCodeMarkersLabel())->trigger();
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("Every code marker in the reference image is on ground")));
+
+    // And the length takes the scale back.
+    length->setValue(7.0);
+    QCOMPARE(side->value(), 0.0);
+
+    // Another picture is another scale.
+    side->setValue(6.0);
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    QCOMPARE(side->value(), 0.0);
+    side->setValue(6.0);
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("No code marker was read")));
 }
 
 void TestWorkspaceWalkthrough::a_mark_is_placed_on_the_reference_and_goes_with_it()

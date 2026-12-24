@@ -4,6 +4,7 @@
 #include "core/FrameForce.h"
 #include "core/FrameTime.h"
 #include "core/Landmark.h"
+#include "core/MarkerScale.h"
 #include "core/ImageRecord.h"
 
 #include <QString>
@@ -51,6 +52,7 @@ struct FieldProvenance
     // What ties the field to the part, at export too and for the same reason:
     // the measurement does not depend on either. See core/Landmark.h.
     KnownLength scale;
+    MarkerScale markerScale;   // one of the two, or neither
     QVector<Landmark> landmarks;
 
     // The other camera's photographs of the same two moments and what relates

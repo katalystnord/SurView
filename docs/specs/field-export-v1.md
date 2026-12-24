@@ -152,6 +152,12 @@ length in mm, typed by the user. When given, the file carries
 finely they were marked. Neither is present otherwise. It can be given
 after the run, since nothing measured depends on it.
 
+Or the scale comes from printed code markers on the specimen, whose
+size the user gives: `mm_per_px` is that side over the mean of all
+their sides, and `scale_source` names the markers and how far the sides
+differ. The two arrays are the same either way, and there is one scale
+in a file, never two.
+
 ⚑ With one camera, a scale holds only in the plane where the length was
 marked. A length on a ruler held in front of the specimen scales the
 ruler. `scale_source` says this in its sentence; GridForge reports the

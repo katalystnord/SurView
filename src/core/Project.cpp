@@ -224,6 +224,8 @@ QString saveProject(const QString &path, const Project &project)
     }
     if (!landmarks.isEmpty())
         root[QStringLiteral("landmarks")] = landmarks;
+    if (project.markerSideMm > 0.0)
+        root[QStringLiteral("markerSideMm")] = project.markerSideMm;
 
     QJsonArray gauges;
     for (const Extensometer &gauge : project.extensometers) {
@@ -431,6 +433,8 @@ ProjectLoad loadProject(const QString &path)
                                               entry[QStringLiteral("x")].toDouble(),
                                               entry[QStringLiteral("y")].toDouble()});
     }
+
+    out.project.markerSideMm = std::max(0.0, root[QStringLiteral("markerSideMm")].toDouble());
 
     const QJsonArray gauges = root[QStringLiteral("extensometers")].toArray();
     for (const QJsonValue &value : gauges) {

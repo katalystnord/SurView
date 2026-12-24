@@ -442,9 +442,9 @@ speckled ground, no lens distortion, perspective fit on, second-order subsets):
 
 What markers are for, then: ground that carries no speckle, and telling
 specimens apart. **Both built 2026-12-24**: PatternFab prints them, `core/CodeMarkers.h`
-reads them, manual chapter 14. Still open: a scale from markers of known size (a setting of its own beside
-the known length, since the gain is in averaging many sides; a button that marks
-one side saves two clicks and no more). Not tried: ground that is a narrow strip,
+reads them, manual chapter 14. And a scale from their printed size (`core/MarkerScale.h`),
+from corners taken where the edges cross: as the detector reads corners, blur made
+every marker 0.4 to 2.5 per cent too small with nothing to show it. Not tried: ground that is a narrow strip,
 or that lies in another plane than the specimen, which no flat fit can put right.
 
 **7. What the engine reviews of 2026-12-24 left.** Two reviews, together the

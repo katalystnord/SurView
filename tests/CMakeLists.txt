@@ -6,6 +6,12 @@
 # `buildPoiGrid returns cells`. A design doc reads as satisfied; a named red
 # test does not.
 
+# ⚑ Temporary files go beside the build, not to /tmp. A test that is stopped
+# midway (a timeout, a mutation run) cannot remove its own, and where /tmp is
+# kept in memory, as on many Linux systems, they pile up there.
+set(SURVIEW_TEST_TMP ${CMAKE_CURRENT_BINARY_DIR}/tmp)
+file(MAKE_DIRECTORY ${SURVIEW_TEST_TMP})
+
 # Unit tests: no widgets, no display, no engine images. Fast enough that there
 # is never a reason to skip them.
 set(SURVIEW_UNIT_TESTS
@@ -85,7 +91,7 @@ foreach(test_name ${SURVIEW_UNIT_TESTS})
     # Unit tests must not need a display; offscreen makes that a fact rather
     # than a hope, and makes them run identically on a headless machine.
     set_tests_properties(${test_name} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};QT_QPA_PLATFORM=offscreen")
 endforeach()
 
 # The calibration window has no OpenGL in it, so it runs offscreen with the unit
@@ -96,7 +102,7 @@ target_compile_definitions(test_calibration_window PRIVATE
     SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 add_test(NAME test_calibration_window COMMAND test_calibration_window)
 set_tests_properties(test_calibration_window PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};QT_QPA_PLATFORM=offscreen")
 
 vtk_module_autoinit(
     TARGETS ${SURVIEW_UNIT_TESTS} test_calibration_window
@@ -159,7 +165,7 @@ endif()
 # WAYLAND_DISPLAY is cleared so Qt uses the X server provided above rather than
 # reaching past it to a compositor.
 set_tests_properties(${SURVIEW_WINDOW_TESTS} PROPERTIES
-    ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;QT_QPA_PLATFORM=xcb;WAYLAND_DISPLAY=")
+    ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};LIBGL_ALWAYS_SOFTWARE=1;QT_QPA_PLATFORM=xcb;WAYLAND_DISPLAY=")
 
 vtk_module_autoinit(
     TARGETS ${SURVIEW_WINDOW_TESTS}

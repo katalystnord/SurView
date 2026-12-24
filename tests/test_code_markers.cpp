@@ -13,14 +13,18 @@
 // enough; a marker out of the picture, or one of the ground's, taken for another
 // specimen; the markers never tried, their disagreement ignored, or one knocked
 // marker believed; the run's own subset kept on them; no tilt looked for; the
-// report silent about them.
+// report silent about them. For the scale: corners left as the detector reads
+// them; no limit on blur; the wrong pair of edges crossed; a marker on ground, or
+// half on it, used; the uncertainty twice too large.
 
 #include "core/CodeMarkers.h"
+#include "core/MarkerScale.h"
 
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 #include <opencv2/objdetect/aruco_detector.hpp>
 
 #include <cmath>
@@ -61,6 +65,40 @@ RegionOfInterest covering(int x0, int y0, int x1, int y1)
     return roi;
 }
 
+// Markers of one size in a row, each turned its own way, photographed with this
+// much blur: drawn at eight times the size, so that their edges lie between pixels.
+QString photographed(const QTemporaryDir &dir, double side, double blur)
+{
+    constexpr int kFine = 8;
+    const int room = int(std::ceil(side * 2.2));
+    cv::Mat picture(room, room * 3, CV_32F);
+    const auto dictionary = cv::aruco::getPredefinedDictionary(cv::aruco::DICT_4X4_250);
+    for (int i = 0; i < 3; i++) {
+        cv::Mat cells;
+        cv::aruco::generateImageMarker(dictionary, 40 + i, 6, cells);
+        cv::copyMakeBorder(cells, cells, 1, 1, 1, 1, cv::BORDER_CONSTANT, 255);
+        const double turn = (11.0 + 100.0 * i) * CV_PI / 180.0;
+        cv::Mat fine(room * kFine, room * kFine, CV_32F);
+        for (int y = 0; y < fine.rows; y++) {
+            for (int x = 0; x < fine.cols; x++) {
+                const double px = (x + 0.5) / kFine - room / 2.0 - 0.3;
+                const double py = (y + 0.5) / kFine - room / 2.0 + 0.2;
+                const int cx = int(std::floor((px * std::cos(turn) + py * std::sin(turn)) * 6 / side + 4));
+                const int cy = int(std::floor((py * std::cos(turn) - px * std::sin(turn)) * 6 / side + 4));
+                const bool black = cx >= 0 && cy >= 0 && cx < 8 && cy < 8 && cells.at<uchar>(cy, cx) == 0;
+                fine.at<float>(y, x) = black ? 40.0f : 210.0f;
+            }
+        }
+        cv::Mat part;
+        cv::resize(fine, part, cv::Size(room, room), 0, 0, cv::INTER_AREA);
+        part.copyTo(picture(cv::Rect(i * room, 0, room, room)));
+    }
+    cv::GaussianBlur(picture, picture, cv::Size(), blur);
+    picture.convertTo(picture, CV_8U);
+    const QString path = dir.filePath(QStringLiteral("%1_%2.png").arg(side).arg(blur));
+    return cv::imwrite(path.toStdString(), picture) ? path : QString();
+}
+
 } // namespace
 
 class TestCodeMarkers : public QObject
@@ -77,7 +115,102 @@ private slots:
     void only_markers_on_ground_and_in_both_pictures_align();
     void a_subset_fits_on_a_marker_however_it_is_turned();
     void another_marker_on_the_specimen_is_said();
+    void the_scale_is_the_printed_side_over_the_mean_side_read();
+    void a_marker_on_ground_gives_no_scale();
+    void a_scale_from_markers_says_how_sure_it_is();
+    void markers_in_a_photograph_give_the_scale_it_was_made_with();
+    void blur_does_not_make_a_marker_smaller();
+    void a_marker_too_soft_to_measure_gives_no_scale();
 };
+
+void TestCodeMarkers::the_scale_is_the_printed_side_over_the_mean_side_read()
+{
+    // Lopsided in every way: two sizes, and one marker's sides not equal.
+    CodeMarker oblong = square(5, 100, 100, 40);
+    oblong.corner[2] = {140, 130};
+    oblong.corner[3] = {100, 130};
+    const CodeMarkers read = these({square(2, 10, 10, 20), oblong});
+    const MarkerScale scale = markerScale(read, RegionOfInterest(), 5.5);
+    QCOMPARE(scale.used.size(), 2);
+    QCOMPARE(scale.meanSide, 27.5);   // 4 x 20, 2 x 40, 2 x 30
+    QCOMPARE(scale.leastSide, 20.0);
+    QCOMPARE(scale.mostSide, 40.0);
+    QCOMPARE(mmPerPixel(scale), 0.2);
+    for (const double none : {0.0, -3.0, std::nan("")}) {
+        QVERIFY(!markerScale(read, RegionOfInterest(), none).isValid());
+        QCOMPARE(mmPerPixel(markerScale(read, RegionOfInterest(), none)), 0.0);
+        QVERIFY(scaleStatement(markerScale(read, RegionOfInterest(), none)).isEmpty());
+    }
+    QVERIFY(!markerScale(CodeMarkers(), RegionOfInterest(), 5.0).isValid());
+}
+
+void TestCodeMarkers::a_marker_on_ground_gives_no_scale()
+{
+    const CodeMarkers read = these({square(2, 10, 10, 20), square(5, 100, 100, 40)});
+    RegionOfInterest roi = covering(90, 90, 160, 160);
+    // In the region measured is where one belongs; on ground is the bench.
+    QCOMPARE(markerScale(read, roi, 5.0).used.size(), 2);
+    roi.shapes[0].role = RegionShape::Ground;
+    const MarkerScale scale = markerScale(read, roi, 5.0);
+    QCOMPARE(scale.used.size(), 1);
+    QCOMPARE(scale.used.first().number, 2);
+    QCOMPARE(mmPerPixel(scale), 0.25);
+    // Half on it counts as on it.
+    roi.shapes[0].points = {QPoint(0, 0), QPoint(200, 20)};
+    QCOMPARE(markerScale(read, roi, 5.0).used.size(), 1);
+    QCOMPARE(markerScale(read, roi, 5.0).used.first().number, 5);
+    roi.shapes[0].points = {QPoint(0, 0), QPoint(200, 200)};
+    QVERIFY(!markerScale(read, roi, 5.0).isValid());
+    QVERIFY(noMarkerScaleNote(read).contains(QStringLiteral("on ground")));
+    QVERIFY(noMarkerScaleNote(CodeMarkers()).contains(QStringLiteral("No code marker was read")));
+}
+
+void TestCodeMarkers::a_scale_from_markers_says_how_sure_it_is()
+{
+    const MarkerScale scale =
+        markerScale(these({square(2, 10, 10, 99), square(5, 200, 100, 101)}), RegionOfInterest(), 12.5);
+    QCOMPARE(scaleUncertainty(scale), 0.01);
+    for (const QString &said : {scaleStatement(scale), scaleNote(scale)})
+        for (const char *part : {"99.00 to 101.00 px", "about 1%", "code markers 2 and 5"})
+            QVERIFY2(said.contains(QLatin1String(part)), qPrintable(said));
+    for (const char *part : {"12.5 mm", "ArUco 4 x 4", "all 8 sides", "only in the plane"})
+        QVERIFY2(scaleStatement(scale).contains(QLatin1String(part)), qPrintable(scaleStatement(scale)));
+    QVERIFY(scaleNote(scale).contains(QStringLiteral("measure one")));
+}
+
+void TestCodeMarkers::blur_does_not_make_a_marker_smaller()
+{
+    // Read at their corners instead, these are 0.4 to 1.2 per cent too small.
+    QTemporaryDir dir;
+    for (const auto &[side, blur] : {std::pair(60.0, 0.6), std::pair(61.7, 1.5), std::pair(130.0, 3.0)}) {
+        const CodeMarkers read = readCodeMarkers(photographed(dir, side, blur));
+        QCOMPARE(markerNumbers(read.found), QStringLiteral("40, 41 and 42"));
+        const MarkerScale scale = markerScale(read, RegionOfInterest(), side);
+        QCOMPARE(scale.used.size(), 3);
+        QVERIFY2(std::abs(mmPerPixel(scale) - 1.0) < 0.001,
+                 qPrintable(QStringLiteral("%1 px, blur %2: %3").arg(side).arg(blur).arg(mmPerPixel(scale), 0, 'f', 5)));
+    }
+}
+
+void TestCodeMarkers::a_marker_too_soft_to_measure_gives_no_scale()
+{
+    QTemporaryDir dir;
+    const CodeMarkers read = readCodeMarkers(photographed(dir, 48, 2.2));
+    QVERIFY(!read.found.isEmpty());
+    for (const CodeMarker &marker : read.found)
+        QVERIFY(!marker.sharp);
+    QVERIFY(!markerScale(read, RegionOfInterest(), 5.0).isValid());
+    QVERIFY(noMarkerScaleNote(read).contains(QStringLiteral("too blurred")));
+}
+
+void TestCodeMarkers::markers_in_a_photograph_give_the_scale_it_was_made_with()
+{
+    // The fixture's markers are 30 px a side, four of them, each turned its own way.
+    const MarkerScale scale =
+        markerScale(readCodeMarkers(fixture("marker_reference.tif")), RegionOfInterest(), 6.0);
+    QCOMPARE(scale.used.size(), 4);
+    QVERIFY2(std::abs(mmPerPixel(scale) / 0.2 - 1.0) < 0.01, qPrintable(scaleStatement(scale)));
+}
 
 void TestCodeMarkers::each_marker_is_read_by_number_where_it_lies()
 {

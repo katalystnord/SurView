@@ -14,14 +14,19 @@
 // aligned on a bench that carries no pattern, and a photograph of the wrong
 // specimen can be told from the right one.
 //
-// ⚑ A MARKER IS A START, NOT A MEASUREMENT. A corner is read to about half a
-// pixel. The camera move is refined by correlating the markers themselves, and
-// is only as good as that (core/Correlation.cpp).
+// ⚑ For the camera move A MARKER IS A START, NOT A MEASUREMENT: the move is
+// refined by correlating the markers themselves, and is only as good as that
+// (core/Correlation.cpp).
 
 struct CodeMarker
 {
     int number = 0;
     QPointF corner[4];   // the black square's, clockwise from its own top left
+
+    // Its corners are where its four edges cross, to a few hundredths of a pixel.
+    // False where the picture is too soft for that beside the marker's cells:
+    // the number is still right, and a corner is read to about half a pixel.
+    bool sharp = true;
 
     double side() const;     // px, the shortest of the four
     QPointF center() const;

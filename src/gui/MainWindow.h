@@ -470,6 +470,13 @@ private:
     // The reference's code markers, read when first asked for: a large
     // photograph takes a moment. For the file named by its SHA-256.
     const CodeMarkers &referenceMarkers();
+    // The printed size typed, and the scale it gives with the reference and the
+    // region as they are now. Reads no photograph while no size is given.
+    double m_markerSideMm = 0.0;
+    QDoubleSpinBox *m_markerSide = nullptr;
+    MarkerScale currentMarkerScale();
+    bool hasScale();
+    void onMarkerSideTyped(double millimeters);
     CodeMarkers m_referenceMarkers;
     QString m_referenceMarkersOf;
     QVector<Landmark> m_landmarks;

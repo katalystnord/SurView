@@ -762,6 +762,19 @@ void TestFieldExport::a_scale_and_landmarks_are_written_only_when_there_are_any(
     QCOMPARE(places->GetComponent(0, 0), 31.25);
     QCOMPARE(places->GetComponent(0, 1), 118.5);
     QCOMPARE(places->GetComponent(1, 0), 170.0);
+    // From code markers instead, under the same names.
+    provenance.scale = KnownLength();
+    CodeMarker marker;
+    marker.number = 9;
+    marker.corner[0] = {10, 10};
+    marker.corner[1] = {30, 10};
+    marker.corner[2] = {30, 30};
+    marker.corner[3] = {10, 30};
+    provenance.markerScale = markerScale({QStringLiteral("ArUco 4 x 4"), {marker}, {}}, {}, 2.5);
+    QVERIFY(writeFieldVtu(path, twoByTwo(), provenance).isEmpty());
+    grid = readBack(path);
+    QCOMPARE(fieldNumber<vtkFloatArray>(grid, "mm_per_px"), 0.125);
+    QVERIFY(fieldText(grid, "scale_source").contains(QStringLiteral("code marker 9")));
     // ⚑ The field itself is untouched: the scale stands beside it.
     QCOMPARE(grid->GetPointData()->GetArray("displacement")->GetComponent(0, 0), u);
 }
