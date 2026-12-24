@@ -21,4 +21,4 @@ SURVIEW_OPENCORR_PIN=b9224e54077d94b00e98a12c52e26cd645b4f8ce
 
 # What the pinned commit is, in words, so a reader knows what they are on
 # without resolving the SHA:
-SURVIEW_OPENCORR_PIN_NOTE=features-found-once-per-image
+SURVIEW_OPENCORR_PIN_NOTE=engine-review-2026-12-24
