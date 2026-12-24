@@ -1473,8 +1473,8 @@ as a backlog with everything in it.
   `tools/mutants.py --engine --files ... --tests REGEX`.
 - **Threads, 2026-12-24.** All 31 engine tests run clean under the thread
   sanitizer, which does report a planted race. It needs clang with libomp and
-  its archer library: with gcc's own OpenMP every barrier reads as a race. Not
-  in CI yet. SurView's own threads have not been checked this way.
+  its archer library, and `TSAN_OPTIONS=ignore_noninstrumented_modules=1`: with
+  gcc's own OpenMP a loop that has no race is reported as one. Not in CI yet. SurView's own threads have not been checked this way.
 
 - **Mutation testing** exists (`tools/mutants.py`) and was run in earnest for
   the first time on 2026-09-09. The 22 core sources other than
