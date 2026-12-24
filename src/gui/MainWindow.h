@@ -23,6 +23,7 @@ class NoteLabel;
 class QMenu;
 class QCheckBox;
 class QComboBox;
+class QDateTimeEdit;
 class QDoubleSpinBox;
 class QGroupBox;
 class QLabel;
@@ -447,6 +448,8 @@ private:
     QComboBox *m_forceSource = nullptr;
     QPushButton *m_forceRecordButton = nullptr;
     QDoubleSpinBox *m_forceClock = nullptr;
+    QDoubleSpinBox *m_hungMass = nullptr;
+    QCheckBox *m_massOnReference = nullptr;
     QPushButton *m_forcePaste = nullptr;
     NoteLabel *m_forceNote = nullptr;
     QTableWidget *m_forceTable = nullptr;
@@ -469,6 +472,8 @@ private:
     QLineEdit *m_frameTimePattern = nullptr;
     QDoubleSpinBox *m_frameRate = nullptr;
     QDoubleSpinBox *m_frameInterval = nullptr;
+    QCheckBox *m_fromLoading = nullptr;
+    QDateTimeEdit *m_loadedAt = nullptr;
     NoteLabel *m_frameTimeNote = nullptr;
 
     QCheckBox *m_reanchorEnabled = nullptr;

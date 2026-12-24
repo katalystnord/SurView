@@ -1381,7 +1381,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     length of the test. <strong>Time, logarithmic</strong> is how creep under a
     constant load is usually read; a frame at time zero has no place on it.
     Time is counted as the frame times say, which for the date in the files is
-    from the reference image and not from the moment the weight was hung.
+    from the reference image, unless you give the moment the load was applied.
   </p>
 
   <h2>A profile along a line</h2>
@@ -1494,6 +1494,14 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     frames taken faster than that cannot be told apart by it.
   </p>
 
+  <p>
+    A creep test starts when the weight goes on, not when the first picture
+    was taken. With the date taken as the source, tick <strong>Count from
+    when the load was applied</strong> and give that moment as the camera's
+    own clock would have shown it. Images from before it then have times
+    below zero, which a logarithmic axis leaves out.
+  </p>
+
   <h2>A scale, and places you can find on the part</h2>
   <p>
     Everything SurView measures is in pixels, and stays that way in the
@@ -1537,6 +1545,16 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     record that lists the images themselves. <strong>Typed for each
     frame</strong> takes the forces from you, one by one or pasted as a
     column from a spreadsheet, in newtons.
+  </p>
+  <p>
+    <strong>One hung weight</strong> is for a test loaded with a constant
+    mass: give the mass once, in kilograms, with the hook and grip counted
+    in, and through a lever the mass times the lever's ratio. It is turned
+    into newtons at standard gravity, which is within about 0.3 per cent of
+    the true value anywhere on Earth's surface at ordinary heights. If the
+    frame times count from when the load was applied, images from before
+    that carry none; otherwise say whether the weight was already hanging
+    in the reference image.
   </p>
   <p>
     The list starts with the reference image. All movement is counted from

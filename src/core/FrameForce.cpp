@@ -17,6 +17,8 @@ QVector<FrameForceSourceChoice> offeredFrameForceSources()
         {FrameForceSource::RecordByTime, QStringLiteral("record_by_time"),
          QObject::tr("Test record, by time")},
         {FrameForceSource::Typed, QStringLiteral("typed"), QObject::tr("Typed for each frame")},
+        {FrameForceSource::HungMass, QStringLiteral("hung_mass"),
+         QObject::tr("One hung weight")},
     };
 }
 
@@ -65,6 +67,28 @@ FrameForces frameForces(const FrameForceSettings &settings, const TestRecord &re
         giveAll([&](const ImageRecord &image, const FrameTime &) {
             return settings.typed.value(image.sha256, kNone);
         });
+    } else if (settings.source == FrameForceSource::HungMass) {
+        if (!(settings.massKg > 0.0)) {
+            out.problem = QObject::tr("Give the mass that hangs from the specimen.");
+            return out;
+        }
+        const double weight = settings.massKg * kGravity;
+        out.sourceKey = QStringLiteral("hung_mass");
+        out.statement =
+            QObject::tr("The weight of %1 kg as the user gave it, at standard gravity, "
+                        "9.80665 m/s2; %2.")
+                .arg(settings.massKg, 0, 'g', 9)
+                .arg(times.fromLoading
+                         ? QObject::tr("none in an image taken before the load was applied")
+                         : QObject::tr("on every frame"));
+        why = QObject::tr("without a date taken there is no telling whether the load was on");
+        giveAll([&](const ImageRecord &, const FrameTime &time) {
+            return !times.fromLoading ? weight
+                   : !time.known      ? kNone
+                                      : (time.seconds >= 0.0 ? weight : 0.0);
+        });
+        if (!times.fromLoading && !settings.massOnReference)
+            out.reference.newtons = 0.0;
     } else {
         if (!record.isOpen()) {
             out.problem = QObject::tr("Open the test record to take the forces from.");

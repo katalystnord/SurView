@@ -34,6 +34,13 @@ struct FrameTimeSettings
 
     double framesPerSecond = 1.0;
     double secondsBetween = 1.0;
+
+    // For ImageMetadata: count from when the load went on, as creep is read,
+    // rather than from the reference image. The user's to say: no file knows
+    // when a weight was hung. Read on the camera's own clock, in seconds since
+    // 1970 as if it were UTC, like CaptureTime::wallSeconds.
+    bool fromLoading = false;
+    qint64 loadedAt = 0;
 };
 
 // Single source for the panel's list, the project file and the exported files.
@@ -59,6 +66,8 @@ struct FrameTimes
     // The reference image's own, on the same clock: often zero, but not where
     // the names carry a clock that was running before it.
     FrameTime reference;
+    // Zero is when the load went on, so an image before it carries none.
+    bool fromLoading = false;
 
     // What the times are and what zero is, as one sentence for the file.
     QString statement;

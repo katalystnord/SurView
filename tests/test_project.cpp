@@ -90,6 +90,10 @@ Project sampleProject(const QString &dir)
     project.frameTimes.pattern = QStringLiteral("cam_{ms}ms");
     project.frameTimes.framesPerSecond = 0.125;
     project.frameTimes.secondsBetween = 1800.5;
+    project.frameTimes.fromLoading = true;
+    project.frameTimes.loadedAt = 1782297001;
+    project.frameForces.massKg = 12.375;
+    project.frameForces.massOnReference = true;
 
     // Gauges are part of the session: a user who placed three of them on a
     // specimen and reopened the file to find them gone has lost work that took
@@ -271,6 +275,10 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QCOMPARE(loaded.project.frameTimes.pattern, saved.frameTimes.pattern);
     QCOMPARE(loaded.project.frameTimes.framesPerSecond, saved.frameTimes.framesPerSecond);
     QCOMPARE(loaded.project.frameTimes.secondsBetween, saved.frameTimes.secondsBetween);
+    QVERIFY(loaded.project.frameTimes.fromLoading);
+    QCOMPARE(loaded.project.frameTimes.loadedAt, saved.frameTimes.loadedAt);
+    QCOMPARE(loaded.project.frameForces.massKg, 12.375);
+    QVERIFY(loaded.project.frameForces.massOnReference);
 
     QCOMPARE(loaded.project.extensometers.size(), saved.extensometers.size());
     QVERIFY(!loaded.project.extensometers.isEmpty());

@@ -19,6 +19,7 @@ enum class FrameForceSource
     RecordByImage,   // the test record lists this very image, by SHA-256
     RecordByTime,    // the frame's time against the record's force channel
     Typed,
+    HungMass,        // one weight, hanging for the whole test
 };
 
 struct FrameForceSettings
@@ -33,7 +34,14 @@ struct FrameForceSettings
     // For Typed: in newtons, by the image's SHA-256, so a force stays with its
     // picture when targets are added, removed or moved.
     QHash<QString, double> typed;
+    // For HungMass. Whether it was already hanging in the reference image is
+    // asked only while the frame times do not say.
+    double massKg = 0.0;
+    bool massOnReference = false;
 };
+
+// Standard gravity, m/s2. The local value differs by up to about 0.3 %.
+inline constexpr double kGravity = 9.80665;
 
 struct FrameForceSourceChoice
 {
@@ -63,7 +71,7 @@ struct FrameForces
     FrameForce reference;
 
     // The exported file's fixed words; empty where they do not apply.
-    QString sourceKey;   // test_record, typed
+    QString sourceKey;   // test_record, typed, hung_mass
     QString joinKey;     // sha256, time
     QString record;      // which record, and its SHA-256
     QString statement;   // the same for a person

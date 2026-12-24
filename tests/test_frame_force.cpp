@@ -18,6 +18,9 @@
 // force at frame time 0 when it has no time, the first frame's time, and its
 // absence not said.
 
+// 2026-12-24, one hung weight, each red: on before it was hung, off at the
+// moment itself, given to an image with no time, and the reference not asked.
+
 #include "core/FrameForce.h"
 #include "core/TestRecord.h"
 
@@ -110,6 +113,43 @@ class TestFrameForce : public QObject
     Q_OBJECT
 
 private slots:
+    void a_hung_weight_is_on_every_image_taken_after_it_was_hung()
+    {
+        const QVector<TimedFrame> two = images({QStringLiteral("aa"), QStringLiteral("bb")});
+        FrameForceSettings settings = from(FrameForceSource::HungMass);
+        FrameForces forces = frameForces(settings, TestRecord(), at({1, 2}), reference(), two);
+        QCOMPARE(forces.known(), 0);
+        QVERIFY(forces.problem.contains(QStringLiteral("Give the mass")));
+
+        // With no time of loading the frames carry it, and the reference is asked.
+        settings.massKg = 20.0;
+        forces = frameForces(settings, TestRecord(), at({1, 2}), reference(), two);
+        QCOMPARE(forces.frames.at(0).newtons, 196.133);
+        QVERIFY(forces.reference.known);
+        QCOMPARE(forces.reference.newtons, 0.0);
+        QVERIFY(forces.statement.contains(QStringLiteral("20 kg")));
+        settings.massOnReference = true;
+        forces = frameForces(settings, TestRecord(), at({1, 2}), reference(), two);
+        QCOMPARE(forces.reference.newtons, 196.133);
+
+        // With one, the times decide, whatever was answered before.
+        FrameTimes times = at({-5, 0});
+        times.fromLoading = true;
+        times.reference = FrameTime{true, -60};
+        forces = frameForces(settings, TestRecord(), times, reference(), two);
+        QCOMPARE(forces.reference.newtons, 0.0);
+        QCOMPARE(forces.frames.at(0).newtons, 0.0);
+        QCOMPARE(forces.frames.at(1).newtons, 196.133);
+
+        // An image with no time may have been taken either side of it.
+        times.frames[0].known = false;
+        times.reference.known = false;
+        forces = frameForces(settings, TestRecord(), times, reference(), two);
+        QVERIFY(!forces.frames.at(0).known);
+        QVERIFY(!forces.reference.known);
+        QVERIFY2(forces.problem.contains(QStringLiteral("1 of 2")), qPrintable(forces.problem));
+    }
+
     void a_record_tensense_wrote_gives_its_force_at_a_time()
     {
         TestRecord r;
@@ -329,7 +369,7 @@ private slots:
             keys << choice.key;
             names << choice.name;
         }
-        QCOMPARE(keys.size(), 4);
+        QCOMPARE(keys.size(), 5);
     }
 };
 

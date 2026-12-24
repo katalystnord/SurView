@@ -420,9 +420,9 @@ ground as boldly as ground that moved.
 important use. There is one camera that may be set up anew each time, a load
 that does not change, and images far apart in time. What serves it: separate
 sessions on marked ground, the patches of ground that moved marked, frame times
-from the files, a logarithmic time axis in days. What does not, yet: time zero
-is the reference image and not the moment the weight was hung; a constant load
-has to be typed for every frame; two cameras must keep the calibration they
+from the files, a logarithmic time axis in days. Since 2026-12-24 also
+time counted from when the weight was hung, and one hung mass for the whole
+test. What does not, yet: two cameras must keep the calibration they
 have, since a disturbed pair cannot be aligned on ground.
 
 Markers and warping, raised by David 2026-12-24 for tests taken far apart.

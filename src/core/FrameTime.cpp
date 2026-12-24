@@ -1,9 +1,11 @@
 #include "core/FrameTime.h"
 
+#include <QDateTime>
 #include <QFileInfo>
 #include <QObject>
 #include <QRegularExpression>
 #include <QStringList>
+#include <QTimeZone>
 
 #include <algorithm>
 #include <cmath>
@@ -119,8 +121,7 @@ void fromNames(const FrameTimeSettings &settings, const ImageRecord &reference,
     }
 }
 
-void fromMetadata(const ImageRecord &reference, const QVector<TimedFrame> &frames,
-                  FrameTimes &out)
+void fromMetadata(const FrameTimeSettings &settings, const ImageRecord &reference, const QVector<TimedFrame> &frames, FrameTimes &out)
 {
     // The offset from UTC counts only when every time carries one: applied to
     // some and not others it would shift those by whole hours.
@@ -145,20 +146,34 @@ void fromMetadata(const ImageRecord &reference, const QVector<TimedFrame> &frame
                                       QObject::tr("the image files record no date taken"));
         return;
     }
-    out.reference.known = zero == &reference.captured;   // and is zero itself
-    for (int i = 0; i < frames.size(); i++) {
-        const CaptureTime &time = frames.at(i).image.captured;
+    // The moment of loading is on the clock of the image that would be zero.
+    CaptureTime start = *zero;
+    if (settings.fromLoading) {
+        start.wallSeconds = settings.loadedAt;
+        start.fraction = 0.0;
+        out.fromLoading = true;
+    }
+    const auto after = [&](const CaptureTime &time) {
         if (!time.known)
-            continue;
+            return FrameTime();
         // Whole seconds subtracted as integers first: a date in seconds since
         // 1970 leaves a double little room for a fraction.
-        qint64 whole = time.wallSeconds - zero->wallSeconds;
+        qint64 whole = time.wallSeconds - start.wallSeconds;
         if (offsets)
-            whole -= time.offsetSeconds - zero->offsetSeconds;
-        out.frames[i] = FrameTime{true, double(whole) + (time.fraction - zero->fraction)};
-    }
+            whole -= time.offsetSeconds - start.offsetSeconds;
+        return FrameTime{true, double(whole) + (time.fraction - start.fraction)};
+    };
+    out.reference = after(reference.captured);
+    for (int i = 0; i < frames.size(); i++)
+        out.frames[i] = after(frames.at(i).image.captured);
     out.statement =
-        (zero == &reference.captured
+        (settings.fromLoading
+             ? QObject::tr("In seconds after the load was applied, at %1 on the camera's clock "
+                           "as the user gave it, from the date taken that each image file "
+                           "records (EXIF DateTimeOriginal).")
+                   .arg(QDateTime::fromSecsSinceEpoch(settings.loadedAt, QTimeZone::UTC)
+                            .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")))
+         : zero == &reference.captured
              ? QObject::tr("In seconds after the reference image, from the date taken that "
                            "each image file records (EXIF DateTimeOriginal).")
              : QObject::tr("In seconds after the first frame with a time, from the date taken "
@@ -243,7 +258,7 @@ FrameTimes frameTimes(const FrameTimeSettings &settings, const ImageRecord &refe
     case FrameTimeSource::None:
         break;
     case FrameTimeSource::ImageMetadata:
-        fromMetadata(reference, frames, out);
+        fromMetadata(settings, reference, frames, out);
         break;
     case FrameTimeSource::FileName:
         fromNames(settings, reference, frames, out);

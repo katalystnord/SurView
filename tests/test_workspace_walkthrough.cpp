@@ -62,6 +62,7 @@
 #include <QMessageBox>
 #include <QToolBar>
 #include <QToolButton>
+#include <QDateTimeEdit>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -455,6 +456,7 @@ private slots:
     void a_scale_and_landmarks_are_marked_after_a_run_and_reach_the_file();
     void a_mark_is_placed_on_the_reference_and_goes_with_it();
     void a_test_record_gives_each_frame_its_force_by_time();
+    void a_creep_test_counts_from_the_hung_weight_and_carries_it();
     void forces_are_typed_or_pasted_for_each_frame_and_exported();
 
     void the_comparison_with_a_known_answer_says_why_it_is_unavailable_before_a_run();
@@ -3251,6 +3253,50 @@ static QComboBox *comboOffering(QWidget *inside, const QString &entry)
             return box;
     }
     return nullptr;
+}
+
+void TestWorkspaceWalkthrough::a_creep_test_counts_from_the_hung_weight_and_carries_it()
+{
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.openReferenceImage(fixture(QStringLiteral("taken_a.jpg")));
+    window.addTargetImages({fixture(QStringLiteral("taken_b.png")),
+                            fixture(QStringLiteral("taken_c.tif"))});
+    sectionTitled(&window, QStringLiteral("Frame times"))->setCollapsed(false);
+    chooseText(controlLabelled<QComboBox>(&window, QStringLiteral("Time of each frame")),
+               QStringLiteral("Date taken"));
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("after the reference image")));
+
+    CollapsibleSection *section = sectionTitled(&window, QStringLiteral("Frame forces"));
+    section->setCollapsed(false);
+    chooseText(controlLabelled<QComboBox>(&window, QStringLiteral("Force on each frame")),
+               QStringLiteral("One hung weight"));
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("Give the mass")));
+    auto *mass = controlLabelled<QDoubleSpinBox>(&window, QStringLiteral("Hung mass"));
+    QVERIFY(mass && mass->isVisible());
+    mass->setValue(20.0);
+    auto *onReference = byVisibleText<QCheckBox>(&window, QStringLiteral("Already hanging"));
+    QVERIFY(onReference && onReference->isVisible());
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("taken at 0 N")));
+
+    auto *fromLoading =
+        byVisibleText<QCheckBox>(&window, QStringLiteral("Count from when the load"));
+    QVERIFY(fromLoading && fromLoading->isVisible());
+    fromLoading->click();
+    auto *loaded = controlLabelled<QDateTimeEdit>(&window, QStringLiteral("Load applied at"));
+    QVERIFY(loaded && loaded->isVisible());
+    // It starts at the reference image, whose time the fixture states.
+    QCOMPARE(loaded->text(), QStringLiteral("2026-03-01 23:59:58"));
+    QVERIFY(!onReference->isVisible());
+    // Between the two frames, taken 2.8 and 5.75 s after the reference.
+    loaded->setDateTime(loaded->dateTime().addSecs(4));
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("after the load was applied")));
+    auto *table = section->findChild<QTableWidget *>();
+    QCOMPARE(table->item(0, 1)->text(), QStringLiteral("0"));
+    QCOMPARE(table->item(1, 1)->text(), QStringLiteral("0"));
+    QVERIFY(table->item(2, 1)->text().startsWith(QStringLiteral("196")));
 }
 
 void TestWorkspaceWalkthrough::forces_are_typed_or_pasted_for_each_frame_and_exported()

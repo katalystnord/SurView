@@ -4,6 +4,8 @@
 
 #include "core/ImageRecord.h"
 
+#include <QDateTime>
+#include <QTimeZone>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -180,6 +182,10 @@ QString saveProject(const QString &path, const Project &project)
     times[QStringLiteral("pattern")] = project.frameTimes.pattern;
     times[QStringLiteral("framesPerSecond")] = project.frameTimes.framesPerSecond;
     times[QStringLiteral("secondsBetween")] = project.frameTimes.secondsBetween;
+    if (project.frameTimes.fromLoading)
+        times[QStringLiteral("loadedAt")] =
+            QDateTime::fromSecsSinceEpoch(project.frameTimes.loadedAt, QTimeZone::UTC)
+                .toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"));
     root[QStringLiteral("frameTimes")] = times;
 
     QJsonObject forces;
@@ -190,6 +196,8 @@ QString saveProject(const QString &path, const Project &project)
     if (!project.frameForces.recordPath.isEmpty())
         forces[QStringLiteral("record")] = imageEntry(base, project.frameForces.recordPath);
     forces[QStringLiteral("recordTimeAtZero")] = project.frameForces.recordTimeAtZero;
+    forces[QStringLiteral("massKg")] = project.frameForces.massKg;
+    forces[QStringLiteral("massOnReference")] = project.frameForces.massOnReference;
     QJsonObject typed;
     for (auto it = project.frameForces.typed.cbegin(); it != project.frameForces.typed.cend(); ++it)
         typed[it.key()] = it.value();
@@ -378,6 +386,15 @@ ProjectLoad loadProject(const QString &path)
     frameTimes.secondsBetween =
         times[QStringLiteral("secondsBetween")].toDouble(frameTimes.secondsBetween);
 
+    // Written without a zone, because it is whatever the camera's clock read.
+    QDateTime loaded = QDateTime::fromString(times[QStringLiteral("loadedAt")].toString(),
+                                             QStringLiteral("yyyy-MM-ddTHH:mm:ss"));
+    loaded.setTimeZone(QTimeZone::UTC);
+    if (loaded.isValid()) {
+        frameTimes.fromLoading = true;
+        frameTimes.loadedAt = loaded.toSecsSinceEpoch();
+    }
+
     const QJsonObject forces = root[QStringLiteral("frameForces")].toObject();
     FrameForceSettings &frameForces = out.project.frameForces;
     for (const FrameForceSourceChoice &choice : offeredFrameForceSources()) {
@@ -391,6 +408,8 @@ ProjectLoad loadProject(const QString &path)
             out.recordChanged = record.path;
     }
     frameForces.recordTimeAtZero = forces[QStringLiteral("recordTimeAtZero")].toDouble();
+    frameForces.massKg = forces[QStringLiteral("massKg")].toDouble();
+    frameForces.massOnReference = forces[QStringLiteral("massOnReference")].toBool();
     const QJsonObject typed = forces[QStringLiteral("typed")].toObject();
     for (auto it = typed.begin(); it != typed.end(); ++it) {
         if (it.value().isDouble())

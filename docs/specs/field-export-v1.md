@@ -185,7 +185,7 @@ A frame's time, in seconds, comes from the source the user chooses, and
 
 | `frame_time_source` | Where the time comes from | Zero is |
 |---|---|---|
-| `image_metadata` | EXIF `DateTimeOriginal` with its sub-seconds, in a TIFF, JPEG or PNG | the reference image, or the first frame with a time when the reference records none |
+| `image_metadata` | EXIF `DateTimeOriginal` with its sub-seconds, in a TIFF, JPEG or PNG | the moment the load was applied, where the user gives it (added 2026-12-24); otherwise the reference image, or the first frame with a time when the reference records none |
 | `file_name` | numbers read out of each file name by a pattern | whatever the names count from |
 | `frame_rate` | so many frames a second, typed | the reference image |
 | `frame_interval` | so many seconds between frames, typed | the reference image |
@@ -200,7 +200,8 @@ one it does not know as a time all the same.
   `frame_time_source` are absent from its file, never zero.
 - **The `.pvd` timestep is `frame_time_s` where every frame has one and
   each is later than the one before, otherwise the frame number**, and a
-  comment at the top of the `.pvd` says which, and why. Each file's own
+  comment at the top of the `.pvd` says which, and why. A time may be
+  negative: the image was taken before the load went on. Each file's own
   `frame` and `frame_time_s` are unaffected by that choice.
 - **EXIF `DateTimeOriginal` only.** A file's modification time and TIFF's
   own `DateTime` both change when a file is copied or saved again, and
@@ -255,6 +256,12 @@ camera's clock is found as above.
 **B. Typed in SurView.** A force per frame, entered by the user or
 pasted as a column from a spreadsheet, for a test with no record SurView
 can read. `frame_force_source` = `typed`.
+
+**One hung weight** (added 2026-12-24), for a creep test under a constant
+mass: the mass in kg, given once, at standard gravity (9.80665 m/s2).
+`frame_force_source` = `hung_mass`. Where the frame times count from when
+the load was applied, an image from before that has a force of zero, which
+is known and not missing; an image with no time then has none.
 
 `frame_force_N`, `frame_force_source`, `frame_force_join` and
 `frame_force_record` are absent from a frame with no known force. The

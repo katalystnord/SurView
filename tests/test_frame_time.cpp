@@ -21,6 +21,9 @@
 // records none, and missing for evenly spaced frames.
 
 #include "core/CaptureTime.h"
+// 2026-12-24, time from loading, each red: the moment ignored, the fraction of
+// the image that would be zero kept, and the offset from UTC turned round.
+
 #include "core/FrameTime.h"
 
 #include <QFile>
@@ -78,6 +81,7 @@ private slots:
     void frames_from_different_containers_are_timed_from_the_reference();
     void an_offset_from_utc_counts_only_when_every_image_has_one();
     void without_a_time_on_the_reference_the_first_timed_frame_is_zero_and_it_says_so();
+    void time_counts_from_when_the_load_went_on_and_is_negative_before_it();
     void a_clock_that_records_whole_seconds_is_said_to();
     void a_time_is_read_out_of_the_name_wherever_the_pattern_says();
     void a_name_that_does_not_fit_has_no_time_and_is_named();
@@ -197,6 +201,39 @@ void TestFrameTime::without_a_time_on_the_reference_the_first_timed_frame_is_zer
     const FrameTimes none = frameTimes(settings, ImageRecord(), {one});
     QCOMPARE(none.known(), 0);
     QVERIFY(none.problem.contains(QStringLiteral("No frame has a time")));
+}
+
+void TestFrameTime::time_counts_from_when_the_load_went_on_and_is_negative_before_it()
+{
+    FrameTimeSettings settings;
+    settings.source = FrameTimeSource::ImageMetadata;
+    settings.fromLoading = true;
+    settings.loadedAt = 1782297000;   // 2026-06-24 10:30:00
+    const qint64 at = settings.loadedAt;
+    TimedFrame before, after, untimed;
+    before.image = taken(at - 60, 0.5, true, 3600, true);
+    // An hour east, so an hour earlier than its clock reads.
+    after.image = taken(at + 90000, 0.25, true, 7200, true);
+    FrameTimes times = frameTimes(settings, taken(at - 600, 0.75, true, 3600, true),
+                                  {before, after});
+    QVERIFY(times.fromLoading);
+    QCOMPARE(times.reference.seconds, -599.25);
+    QCOMPARE(times.frames.at(0).seconds, -59.5);
+    QCOMPARE(times.frames.at(1).seconds, 86400.25);
+    QVERIFY(times.usableAsAxis());
+    QVERIFY2(times.statement.contains(QStringLiteral("load was applied, at 2026-06-24 10:30:00")),
+             qPrintable(times.statement));
+
+    // Zero does not move to an image because the reference has no time.
+    times = frameTimes(settings, ImageRecord(), {untimed, after});
+    QVERIFY(!times.reference.known);
+    QVERIFY(!times.frames.at(0).known);
+    QCOMPARE(times.frames.at(1).seconds, 90000.25);
+
+    // It belongs to the dates in the files, and to no other source.
+    settings.source = FrameTimeSource::FrameInterval;
+    times = frameTimes(settings, ImageRecord(), {after});
+    QVERIFY(!times.fromLoading);
 }
 
 void TestFrameTime::a_clock_that_records_whole_seconds_is_said_to()

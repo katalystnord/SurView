@@ -26,6 +26,8 @@
 #include "core/SpatialResolution.h"
 #include "core/StrainFit.h"
 
+#include <QDateTimeEdit>
+#include <QTimeZone>
 #include <QApplication>
 #include <QCursor>
 #include <QIcon>
@@ -1648,6 +1650,16 @@ QWidget *MainWindow::createAnalysisPanel()
     m_frameTimeForm->addRow(tr("Frame rate"), m_frameRate);
     m_frameInterval = spacing(tr(" s"));
     m_frameTimeForm->addRow(tr("Time between frames"), m_frameInterval);
+    m_fromLoading = new QCheckBox(tr("Count from when the load was applied"));
+    m_frameTimeForm->addRow(m_fromLoading);
+    m_loadedAt = new QDateTimeEdit;
+    // No zone and no daylight saving of its own: what is typed is what the
+    // camera's clock read, and every hour of the year has to be reachable.
+    m_loadedAt->setTimeZone(QTimeZone::UTC);
+    m_loadedAt->setDisplayFormat(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+    m_loadedAt->setToolTip(tr("As the camera's clock would have shown it. If that clock is "
+                              "wrong, give the wrong time it showed"));
+    m_frameTimeForm->addRow(tr("Load applied at"), m_loadedAt);
     m_frameTimeNote = new NoteLabel;
     m_frameTimeForm->addRow(m_frameTimeNote);
 
@@ -1674,6 +1686,15 @@ QWidget *MainWindow::createAnalysisPanel()
                                 "start. This is what the record's clock read at the moment "
                                 "the frame times call 0"));
     m_forceForm->addRow(tr("Record's clock at frame time 0"), m_forceClock);
+    m_hungMass = new QDoubleSpinBox;
+    m_hungMass->setDecimals(4);
+    m_hungMass->setRange(0.0, 1000000.0);
+    m_hungMass->setSuffix(tr(" kg"));
+    m_hungMass->setToolTip(tr("Everything that hangs from the specimen, hook and grip "
+                              "included. Through a lever, the mass times the lever's ratio"));
+    m_forceForm->addRow(tr("Hung mass"), m_hungMass);
+    m_massOnReference = new QCheckBox(tr("Already hanging in the reference image"));
+    m_forceForm->addRow(m_massOnReference);
     m_forceNote = new NoteLabel;
     m_forceForm->addRow(m_forceNote);
     m_forceTable = new QTableWidget(0, 2);
@@ -1692,6 +1713,8 @@ QWidget *MainWindow::createAnalysisPanel()
     column->addWidget(m_forceSection);
     connect(m_forceSource, &QComboBox::currentIndexChanged, this, &MainWindow::updateFrameTimes);
     connect(m_forceClock, &QDoubleSpinBox::valueChanged, this, &MainWindow::updateFrameTimes);
+    connect(m_hungMass, &QDoubleSpinBox::valueChanged, this, &MainWindow::updateFrameTimes);
+    connect(m_massOnReference, &QCheckBox::toggled, this, &MainWindow::updateFrameTimes);
     connect(m_forceRecordButton, &QPushButton::clicked, this, &MainWindow::chooseTestRecord);
     connect(m_forcePaste, &QPushButton::clicked, this, &MainWindow::pasteFrameForces);
     connect(m_forceTable, &QTableWidget::cellChanged, this, &MainWindow::onFrameForceEdited);
@@ -1703,6 +1726,8 @@ QWidget *MainWindow::createAnalysisPanel()
     connect(m_frameTimePattern, &QLineEdit::textChanged, this,
             &MainWindow::updateFrameTimes);
     connect(m_frameRate, &QDoubleSpinBox::valueChanged, this, &MainWindow::updateFrameTimes);
+    connect(m_loadedAt, &QDateTimeEdit::dateTimeChanged, this, &MainWindow::updateFrameTimes);
+    connect(m_fromLoading, &QCheckBox::toggled, this, &MainWindow::updateFrameTimes);
     connect(m_frameInterval, &QDoubleSpinBox::valueChanged, this,
             &MainWindow::updateFrameTimes);
 
@@ -1763,6 +1788,8 @@ FrameTimeSettings MainWindow::currentFrameTimeSettings() const
     settings.pattern = m_frameTimePattern->text();
     settings.framesPerSecond = m_frameRate->value();
     settings.secondsBetween = m_frameInterval->value();
+    settings.fromLoading = m_fromLoading->isChecked();
+    settings.loadedAt = m_loadedAt->dateTime().toSecsSinceEpoch();
     return settings;
 }
 
@@ -1771,12 +1798,24 @@ void MainWindow::applyFrameTimeSettings(const FrameTimeSettings &settings)
     m_frameTimePattern->setText(settings.pattern);
     m_frameRate->setValue(settings.framesPerSecond);
     m_frameInterval->setValue(settings.secondsBetween);
+    m_loadedAt->setDateTime(QDateTime::fromSecsSinceEpoch(settings.loadedAt, QTimeZone::UTC));
+    m_fromLoading->setChecked(settings.fromLoading);
     m_frameTimeSource->setCurrentIndex(m_frameTimeSource->findData(int(settings.source)));
     updateFrameTimes();
 }
 
 void MainWindow::updateFrameTimes()
 {
+    const bool fromFiles =
+        FrameTimeSource(m_frameTimeSource->currentData().toInt()) == FrameTimeSource::ImageMetadata;
+    // Starts at the reference image, near the time wanted, and not in 1970.
+    if (m_loadedAt->dateTime().toSecsSinceEpoch() == 0 && m_referenceRecord.captured.known) {
+        const QSignalBlocker blocked(m_loadedAt);
+        m_loadedAt->setDateTime(QDateTime::fromSecsSinceEpoch(
+            m_referenceRecord.captured.wallSeconds, QTimeZone::UTC));
+    }
+    m_frameTimeForm->setRowVisible(m_fromLoading, fromFiles);
+    m_frameTimeForm->setRowVisible(m_loadedAt, fromFiles && m_fromLoading->isChecked());
     const FrameTimeSettings settings = currentFrameTimeSettings();
     m_frameTimeForm->setRowVisible(m_frameTimePattern,
                                    settings.source == FrameTimeSource::FileName);
@@ -1806,6 +1845,8 @@ FrameForceSettings MainWindow::currentFrameForceSettings() const
     settings.recordPath = m_testRecordPath;
     settings.recordTimeAtZero = m_forceClock->value();
     settings.typed = m_typedForces;
+    settings.massKg = m_hungMass->value();
+    settings.massOnReference = m_massOnReference->isChecked();
     return settings;
 }
 
@@ -1815,6 +1856,8 @@ void MainWindow::applyFrameForceSettings(const FrameForceSettings &settings)
     m_testRecord = TestRecord();
     m_testRecordPath = settings.recordPath;
     m_forceClock->setValue(settings.recordTimeAtZero);
+    m_hungMass->setValue(settings.massKg);
+    m_massOnReference->setChecked(settings.massOnReference);
     m_forceSource->setCurrentIndex(m_forceSource->findData(int(settings.source)));
     if (!settings.recordPath.isEmpty()) {
         const QString problem = openTestRecord(settings.recordPath, m_testRecord);
@@ -1835,6 +1878,10 @@ void MainWindow::updateFrameForces(const FrameTimes &times, const QVector<TimedF
     m_forceForm->setRowVisible(m_forceRecordButton,
                                byTime || settings.source == FrameForceSource::RecordByImage);
     m_forceForm->setRowVisible(m_forceClock, byTime);
+    const bool hung = settings.source == FrameForceSource::HungMass;
+    m_forceForm->setRowVisible(m_hungMass, hung);
+    // Not asked where the time of loading answers it.
+    m_forceForm->setRowVisible(m_massOnReference, hung && !times.fromLoading);
     m_forceForm->setRowVisible(m_forcePaste, typed && !frames.isEmpty());
     m_forceRecordButton->setText(m_testRecord.isOpen() ? m_testRecord.label
                                                        : tr("Open Test Record…"));
