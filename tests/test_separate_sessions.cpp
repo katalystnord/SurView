@@ -115,12 +115,17 @@
 //   case holds it to against a dense walk of the true matrix, which is the
 //   property that matters; the lattice's exact reach is not.
 
+#include "core/CodeMarkers.h"
 #include "core/Correlation.h"
 #include "core/Roi.h"
 #include "core/SequenceRunner.h"
 #include "core/SessionAlignment.h"
 
+#include <QTemporaryDir>
 #include <QTest>
+
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 
 #include <cmath>
 
@@ -311,6 +316,11 @@ private slots:
     void a_level_camera_is_not_called_tilted_from_a_narrow_strip_of_ground();
     void first_order_subsets_under_a_tilt_are_cautioned();
     void perspective_without_ground_is_refused_saying_why();
+    void on_a_bare_bench_the_target_is_aligned_on_its_code_markers();
+    void a_tilt_is_found_from_four_code_markers();
+    void a_backdrop_that_moved_is_told_by_the_markers_that_did_not();
+    void one_marker_that_was_knocked_does_not_overturn_the_ground();
+    void speckled_ground_is_not_given_up_for_markers();
 };
 
 void TestSeparateSessions::a_target_of_another_size_is_refused_unless_aligned()
@@ -1065,6 +1075,124 @@ void TestSeparateSessions::perspective_without_ground_is_refused_saying_why()
                               QStringLiteral("session_tilted_target.tif"));
     QVERIFY2(o.failure.contains(perspectiveLabel()) && o.failure.contains(markGroundLabel()),
              qPrintable(o.failure));
+}
+
+// The bench of the marker fixtures is plain: nothing on it but four markers and
+// the camera's noise.
+void TestSeparateSessions::on_a_bare_bench_the_target_is_aligned_on_its_code_markers()
+{
+    // Marked by the command, so the ground is the markers and nothing else: too
+    // small, turned as two of them are, for the run's own 33 px subset.
+    RegionOfInterest roi = specimenRegion();
+    for (const CodeMarker &m : readCodeMarkers(fixture("marker_reference.tif")).found)
+        roi.shapes.append(groundOfMarker(m, QSize(240, 200)));
+    const Outcome o = run(roi, QStringLiteral("marker_reference.tif"),
+                          QStringLiteral("marker_target.tif"), true);
+    QVERIFY2(o.failure.isEmpty(), qPrintable(o.failure));
+    const SessionAlignmentRecord &a = o.result.alignment;
+    QCOMPARE(a.markers, QStringLiteral("3, 7, 11 and 19"));
+    QVERIFY(!a.perspective);
+    const Means m = measure(o.result);
+    qInfo("on markers: scale %.5f, angle %.4f, error %.4f px, exx %.5f eyy %.5f, %d of %d subsets",
+          a.scale, a.angleDegrees, m.displacementError, m.exx, m.eyy, a.groundPointsUsed, a.groundPoints);
+    QVERIFY(std::abs(a.scale - 1.07) < 3e-4 && std::abs(a.angleDegrees - 3.5) < 0.02);
+    QCOMPARE(m.solved, o.result.total());
+    QVERIFY2(m.displacementError < 0.03, qPrintable(QString::number(m.displacementError)));
+    const QString report = alignmentReport(a).join(QLatin1Char('\n'));
+    QVERIFY2(report.contains(QStringLiteral("Aligned on code markers 3, 7, 11 and 19"))
+                 && report.contains(QStringLiteral("16 marker corners")),
+             qPrintable(report));
+}
+
+// ⚑ Without the markers this run reports success and is 4.1 px wrong: features
+// match on two of the four, and nothing in the fit says the other two disagree.
+void TestSeparateSessions::a_tilt_is_found_from_four_code_markers()
+{
+    CorrelationSettings s = tilted(false, 2);
+    s.tiltAutomatic = true;
+    const Outcome o = runWith(s, withGround(specimenRegion()), QStringLiteral("marker_reference.tif"),
+                              QStringLiteral("marker_tilted_target.tif"));
+    QVERIFY2(o.failure.isEmpty(), qPrintable(o.failure));
+    const SessionAlignmentRecord &a = o.result.alignment;
+    const Means m = measure(o.result);
+    qInfo("tilted, on markers: %s, error %.4f px, %d of %d subsets", qPrintable(a.markers),
+          m.displacementError, a.groundPointsUsed, a.groundPoints);
+    QVERIFY(a.perspective && a.tiltFound && !a.markers.isEmpty());
+    QVERIFY2(m.displacementError < 0.05, qPrintable(QString::number(m.displacementError)));
+}
+
+namespace {
+
+// The speckled rig with the bench's four markers fixed before it: the sheet the
+// speckle is on slid by `sheet` px, and marker 3 alone by `marker`.
+cv::Mat rigWithMarkers(int sheet, int marker)
+{
+    const cv::Mat bench = cv::imread(fixture("marker_reference.tif").toStdString(), cv::IMREAD_GRAYSCALE);
+    const cv::Mat rig = cv::imread(fixture("session_reference.tif").toStdString(), cv::IMREAD_GRAYSCALE);
+    cv::Mat out;
+    const cv::Mat move = (cv::Mat_<double>(2, 3) << 1, 0, sheet, 0, 1, 0);
+    cv::warpAffine(rig, out, move, rig.size(), cv::INTER_NEAREST, cv::BORDER_REFLECT);
+    const cv::Rect specimen(55, 35, 130, 130);
+    rig(specimen).copyTo(out(specimen));
+    for (const cv::Point &at : {cv::Point(28, 27), cv::Point(212, 30), cv::Point(27, 172), cv::Point(211, 170)}) {
+        const cv::Rect paper(at.x - 19, at.y - 19, 38, 38);
+        bench(paper).copyTo(out(paper + cv::Point(at.x == 28 ? marker : 0, 0)));
+    }
+    return out;
+}
+
+// What a run reads between the two, both on disk.
+CorrelationResult between(const cv::Mat &before, const cv::Mat &after)
+{
+    QTemporaryDir dir;
+    const QString a = dir.filePath(QStringLiteral("before.png")), b = dir.filePath(QStringLiteral("after.png"));
+    cv::imwrite(a.toStdString(), before);
+    cv::imwrite(b.toStdString(), after);
+    CorrelationSettings s = settings();
+    s.separateSessions = true;
+    CorrelationRunner runner(s, withGround(specimenRegion()), a, b);
+    CorrelationResult result;
+    QObject::connect(&runner, &CorrelationRunner::finished, [&](const CorrelationResult &r) { result = r; });
+    runner.run();
+    return result;
+}
+
+} // namespace
+
+// A sheet of paper behind the specimen, marked as ground, that slid 9 px between
+// the sessions, and four markers fixed to the bench. The sheet matches itself
+// perfectly, which is why it takes the markers to say it moved.
+void TestSeparateSessions::a_backdrop_that_moved_is_told_by_the_markers_that_did_not()
+{
+    const CorrelationResult result = between(rigWithMarkers(0, 0), rigWithMarkers(9, 0));
+    QVERIFY(result.total() > 0);
+    const SessionAlignmentRecord &a = result.alignment;
+    const QString report = alignmentReport(a).join(QLatin1Char('\n'));
+    // at the sheet's edge the picture runs out, and a corner there reads farther
+    QVERIFY2(a.markersDisagreed > 8.7 && a.markersDisagreed < 11, qPrintable(report));
+    QVERIFY2(report.contains(QStringLiteral("so it was not used")), qPrintable(report));
+    // and the specimen, which did not move, is found not to have
+    double worst = 0;
+    for (const CorrelationPoint &p : result.points)
+        if (p.converged)
+            worst = std::max(worst, double(std::hypot(p.u, p.v)));
+    QVERIFY2(worst < 0.05, qPrintable(QString::number(worst)));
+}
+
+void TestSeparateSessions::one_marker_that_was_knocked_does_not_overturn_the_ground()
+{
+    const CorrelationResult result = between(rigWithMarkers(0, 0), rigWithMarkers(0, 9));
+    QVERIFY(result.total() > 0);
+    QVERIFY2(result.alignment.markers.isEmpty() && result.alignment.markersDisagreed == 0.0,
+             qPrintable(alignmentReport(result.alignment).join(QLatin1Char('\n'))));
+}
+
+void TestSeparateSessions::speckled_ground_is_not_given_up_for_markers()
+{
+    const Outcome o = run(withGround(specimenRegion()), QStringLiteral("session_reference.tif"),
+                          QStringLiteral("session_target.tif"), true);
+    QVERIFY(o.failure.isEmpty() && o.result.alignment.markers.isEmpty());
+    QVERIFY(alignmentReport(o.result.alignment).join(QLatin1Char('\n')).contains(QStringLiteral("feature matches")));
 }
 
 QTEST_MAIN(TestSeparateSessions)

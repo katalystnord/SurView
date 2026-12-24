@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/CodeMarkers.h"
 #include "core/Correlation.h"
 #include "core/FieldExport.h"
 #include "core/Project.h"
@@ -141,6 +142,7 @@ private slots:
     void onKnownLengthPlaced(const QPoint &a, const QPoint &b);
     void removeKnownLength();
     void showReferenceToMark();
+    void markCodeMarkers();
     void onLandmarkPlaced(const QPoint &at);
     void onLandmarkEdited(int row, int column);
     void removeSelectedLandmark();
@@ -464,6 +466,11 @@ private:
     NoteLabel *m_scaleNote = nullptr;
     QTableWidget *m_landmarkTable = nullptr;
     NoteLabel *m_landmarkNote = nullptr;
+    // The reference's code markers, read when first asked for: a large
+    // photograph takes a moment. For the file named by its SHA-256.
+    const CodeMarkers &referenceMarkers();
+    CodeMarkers m_referenceMarkers;
+    QString m_referenceMarkersOf;
     QVector<Landmark> m_landmarks;
 
     CollapsibleSection *m_frameTimeSection = nullptr;

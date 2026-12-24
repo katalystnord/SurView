@@ -2046,6 +2046,55 @@ part4_body = """
     </figcaption>
   </figure>
 
+  <h2>A bare bench: code markers</h2>
+  <p>
+    Ground can only be matched where it carries some pattern. A painted
+    bench or a bare frame does not, and there <strong>code markers</strong>
+    serve: printed black squares that each carry a number, so that there
+    is no doubt which is which. PatternFab prints sheets of them
+    (<em>File &gt; Make code markers</em>); ArUco markers of 4 x 4, 5 x 5 or
+    6 x 6 cells numbered up to 249, and AprilTag 36h11, are read whoever
+    printed them.
+  </p>
+  <p>
+    Fix at least two, better four, to something that does not move, one
+    toward each corner of the picture, flat and at about the specimen's
+    own distance from the camera. Then <strong>Mark Code Markers as
+    Ground</strong>, in the Mark Ground menu, finds them in the reference
+    and marks each one. A marker on the region measured is left out, since
+    it moves with the specimen.
+  </p>
+  <p>
+    The ground's own pattern is still tried first, because where there is
+    speckle it does better. The markers are used where that gives no
+    camera move, or gives one that puts at least half of them somewhere
+    they are not. The report says which was used and why. The numbers only
+    say where to begin: the camera move is then refined by correlating the
+    markers themselves. On a test pair with a plain bench and four markers
+    30 px wide, the specimen's movement came out 0.005 px off on average, and
+    0.017 px with a camera that had also tilted. Without the markers the
+    tilted pair was measured 4.1 px wrong, with nothing to show for it.
+  </p>
+  <ul>
+    <li>
+      <strong>30 px or more across the black square</strong>, with its white
+      border whole. Below about 12 px a marker is not used.
+    </li>
+    <li>
+      <strong>Each number once.</strong> One seen twice in a picture is not
+      used, since which of the two is meant cannot be told.
+    </li>
+    <li>
+      <strong>Four markers to find a tilt.</strong> With two or three, a
+      scale, a turn and a shift are fitted.
+    </li>
+    <li>
+      <strong>One on the specimen names it.</strong> When the reference and
+      the target show different numbers off the ground, the report says that
+      the target may not show the same specimen.
+    </li>
+  </ul>
+
   <h2>No ground: a known length gives the scale</h2>
   <p>
     Sometimes there is nothing stationary in the picture at all; a strip
@@ -2800,6 +2849,7 @@ appendix_body = """
       <tr><td>Measure a target photographed after the camera moved</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Reference and target from separate sessions</strong></td></tr>
       <tr><td>Fit a camera that also tilted between the sessions</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Camera tilted between the sessions (perspective)</strong></td></tr>
       <tr><td>Mark ground that did not move between the sessions</td><td>Toolbar: <strong>Mark Ground</strong> (rectangle, ellipse or polygon; with the switch above on)</td></tr>
+      <tr><td>Align on printed code markers, where the bench is bare</td><td>Toolbar: <strong>Mark Ground</strong> menu, <strong>Mark Code Markers as Ground</strong></td></tr>
       <tr><td>Mark a length that did not change, where there is no ground</td><td>Toolbar: <strong>Mark Ground</strong> menu, <strong>Mark Known Length</strong>, then two clicks</td></tr>
     </tbody>
   </table>

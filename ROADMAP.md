@@ -440,8 +440,9 @@ speckled ground, no lens distortion, perspective fit on, second-order subsets):
   comparison worse, by about a tenth to more than twice. So warp to LOOK, never to
   measure.
 
-What markers are for, then: ground that carries no speckle, telling specimens
-and corners apart, and a known scale. Not tried: ground that is a narrow strip,
+What markers are for, then: ground that carries no speckle, and telling
+specimens apart. **Both built 2026-12-24**: PatternFab prints them, `core/CodeMarkers.h`
+reads them, manual chapter 14. Still open: a scale from markers of known size. Not tried: ground that is a narrow strip,
 or that lies in another plane than the specimen, which no flat fit can put right.
 
 **7. What the engine review of 2026-12-24 left.** Thirteen faults, eleven fixed

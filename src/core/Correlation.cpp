@@ -1,6 +1,7 @@
 #include "core/Masking.h"
 #include "core/Correlation.h"
 #include "core/Clipping.h"
+#include "core/CodeMarkers.h"
 #include "core/RoiDetect.h"
 
 #include "core/PoiGrid.h"
@@ -251,27 +252,105 @@ void CorrelationRunner::run()
                 aligner.setKnownLength(Point2D(float(known.a.x()), float(known.a.y())),
                                        Point2D(float(known.b.x()), float(known.b.y())));
             }
-            // The feature matcher draws random numbers: seeded, the same images give
-            // the same report to the last digit.
-            cv::setRNGSeed(1);
-            AlignmentResult fit = aligner.compute();
-            // ⚑ Fitted afresh and not taken from the check: that one starts from
-            // the fit without a tilt, which under a strong tilt loses most of
-            // the ground (at 30 degrees it is 0.03 px out and this one 0.001).
-            if (m_settings.tiltAutomatic && !m_settings.perspective && onGround) {
-                const bool aligned = fit.status == AlignmentStatus::ok;
-                if (!aligned || (fit.projective_fitted
-                                 && groundShowsTilt(fit.residual_rms, fit.projective_rms))) {
-                    aligner.setPerspective(true);
-                    cv::setRNGSeed(1);
-                    const AlignmentResult tilted = aligner.compute();
-                    // Most of the ground has to agree: eight unknowns can be
-                    // made to pass near a handful of subsets that do not.
-                    if (tilted.status == AlignmentStatus::ok
-                        && 2 * tilted.refined_used >= tilted.refined_points) {
-                        record.tiltFound = true;
-                        record.plainRms = aligned ? fit.residual_rms : 0.0;
-                        fit = tilted;
+            const auto fitted = [&](SessionAlignment2D &aligner, bool lookForTilt) {
+                // The feature matcher draws random numbers: seeded, the same images give
+                // the same report to the last digit.
+                cv::setRNGSeed(1);
+                AlignmentResult fit = aligner.compute();
+                // ⚑ Fitted afresh and not taken from the check: that one starts from
+                // the fit without a tilt, which under a strong tilt loses most of
+                // the ground (at 30 degrees it is 0.03 px out and this one 0.001).
+                if (lookForTilt && m_settings.tiltAutomatic && !m_settings.perspective && onGround) {
+                    const bool aligned = fit.status == AlignmentStatus::ok;
+                    if (!aligned || (fit.projective_fitted
+                                     && groundShowsTilt(fit.residual_rms, fit.projective_rms))) {
+                        aligner.setPerspective(true);
+                        cv::setRNGSeed(1);
+                        const AlignmentResult tilted = aligner.compute();
+                        // Most of the ground has to agree: eight unknowns can be
+                        // made to pass near a handful of subsets that do not.
+                        if (tilted.status == AlignmentStatus::ok
+                            && 2 * tilted.refined_used >= tilted.refined_points) {
+                            record.tiltFound = true;
+                            record.plainRms = aligned ? fit.residual_rms : 0.0;
+                            fit = tilted;
+                        }
+                    }
+                }
+                return fit;
+            };
+            AlignmentResult fit = fitted(aligner, true);
+
+            // Code markers on the ground say which place is which. They are
+            // turned to where the ground's own pattern gives no camera move, or
+            // gives one that puts them in the wrong place: a bench with a
+            // repeating pattern can match itself a whole repeat away.
+            if (onGround) {
+                const CodeMarkers inReference = readCodeMarkers(m_referencePath);
+                const CodeMarkers inTarget = readCodeMarkers(m_targetPath);
+                record.markersDiffer = differentMarkersNote(inReference, inTarget, ground);
+                const SharedMarkers shared = markersOnGround(inReference, inTarget, ground);
+                std::vector<Point2D> from, to;
+                for (int m = 0; m < shared.reference.size(); m++) {
+                    for (int c = 0; c < 4; c++) {
+                        const QPointF a = shared.reference.at(m).corner[c];
+                        const QPointF b = shared.target.at(m).corner[c];
+                        from.emplace_back(float(a.x()), float(a.y()));
+                        to.emplace_back(float(b.x()), float(b.y()));
+                    }
+                }
+                // How far the fit puts each marker from where it was read.
+                double farthest = 0.0;
+                int misplaced = 0;
+                if (fit.status == AlignmentStatus::ok) {
+                    const Homography2D move =
+                        fit.perspective ? fit.projective : Homography2D::from(fit.transform);
+                    for (size_t m = 0; m < from.size(); m += 4) {
+                        double off = 0.0;
+                        for (size_t c = m; c < m + 4; c++) {
+                            const Point2D p = move.map(from[c]);
+                            off += std::hypot(double(p.x - to[c].x), double(p.y - to[c].y)) / 4;
+                        }
+                        misplaced += off > kMarkerMisplaced;
+                        farthest = std::max(farthest, off);
+                    }
+                }
+                // ⚑ Half of them and not one: a single marker that was knocked
+                // must not overturn ground that agrees with all the others.
+                const bool wrong = misplaced >= 2 && 2 * misplaced >= int(shared.reference.size());
+                record.markersDisagreed = wrong ? farthest : 0.0;
+                if (markersCanAlign(shared.reference) && (fit.status != AlignmentStatus::ok || wrong)) {
+                    // Correlated on the markers alone, with a subset that fits on
+                    // them: beside them the ground has shown it cannot serve.
+                    RegionOfInterest onMarkers;
+                    double side = shared.reference.first().side();
+                    for (const CodeMarker &m : shared.reference) {
+                        onMarkers.shapes.append(
+                            groundOfMarker(m, QSize(ref_img.width, ref_img.height)));
+                        onMarkers.shapes.last().role = RegionShape::Add;
+                        side = std::min(side, m.side());
+                    }
+                    const std::shared_ptr<OrderedRegion2D> markerGround = engineRegion(onMarkers);
+                    const int radius = markerSubsetRadius(shared.reference, m_settings.subsetRadius);
+                    SessionAlignment2D byMarkers(radius, std::max(2, int(side / 12)), threads);
+                    byMarkers.setImages(ref_img, tar_img);
+                    byMarkers.setGround(markerGround.get());
+                    byMarkers.setPerspective(m_settings.perspective);
+                    byMarkers.setMatches(from, to);
+                    const bool tiltWas = record.tiltFound;
+                    const double plainWas = record.plainRms;
+                    record.tiltFound = false;
+                    record.plainRms = 0.0;
+                    // A tilt needs the picture's corners: three markers can
+                    // carry one that is not there.
+                    const AlignmentResult marked =
+                        fitted(byMarkers, shared.reference.size() >= 4);
+                    if (marked.status == AlignmentStatus::ok) {
+                        fit = marked;
+                        record.markers = markerNumbers(shared.reference);
+                    } else {
+                        record.tiltFound = tiltWas;
+                        record.plainRms = plainWas;
                     }
                 }
             }

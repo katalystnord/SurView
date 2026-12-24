@@ -117,6 +117,18 @@ struct SessionAlignmentRecord
     // subsets.
     int shapeOrder = 1;
 
+    // Aligned on code markers standing on the ground (core/CodeMarkers.h), which
+    // the ground's own pattern could not do, or did wrongly: their numbers, "3,
+    // 7 and 11". Empty when the ground's pattern was used.
+    QString markers;
+    // What the ground's pattern gave, where the markers show it to be wrong: how
+    // far it puts the farthest of them from where it is, px. Set with no
+    // markers named, they show it to be wrong and could not themselves be used.
+    double markersDisagreed = 0.0;
+    // The two photographs show different markers on what is measured
+    // (differentMarkersNote()), or empty.
+    QString markersDiffer;
+
     bool isAligned() const { return fittedOn != NotAligned; }
 };
 

@@ -1,5 +1,7 @@
 #include "core/SessionAlignment.h"
 
+#include "core/CodeMarkers.h"
+
 #include <QCoreApplication>
 
 #include <algorithm>
@@ -138,13 +140,37 @@ QStringList alignmentReport(const SessionAlignmentRecord &alignment)
                      .arg(alignment.shiftX, 0, 'f', 3)
                      .arg(alignment.shiftY, 0, 'f', 3);
     }
-    lines << tr("Alignment: %1 feature matches, %2 agreeing; refined on %3 of %4 "
-                "correlated subsets, %5 px rms about the fit. No image was resampled.")
-                 .arg(alignment.matches)
-                 .arg(alignment.inliers)
-                 .arg(alignment.groundPointsUsed)
-                 .arg(alignment.groundPoints)
-                 .arg(alignment.residualRms, 0, 'f', 4);
+    if (!alignment.markersDiffer.isEmpty())
+        lines << alignment.markersDiffer;
+    if (alignment.markers.isEmpty() && alignment.markersDisagreed > 0.0)
+        lines << tr("Code markers on the ground lie up to %1 px from where this camera move "
+                    "puts them, and could not be aligned on themselves. Do not rely on this "
+                    "alignment: part of the ground, or the markers, moved.")
+                     .arg(alignment.markersDisagreed, 0, 'f', 1);
+    if (!alignment.markers.isEmpty()) {
+        lines << (alignment.markersDisagreed > 0.0
+                      ? tr("Aligned on code markers %1. The ground's own pattern gave a camera "
+                           "move that puts them up to %2 px from where they are, so it was not used.")
+                            .arg(alignment.markers)
+                            .arg(alignment.markersDisagreed, 0, 'f', 1)
+                      : tr("Aligned on code markers %1, since the ground's own pattern gave "
+                           "no camera move.").arg(alignment.markers));
+        lines << tr("Alignment: %1 marker corners, %2 agreeing; refined on %3 of %4 "
+                    "correlated subsets, %5 px rms about the fit. No image was resampled.")
+                     .arg(alignment.matches)
+                     .arg(alignment.inliers)
+                     .arg(alignment.groundPointsUsed)
+                     .arg(alignment.groundPoints)
+                     .arg(alignment.residualRms, 0, 'f', 4);
+    } else {
+        lines << tr("Alignment: %1 feature matches, %2 agreeing; refined on %3 of %4 "
+                    "correlated subsets, %5 px rms about the fit. No image was resampled.")
+                     .arg(alignment.matches)
+                     .arg(alignment.inliers)
+                     .arg(alignment.groundPointsUsed)
+                     .arg(alignment.groundPoints)
+                     .arg(alignment.residualRms, 0, 'f', 4);
+    }
     if (alignment.fittedOn == SessionAlignmentRecord::Ground) {
         if (!alignment.perspective && alignment.perspectiveDeparture >= 0) {
             // Always given on ground, so a level camera is seen to be level.
@@ -387,10 +413,11 @@ QString separateSessionsPanelNote(bool on, bool groundMarked, bool knownLengthMa
     return tr("%1 With no stationary ground marked, the camera move is fitted on what "
               "is being measured, which takes up the specimen's own rigid motion "
               "and uniform stretch; the report says so. %2 on the toolbar marks "
-              "ground that did not move, such as the bench or a fixture; where there "
-              "is none, %3 in the same menu marks a length that did not change, "
-              "which restores the stretch.")
-        .arg(how, markGroundLabel(), markKnownLengthLabel());
+              "ground that did not move, such as the bench or a fixture; for printed "
+              "code markers standing on it, %4 in the same menu does it at once. Where "
+              "there is no ground, %3 there marks a length that did not change, which "
+              "restores the stretch.")
+        .arg(how, markGroundLabel(), markKnownLengthLabel(), markCodeMarkersLabel());
 }
 
 QString separateSessionsReanchorNote()

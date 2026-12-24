@@ -55,6 +55,7 @@ set(SURVIEW_UNIT_TESTS
     test_masked_subsets
     test_carried_cuts
     test_separate_sessions
+    test_code_markers
     test_calibration_board
     test_image_pairs
     test_stereo_calibration

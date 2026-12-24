@@ -1041,6 +1041,12 @@ files say about it. Manual chapter 14.
   2026-12-24), every patch, sized by how far off it was, full at 1 px. ⚑ Not
   relative to the farthest: still ground leaves out a few hundredths of a
   pixel of noise, and would be marked as boldly as ground that moved.
+- **Code markers** (`core/CodeMarkers.h`, 2026-12-24) are tried only where the
+  ground's own pattern gives no camera move, or one that misplaces half of them.
+  ⚑ The feature fit can report success and be 4 px wrong on a bare bench: only
+  the markers' numbers show it. They are a start; the move is refined by
+  correlating them, on a subset that fits. ⚑ OpenCV reads a corner of some
+  markers as a small number 190, so each one's frame is checked (`isFramed()`).
 - **The known length is a member of `RegionOfInterest`**, not a shape, for the
   same reason ground is in the region: it then reaches the run, every frame of
   a sequence, the screen and the project with no route of its own. The fork's

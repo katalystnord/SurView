@@ -366,6 +366,13 @@ void MainWindow::createActions()
         m_actGroundShape.append(ground);
     }
 
+    // In with the shapes, so it is live, and says why it is not, as they are.
+    QAction *markers = groundMenu->addAction(markCodeMarkersLabel());
+    markers->setStatusTip(tr("Find the printed code markers in the reference and mark each as "
+                             "ground, except any on the region measured"));
+    connect(markers, &QAction::triggered, this, &MainWindow::markCodeMarkers);
+    m_actGroundShape.append(markers);
+
     m_actAddToRegion = new QAction(QIcon(addIcon), tr("Add to Region"), this);
     m_actAddToRegion->setStatusTip(
         tr("Draw a rectangle, ellipse or polygon on the image and add it to the "
@@ -2415,6 +2422,67 @@ void MainWindow::onShapeDrawn(const RegionShape &shape)
             .arg(m_roi.shapes.size()));
 }
 
+const CodeMarkers &MainWindow::referenceMarkers()
+{
+    if (m_referenceMarkersOf != m_referenceRecord.sha256) {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        m_referenceMarkers = readCodeMarkers(m_referenceRecord.filePath);
+        m_referenceMarkersOf = m_referenceRecord.sha256;
+        QApplication::restoreOverrideCursor();
+    }
+    return m_referenceMarkers;
+}
+
+void MainWindow::markCodeMarkers()
+{
+    leaveRightImage();
+    const CodeMarkers &read = referenceMarkers();
+    const QSize image(m_referenceRecord.width, m_referenceRecord.height);
+    QVector<CodeMarker> marked, already, measured;
+    const RegionOfInterest ground = groundOf(m_roi);
+    for (const CodeMarker &marker : read.found) {
+        const auto on = [&marker](const RegionOfInterest &roi) {
+            return std::any_of(std::begin(marker.corner), std::end(marker.corner),
+                               [&roi](const QPointF &c) {
+                                   return regionContains(roi, qRound(c.x()), qRound(c.y()));
+                               });
+        };
+        // One on the specimen moves with it, and says which specimen it is.
+        if (m_roi.isValid() && on(m_roi)) {
+            measured.append(marker);
+        } else if (on(ground)) {
+            already.append(marker);
+        } else {
+            marked.append(marker);
+            m_roi = withShapeAdded(m_roi, groundOfMarker(marker, image));
+        }
+    }
+    QStringList said;
+    if (!marked.isEmpty())
+        said << tr("Marked code markers %1 (%2) as ground. They must stand on something that "
+                   "did not move between the sessions.")
+                    .arg(markerNumbers(marked), read.family);
+    if (!already.isEmpty())
+        said << tr("Already on ground: %1.").arg(markerNumbers(already));
+    if (!measured.isEmpty())
+        said << tr("Left out, since they are in the region measured: %1.")
+                    .arg(markerNumbers(measured));
+    for (int number : read.repeated)
+        said << tr("Number %1 is in the picture more than once, so it is not used.").arg(number);
+    if (said.isEmpty())
+        said << tr("No code markers were found in the reference. ArUco (4 x 4, 5 x 5, 6 x 6, "
+                   "numbers up to 249) and AprilTag 36h11 are read; each needs its white border "
+                   "in the picture.");
+    if (!marked.isEmpty()) {
+        m_viewport->showRoi(m_roi);
+        discardStaleResult();
+    }
+    showRoiInProject();
+    updateActionStates();
+    log(said.join(QLatin1Char(' ')));
+    statusBar()->showMessage(said.first(), 8000);
+}
+
 void MainWindow::onKnownLengthPlaced(const QPoint &a, const QPoint &b)
 {
     KnownLength known;
@@ -3582,7 +3650,19 @@ void MainWindow::showRoiInProject()
             const int radius = m_subsetRadius->value();
             const int fits = groundSubsetCount(m_roi, radius,
                                                alignmentStep(m_gridStep->value(), fitBounds), image);
-            if (fits < kMinGroundSubsets) {
+            // Code markers are correlated with a subset that fits on them, so
+            // ground of nothing else serves as well.
+            const CodeMarkers none;
+            const CodeMarkers &markers = fits < kMinGroundSubsets ? referenceMarkers() : none;
+            const QVector<CodeMarker> standing =
+                markersOnGround(markers, markers, groundOf(m_roi)).reference;
+            if (markersCanAlign(standing)) {
+                auto *line = new QTreeWidgetItem(m_roiItem);
+                line->setText(0, tr("Aligns on code markers %1").arg(markerNumbers(standing)));
+                line->setToolTip(0, tr("The ground itself has no room for the run's own "
+                                       "subsets, so the target is aligned on the markers "
+                                       "standing on it that it shows as well."));
+            } else if (fits < kMinGroundSubsets) {
                 auto *line = new QTreeWidgetItem(m_roiItem);
                 line->setText(0, tr("Ground fits %1 of %2 subsets needed")
                                      .arg(fits).arg(kMinGroundSubsets));

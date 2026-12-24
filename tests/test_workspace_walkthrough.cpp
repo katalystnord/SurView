@@ -485,6 +485,7 @@ private slots:
     void ground_that_moved_is_marked_on_the_picture();
     void ground_a_known_length_and_a_tilt_come_back_with_the_project();
     void a_tilted_camera_is_fitted_where_the_screen_says();
+    void code_markers_are_marked_as_ground_and_aligned_on();
     void the_separate_sessions_switch_is_saved_with_the_project();
 
     void the_settings_window_is_on_the_file_menu_and_names_every_default();
@@ -5220,6 +5221,52 @@ void TestWorkspaceWalkthrough::ground_a_known_length_and_a_tilt_come_back_with_t
     QVERIFY2(window.roi().knownLength == marked, qPrintable(window.roi().knownLength.describe()));
     QVERIFY2(byVisibleText<QCheckBox>(&window, perspectiveLabel())->isChecked(),
              "the project reopened with the camera taken as level");
+}
+
+void TestWorkspaceWalkthrough::code_markers_are_marked_as_ground_and_aligned_on()
+{
+    // A bare bench with four printed markers on it, photographed again by a
+    // camera set up anew: nothing to draw, one command.
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.openReferenceImage(fixture(QStringLiteral("marker_reference.tif")));
+    MessageReader warning;
+    warning.arm();
+    window.addTargetImages({fixture(QStringLiteral("marker_target.tif"))});
+    CollapsibleSection *reference = sectionTitled(&window, QStringLiteral("Reference"));
+    if (reference->isCollapsed())
+        reference->findChild<QToolButton *>()->click();
+    QAction *mark = actionLabelled(&window, markCodeMarkersLabel());
+    QVERIFY(mark && !mark->isEnabled());
+    byVisibleText<QCheckBox>(&window, separateSessionsLabel())->click();
+    QVERIFY2(somethingOnScreenSays(&window, markCodeMarkersLabel()),
+             "the switch's note does not say that code markers can be marked");
+
+    actionLabelled(&window, QStringLiteral("Add Ellipse"))->trigger();
+    auto *viewport = window.findChild<ImageViewport *>();
+    for (const QPoint &at : {QPoint(80, 60), QPoint(160, 140)})
+        QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier,
+                          widgetPointForPixel(viewport, at.x(), at.y()));
+    // A subset of 41 px is wider than a marker with its border.
+    controlLabelled<QSpinBox>(&window, QStringLiteral("Subset radius"))->setValue(20);
+    mark->trigger();
+    QVERIFY(logView(&window)->toPlainText().contains(QStringLiteral("Marked code markers 3, 7, 11 and 19")));
+    bool listed = false;
+    for (QTreeWidget *tree : window.findChildren<QTreeWidget *>())
+        listed = listed || !tree->findItems(QStringLiteral("Aligns on code markers 3, 7, 11 and 19"),
+                                            Qt::MatchExactly | Qt::MatchRecursive).isEmpty();
+    QVERIFY2(listed, "the project list does not say what the target will be aligned on");
+    // Again, and nothing is marked twice.
+    mark->trigger();
+    QVERIFY(logView(&window)->toPlainText().contains(QStringLiteral("Already on ground: 3, 7, 11 and 19")));
+
+    QAction *run = actionLabelled(&window, QStringLiteral("Run Correlation"));
+    run->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(run->isEnabled(), 60000);
+    QVERIFY2(logView(&window)->toPlainText().contains(QStringLiteral("Aligned on code markers 3, 7, 11 and 19")),
+             qPrintable(logView(&window)->toPlainText()));
 }
 
 void TestWorkspaceWalkthrough::a_tilted_camera_is_fitted_where_the_screen_says()
