@@ -1973,6 +1973,21 @@ part4_body = """
     control and says why beside it.
   </p>
 
+  <h2>Seeing the two in one place</h2>
+  <p>
+    <strong>Flip Between Photographs</strong>, in the Analysis menu once a
+    frame is measured, shows the reference and the target in the same place,
+    one at a time. The space bar flips between them, and <em>Keep
+    flipping</em> does it for you. What stood still stays put, and a crack
+    that grew or a corner that sagged jumps out.
+  </p>
+  <p>
+    Across sessions the target is lined up first by the camera move the run
+    found, so photographs months apart can be compared by eye. That picture is
+    made for looking: it is drawn afresh for the window, never saved, and
+    nothing is measured on it.
+  </p>
+
   <h2>What the move is fitted on decides what can be measured</h2>
   <p>
     A similarity is a scale, a turn and a shift. A specimen's own rigid
@@ -2849,6 +2864,7 @@ appendix_body = """
       <tr><td>Measure a target photographed after the camera moved</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Reference and target from separate sessions</strong></td></tr>
       <tr><td>Fit a camera that also tilted between the sessions</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Camera tilted between the sessions (perspective)</strong></td></tr>
       <tr><td>Mark ground that did not move between the sessions</td><td>Toolbar: <strong>Mark Ground</strong> (rectangle, ellipse or polygon; with the switch above on)</td></tr>
+      <tr><td>See the reference and a target one over the other</td><td>Analysis menu: <strong>Flip Between Photographs</strong></td></tr>
       <tr><td>Align on printed code markers, where the bench is bare</td><td>Toolbar: <strong>Mark Ground</strong> menu, <strong>Mark Code Markers as Ground</strong></td></tr>
       <tr><td>Mark a length that did not change, where there is no ground</td><td>Toolbar: <strong>Mark Ground</strong> menu, <strong>Mark Known Length</strong>, then two clicks</td></tr>
     </tbody>

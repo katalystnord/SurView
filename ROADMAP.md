@@ -438,7 +438,7 @@ speckled ground, no lens distortion, perspective fit on, second-order subsets):
   the picture, where the speckle still held.
 - ⚑ Warping the photograph to fit and then measuring on it made every
   comparison worse, by about a tenth to more than twice. So warp to LOOK, never to
-  measure.
+  measure: *Flip Between Photographs*, built 2026-12-24 (`core/PhotoLook.h`).
 
 What markers are for, then: ground that carries no speckle, and telling
 specimens apart. **Both built 2026-12-24**: PatternFab prints them, `core/CodeMarkers.h`

@@ -38,6 +38,7 @@ class QTreeWidgetItem;
 class CalibrationWindow;
 class ComparisonWindow;
 class SurfaceWindow;
+class FlipWindow;
 class CollapsibleSection;
 class QPushButton;
 class QTableWidget;
@@ -576,6 +577,10 @@ private:
     CalibrationWindow *m_calibration = nullptr;
     ComparisonWindow *m_comparison = nullptr;
     SurfaceWindow *m_surface = nullptr;
+    // The reference and the target of the frame on screen, one over the other.
+    void updateFlip();
+    FlipWindow *m_flipWindow = nullptr;
+    QAction *m_actFlip = nullptr;
     QAction *m_actSurface = nullptr;
     SettingsWindow *m_settingsWindow = nullptr;
 };

@@ -1047,6 +1047,9 @@ files say about it. Manual chapter 14.
   the markers' numbers show it. They are a start; the move is refined by
   correlating them, on a subset that fits. ⚑ OpenCV reads a corner of some
   markers as a small number 190, so each one's frame is checked (`isFramed()`).
+- ⚑ **A target is redrawn over the reference only to be looked at**
+  (`core/PhotoLook.h`, `gui/FlipWindow`): never handed to a run, saved or
+  exported.
 - **The known length is a member of `RegionOfInterest`**, not a shape, for the
   same reason ground is in the region: it then reaches the run, every frame of
   a sequence, the screen and the project with no route of its own. The fork's

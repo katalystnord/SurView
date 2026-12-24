@@ -31,6 +31,7 @@
 #include "gui/CollapsibleSection.h"
 #include "gui/CalibrationWindow.h"
 #include "gui/ComparisonWindow.h"
+#include "gui/FlipWindow.h"
 #include "gui/MainWindow.h"
 
 #include "roi_helpers.h"
@@ -5267,6 +5268,25 @@ void TestWorkspaceWalkthrough::code_markers_are_marked_as_ground_and_aligned_on(
     QTRY_VERIFY_WITH_TIMEOUT(run->isEnabled(), 60000);
     QVERIFY2(logView(&window)->toPlainText().contains(QStringLiteral("Aligned on code markers 3, 7, 11 and 19")),
              qPrintable(logView(&window)->toPlainText()));
+
+    // And the two photographs, to be looked at one over the other.
+    QAction *look = actionLabelled(&window, QStringLiteral("Flip Between Photographs"));
+    QVERIFY(look && look->isEnabled());
+    look->trigger();
+    auto *pair = window.findChild<FlipWindow *>();
+    QVERIFY(pair && pair->isVisible());
+    QVERIFY(somethingOnScreenSays(pair, QStringLiteral("Reference, marker_reference.tif")));
+    const QImage before = pair->picture();
+    byVisibleText<QPushButton>(pair, QStringLiteral("Flip (space)"))->click();
+    QVERIFY(somethingOnScreenSays(pair, QStringLiteral("marker_target.tif")));
+    QVERIFY(somethingOnScreenSays(pair, QStringLiteral("For looking only")));
+    QCOMPARE(pair->picture().size(), before.size());
+    // Marker 11's black frame, by its left side: in the same place in both.
+    QVERIFY(qGray(before.pixel(15, 172)) < 80 && qGray(pair->picture().pixel(15, 172)) < 80);
+    QVERIFY(qGray(before.pixel(9, 172)) > 180 && qGray(pair->picture().pixel(9, 172)) > 180);
+    // The result discarded, and it does not go on showing what it was measured from.
+    actionLabelled(&window, QStringLiteral("Clear ROI"))->trigger();
+    QVERIFY(pair->picture().isNull());
 }
 
 void TestWorkspaceWalkthrough::a_tilted_camera_is_fitted_where_the_screen_says()

@@ -4,6 +4,7 @@
 #include "NoteLabel.h"
 #include "CalibrationWindow.h"
 #include "ComparisonWindow.h"
+#include "FlipWindow.h"
 #include "SurfaceWindow.h"
 #include "ImageViewport.h"
 #include "PlotPanel.h"
@@ -519,6 +520,17 @@ void MainWindow::createActions()
         tr("Write the same fields as a plain table any spreadsheet opens"));
     connect(m_actExportCsv, &QAction::triggered, this, &MainWindow::exportFieldCsv);
 
+    m_actFlip = new QAction(tr("Flip Between Photographs…"), this);
+    m_actFlip->setStatusTip(tr("See the reference and the target in the same place, one at a time, lined up "
+                               "if the camera was moved between them"));
+    connect(m_actFlip, &QAction::triggered, this, [this] {
+        if (!m_flipWindow)
+            m_flipWindow = new FlipWindow(this);
+        m_flipWindow->show();
+        updateFlip();
+        m_flipWindow->raise();
+        m_flipWindow->activateWindow();
+    });
     m_actSurface = new QAction(tr("Show the Surface in 3D…"), this);
     m_actSurface->setStatusTip(tr("Turn the surface two cameras measured, and look at it from any side"));
     connect(m_actSurface, &QAction::triggered, this, &MainWindow::showSurface);
@@ -641,6 +653,7 @@ void MainWindow::createMenus()
     analysisMenu->addSeparator();
     analysisMenu->addAction(m_actCompare);
     analysisMenu->addAction(m_actSurface);
+    analysisMenu->addAction(m_actFlip);
     analysisMenu->addSeparator();
     QAction *calibrate = analysisMenu->addAction(tr("Calibrate Two Cameras…"));
     calibrate->setStatusTip(tr("Find two cameras from photographs of a calibration board"));
@@ -4284,8 +4297,23 @@ void MainWindow::showSurface()
     m_surface->activateWindow();
 }
 
+void MainWindow::updateFlip()
+{
+    if (!m_flipWindow || !m_flipWindow->isVisible())
+        return;
+    if (!m_hasResult || m_displayedFrame < 0 || m_displayedFrame >= m_frames.size()) {
+        m_flipWindow->clear();
+        return;
+    }
+    const FieldProvenance &made = m_frames.at(m_displayedFrame).provenance;
+    m_flipWindow->showPair(made.reference.filePath, made.target.filePath,
+                           tr("Frame %1, %2").arg(m_displayedFrame + 1).arg(made.target.fileName),
+                           m_result.alignment);
+}
+
 void MainWindow::updateSurface()
 {
+    updateFlip();
     if (!m_surface || !m_surface->isVisible())
         return;
     if (!m_hasResult || !m_result.twoCameras.used || m_displayedFrame < 0 || m_displayedFrame >= m_frames.size()) {
@@ -4755,6 +4783,9 @@ void MainWindow::updateActionStates()
     m_actCompare->setEnabled(m_hasResult && answer.valid && !running);
     const bool surface = m_hasResult && m_result.twoCameras.used;
     m_actSurface->setEnabled(surface);
+    m_actFlip->setEnabled(m_hasResult && m_displayedFrame >= 0);
+    m_actFlip->setToolTip(m_actFlip->isEnabled() ? tr("See the reference and the target one at a time")
+                                                 : tr("Measure a frame first"));
     m_actSurface->setToolTip(surface       ? tr("Turn the measured surface and look at it from any side")
                              : m_hasResult ? tr("One camera measures no depth, so there is no surface to show")
                                            : tr("Measure with two cameras first"));

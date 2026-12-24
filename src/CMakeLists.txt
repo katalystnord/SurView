@@ -71,6 +71,8 @@ add_library(surview_core STATIC
     core/Recovery.h
     core/Series.cpp
     core/Series.h
+    core/PhotoLook.cpp
+    core/PhotoLook.h
     core/CodeMarkers.cpp
     core/CodeMarkers.h
     core/SessionAlignment.cpp
@@ -130,6 +132,8 @@ add_library(surview_gui STATIC
     gui/FieldColours.cpp
     gui/FieldColours.h
     gui/FieldView.cpp
+    gui/FlipWindow.cpp
+    gui/FlipWindow.h
     gui/SurfaceWindow.cpp
     gui/SurfaceWindow.h
     gui/FieldView.h
