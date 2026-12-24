@@ -983,6 +983,10 @@ void TestSeparateSessions::a_tilt_is_found_and_corrected_without_being_asked_for
     QVERIFY2(report.contains(QStringLiteral("SurView found the tilt from the ground")),
              qPrintable(report));
 
+    // Again, and nothing in the report has moved.
+    QCOMPARE(alignmentReport(on("session_tilted_target.tif").result.alignment),
+             alignmentReport(a));
+
     // Exactly the run that asks for it.
     const Outcome asked = runWith(tilted(true, 2), withGround(specimenRegion()),
                                   QStringLiteral("session_reference.tif"),

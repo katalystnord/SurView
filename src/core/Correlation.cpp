@@ -251,6 +251,9 @@ void CorrelationRunner::run()
                 aligner.setKnownLength(Point2D(float(known.a.x()), float(known.a.y())),
                                        Point2D(float(known.b.x()), float(known.b.y())));
             }
+            // The feature matcher draws random numbers: seeded, the same images give
+            // the same report to the last digit.
+            cv::setRNGSeed(1);
             AlignmentResult fit = aligner.compute();
             // ⚑ Fitted afresh and not taken from the check: that one starts from
             // the fit without a tilt, which under a strong tilt loses most of
@@ -260,6 +263,7 @@ void CorrelationRunner::run()
                 if (!aligned || (fit.projective_fitted
                                  && groundShowsTilt(fit.residual_rms, fit.projective_rms))) {
                     aligner.setPerspective(true);
+                    cv::setRNGSeed(1);
                     const AlignmentResult tilted = aligner.compute();
                     // Most of the ground has to agree: eight unknowns can be
                     // made to pass near a handful of subsets that do not.

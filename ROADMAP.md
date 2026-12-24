@@ -444,6 +444,23 @@ What markers are for, then: ground that carries no speckle, telling specimens
 and corners apart, and a known scale. Not tried: ground that is a narrow strip,
 or that lies in another plane than the specimen, which no flat fit can put right.
 
+**7. What the engine review of 2026-12-24 left.** Thirteen faults, eleven fixed
+the same night; the tests are the fork's `solver_edges_smoke_test.cpp` and
+`board_reading_smoke_test.cpp`. Left alone on purpose: FFTCC2D hands back a point
+it cannot place with zncc 0, since a failure code would have the solver after it
+refuse points it can solve; and `setImages()` without `prepare()` measures the
+old target, which is upstream's design. Worth doing, in this order:
+
+- One routine that samples the target subset, with its test for leaving the
+  image. There were three versions of it, and two were wrong.
+- One bounds check shared by the solvers, against the right image on each side.
+- One neighbor search and plane fit for `Strain` and `RegionFit2D`: the second
+  does not check that its points determine a plane.
+- One fundamental matrix; there are three copies.
+
+Not read in that review: `.cine` and file I/O, speckle quality, the crack
+residual, phase correlation, the gradients, and most of the 3D (volume) solvers.
+
 ## Now
 
 Small, well understood, and each one changes what a person sees the next
