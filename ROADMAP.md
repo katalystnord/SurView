@@ -1287,16 +1287,31 @@ as a backlog with everything in it.
   network still gives nothing at 30 %: from 5 to 30 in one step is too far as well, and
   the data has no scan between.
 
+  **An error that sees material changing, built 2026-12-25** (`core/VolumeError.h`). The noise
+  floor takes what is left between two cubes for noise of single voxels. In simulated
+  material that slowly becomes something else, the true error was 4 to 22 times that floor.
+  The expected error cuts the cube in 27 blocks and asks how far they disagree (a
+  block-wise "sandwich" estimate). True error, floor and expected, in voxels, radius 12:
+
+  | structure, and what differs | true | floor | expected |
+  |---|---|---|---|
+  | fine, noise only | 0.0028 | 0.0030 | 0.0040 |
+  | middling, noise only | 0.0066 | 0.0055 | 0.0079 |
+  | fine, a third other matter | 0.018 | 0.005 | 0.021 |
+  | middling, a third other matter | 0.095 | 0.009 | 0.083 |
+  | coarse, half other matter | 0.41 | 0.019 | 0.26 |
+
+  The expected figures are per direction there; the program gives the worst direction. On
+  the engine's foam it is 0.058 where the floor says 0.0024. **The same is wanted for
+  photographs**: the 2D noise floor makes the same assumption, and a pattern that ages over
+  months of creep breaks it.
+
   Not there, in rough order of use:
 
   - **DICOM**, which is what many scanners write. It would be a new dependency; a
     scan saved as TIFF does meanwhile.
   - **Volumes larger than memory.** 24 bytes for each voxel of a pair of equal
     scans while it measures: 24 GB for 1000 cubed.
-  - **A noise floor that sees material changing.** It takes what is left between two cubes
-    for noise of single voxels. In simulated material that slowly becomes something else,
-    what is left is as coarse as the structure, and the true error was 7 to 20 times the
-    floor. Splitting the cube in blocks and seeing how far they disagree would tell.
   - **Speed.** The solver is the natural next one for the graphics card after the
     2D one.
   - A mask in place of a box.

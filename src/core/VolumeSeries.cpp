@@ -22,6 +22,7 @@ struct Known
     std::vector<char> found;
     std::vector<int> steps;
     std::vector<float> noise;
+    std::vector<float> errors;
 };
 
 float noiseOf(const Volume &volume, const POI3D &poi, int radius)
@@ -167,12 +168,12 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
                     if (!on.there[i] || next.contradicted[i] || !measured(next.pois[i], settings.leastCorrelation))
                         continue;
                     const float here = noiseOf(volume, next.pois[i], radius);
-                    if (here < 0 || from.noise[i] < 0)
+                    if (here < 0 || from.noise[i] < 0 || next.errors[i] < 0 || from.errors[i] < 0)
                         continue;
-                    const float both = std::hypot(from.noise[i], here);
-                    // ⚑ By the noise floor, not the correlation: a step correlates well
-                    // whatever stands behind it, and only the floor counts that too.
-                    if (kept(i) && noise[i] >= 0 && noise[i] <= both)
+                    const float both = std::hypot(from.errors[i], next.errors[i]);
+                    // ⚑ By the expected error, not the correlation: a step correlates well
+                    // whatever stands behind it, and only the error counts that too.
+                    if (kept(i) && found.errors[i] >= 0 && found.errors[i] <= both)
                         continue;
                     POI3D sum = pair.places[i];
                     sum.deformation = onward(from.pois[i].deformation, next.pois[i].deformation);
@@ -181,7 +182,8 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
                     found.contradicted[i] = 0;
                     found.recovered[i] = next.recovered[i];
                     steps[i] = from.steps[i] + 1;
-                    noise[i] = both;
+                    noise[i] = std::hypot(from.noise[i], here);
+                    found.errors[i] = both;
                     better++;
                 }
                 turned = turned || next.turned;
@@ -219,7 +221,7 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
             found.turned = turned;
             finishVolume(result, reference, found, steps, noise, stop);
 
-            Known now{scan, found.pois, std::vector<char>(points, 0), steps, noise};
+            Known now{scan, found.pois, std::vector<char>(points, 0), steps, noise, found.errors};
             for (size_t i = 0; i < points; i++)
                 now.found[i] = kept(i);
             // ⚑ A scan that shows little, moved while it was made or cut short, is not where

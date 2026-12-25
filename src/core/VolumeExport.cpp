@@ -62,7 +62,8 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
     grid->GetPointData()->AddArray(movement);
     const std::pair<const char *, VolumeChannel> names[] = {
         {"displacement_magnitude", VolumeChannel::Movement}, {"zncc", VolumeChannel::Correlation},
-        {"displacement_noise_floor", VolumeChannel::Noise}, {"strain_exx", VolumeChannel::Exx},
+        {"displacement_noise_floor", VolumeChannel::Noise},
+        {"displacement_expected_error", VolumeChannel::Error}, {"strain_exx", VolumeChannel::Exx},
         {"strain_eyy", VolumeChannel::Eyy}, {"strain_ezz", VolumeChannel::Ezz}, {"strain_exy", VolumeChannel::Exy},
         {"strain_eyz", VolumeChannel::Eyz}, {"strain_ezx", VolumeChannel::Ezx}};
     std::vector<std::pair<vtkDataArray *, VolumeChannel>> maps;
@@ -124,8 +125,10 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
                       "correlation is under %3.")
               .arg(2 * s.subsetRadius + 1).arg(s.step).arg(s.leastCorrelation));
     state(grid, "reliability",
-          QObject::tr("displacement_noise_floor is the spread to expect from noise alone, in voxels. It is not a "
-                      "total error."));
+          QObject::tr("displacement_noise_floor is the spread to expect from noise alone, in voxels. "
+                      "displacement_expected_error is one standard deviation along the worst direction, from how "
+                      "far the 27 parts of a cube disagree, so it also sees material that changed. Neither knows "
+                      "anything of the scanner's geometry."));
     state(grid, "result", volumeReport(result));
     number<vtkIntArray>(grid, "volume_format_version", {1});
     state(grid, "coordinates", QStringLiteral("reference_voxels"));
@@ -141,7 +144,7 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
         state(grid, "followed_through",
               s.throughScans ? QObject::tr("scans_between counts the scans a point was followed through: 0 is measured "
                                            "against the first scan itself. Above 0 the movements were added, and "
-                                           "displacement_noise_floor counts the errors of each.")
+                                           "displacement_noise_floor and displacement_expected_error count the errors of each.")
                              : QObject::tr("Every point was measured against the first scan itself."));
         if (provenance.time.known) {
             number<vtkDoubleArray>(grid, "frame_time_s", {provenance.time.seconds});

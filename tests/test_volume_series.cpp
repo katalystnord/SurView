@@ -9,13 +9,20 @@
 // out of the memory; an average over whichever points are left; a poor scan holding the others
 // to its few points; a film by number, or in seconds, whatever the times; scans not padded;
 // the steps not in the file.
+// Of the expected error: taken for noise of single voxels; the best direction for the worst;
+// not divided by the correlation; the fit not allowed for; the cube not turned and stretched;
+// a slope for the movement; one gradient doubled; a cube at the very edge; in a series, the
+// error of the last step alone.
 // Not caught: a cube partly outside a later scan let through, which the engine refuses
 // itself; the scan followed from moved on for a handful of points; the start for a step
 // from an older scan, which the search finds without.
 #include "core/VolumeExport.h"
 #include "core/VolumePair.h"
 #include "core/VolumeSeries.h"
+#include "core/VolumeError.h"
 #include "volume_scans.h"
+
+#include "opencorr.h"
 
 #include <vtkDataArray.h>
 #include <vtkFieldData.h>
@@ -227,6 +234,97 @@ private slots:
         QVERIFY(measureVolumeSeries(first, 4, from(scans), straight).last().solved < 10);
     }
 
+    void the_expected_error_is_the_one_there_is_for_noise_and_for_changed_material_alike()
+    {
+        // rms over all points and directions: the true one, the floor, the expected
+        const auto compare = [](const VolumeResult &r, const Flow &flow) {
+            double truth = 0, floor = 0, expected = 0;
+            int n = 0;
+            for (const VolumePoint &p : r.points) {
+                if (!p.solved || !staysInside(p, 1))
+                    continue;
+                const Place q = flow.to({p.x, p.y, p.z});
+                truth += (std::pow(p.x + p.u - q[0], 2) + std::pow(p.y + p.v - q[1], 2) + std::pow(p.z + p.w - q[2], 2)) / 3;
+                floor += p.noise * p.noise;
+                expected += p.error * p.error;
+                n++;
+            }
+            return std::array<double, 4>{std::sqrt(truth / n), std::sqrt(floor / n), std::sqrt(expected / n), double(n)};
+        };
+        VolumeSettings s = settings();
+        s.strain = false;
+        const Flow moved = flow(1);
+        const auto changed = measureVolume(agedScan({}, 0), agedScan(moved, 30), s);
+        const auto [truth, floor, expected, n] = compare(changed, moved);
+        const QString said = QStringLiteral("%1 points: %2 off, floor %3, expected %4").arg(n).arg(truth).arg(floor).arg(expected);
+        QVERIFY2(n > 30 && floor < 0.35 * truth, qPrintable(said));
+        QVERIFY2(expected > 0.7 * truth && expected < 1.8 * truth, qPrintable(said));
+        QVERIFY(volumeReport(changed).contains("noise of single voxels"));
+
+        const SimulatedMaterial material(7, 4, 6);
+        const auto grainy = measureVolume(scan(material, kSize, [](Place p) { return p; }, 60, 1),
+                                          scan(material, kSize, [&](Place q) { return moved.from(q); }, 60, 2), s);
+        const auto [truth2, floor2, expected2, n2] = compare(grainy, moved);
+        const QString said2 = QStringLiteral("%1 points: %2 off, floor %3, expected %4").arg(n2).arg(truth2).arg(floor2).arg(expected2);
+        QVERIFY2(expected2 > 0.7 * truth2 && expected2 < 2 * truth2, qPrintable(said2));
+        QVERIFY(!volumeReport(grainy).contains("noise of single voxels"));
+        qInfo() << said << said2;
+    }
+
+    void the_expected_error_is_that_of_the_direction_with_the_least_structure()
+    {
+        // Longer along x, so x is the direction least known; and changed until half is other matter.
+        const auto drawn = [](unsigned which, double aged, double shift) {
+            const SimulatedMaterial one(which, 4, 6), other(which + 1, 4, 6);
+            const double a = std::cos(aged * M_PI / 180), b = std::sin(aged * M_PI / 180);
+            Volume v = Volume::of(kSize[0], kSize[1], kSize[2], QStringLiteral("long"));
+#pragma omp parallel for
+            for (int z = 0; z < kSize[2]; z++)
+                for (int y = 0; y < kSize[1]; y++)
+                    for (int x = 0; x < kSize[0]; x++)
+                        v.set(x, y, z, float(a * one.at((x - shift) / 2, y, z) + b * other.at((x - shift) / 2, y, z)));
+            return v;
+        };
+        VolumeSettings s = settings();
+        s.strain = false;
+        double along = 0, across = 0, expected = 0;
+        int n = 0;
+        Volume first, second;
+        // One material may be off by twice as much as another: six of them.
+        for (unsigned which : {1u, 3u, 5u, 21u, 23u, 25u}) {
+            first = drawn(which, 0, 0);
+            second = drawn(which, 50, 0.3);
+            for (const VolumePoint &p : measureVolume(first, second, s).points) {
+                if (!p.solved)
+                    continue;
+                along += std::pow(p.u - 0.3, 2);
+                across += p.v * p.v / 2 + p.w * p.w / 2;
+                expected += p.error * p.error;
+                n++;
+            }
+        }
+        along = std::sqrt(along / n), across = std::sqrt(across / n), expected = std::sqrt(expected / n);
+        const QString said = QStringLiteral("%1 points: %2 off along x, %3 across, expected %4").arg(n).arg(along).arg(across).arg(expected);
+        qInfo() << said;
+        QVERIFY2(n > 300 && along > 1.4 * across, qPrintable(said));
+        QVERIFY2(expected > 0.85 * along && expected < 1.25 * along, qPrintable(said));
+
+        // a cube needs a voxel to spare on every side
+        opencorr::TricubicBspline spline(second.image());
+        spline.prepare();
+        for (int d = 0; d < 3; d++) {
+            for (const auto &[at, inside] : {std::pair{13, true}, {12, false}, {kSize[size_t(d)] - 14, true}, {kSize[size_t(d)] - 13, false}}) {
+                int place[3] = {36, 34, 32};
+                place[d] = at;
+                opencorr::POI3D poi(place[0], place[1], place[2]);
+                poi.result.zncc = 0.6f;
+                // looked for well inside, so only the first cube's own place decides
+                (d == 0 ? poi.deformation.u : d == 1 ? poi.deformation.v : poi.deformation.w) = at < 30 ? 3.f : -3.f;
+                QCOMPARE(volumeError(first, spline, poi, 12) > 0, inside);
+            }
+        }
+    }
+
     void as_few_scans_between_as_will_do_and_the_first_again_when_it_serves()
     {
         SKIP_WHERE_MEMORY_IS_CHECKED;
@@ -245,6 +343,7 @@ private slots:
         QCOMPARE(steps, (QVector<int>{0, 0, 0, 1, 1, 2, 2, 2, 0}));
         // the errors of every scan it went through are in the floor
         QVERIFY(middle(results.at(7)).noise > middle(results.at(1)).noise * 1.5f);
+        QVERIFY(middle(results.at(7)).error > middle(results.at(1)).error * 1.5f);
         QVERIFY(worst(results.last(), flow(2)) < 0.01);
     }
 

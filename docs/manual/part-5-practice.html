@@ -840,10 +840,15 @@ footer a:hover { color: var(--accent-strong); }
     the material.</li>
     <li><strong>The noise floor</strong> is the spread to expect from noise
     alone, worked out for each point from what is left between its two cubes. On
-    simulated scans with noise it agreed with the real spread. It knows nothing
-    of the scanner's geometry. Where the material itself changed between the scans,
-    the true error is larger, ten times and more in our simulated scans of such a
-    material.</li>
+    simulated scans with noise it agreed with the real spread.</li>
+    <li><strong>The expected error</strong> is the number to go by. It cuts each cube
+    in 27 parts and sees how far they disagree about where the cube went. Under plain noise it is
+    a little above the noise floor. Where the material itself changed between
+    the scans, the floor is far too small and this one is not: over six simulated materials
+    it stated 0.139 voxels where the points were 0.136 off. If it is three times the
+    floor or more, the report says so. It is still too small, by up to a half, where the
+    structure is nearly as large as the cube, and it knows nothing of the scanner's
+    geometry.</li>
     <li><strong>Strain</strong> is fitted over the points within the strain
     radius, as in Chapter 2, and given in all six directions, shear as tensor
     components. The Green-Lagrange form is the default here, because a

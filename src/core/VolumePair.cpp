@@ -2,6 +2,7 @@
 
 #include "core/Recovery.h"
 #include "core/TurnSearch.h"
+#include "core/VolumeError.h"
 
 #include <QObject>
 
@@ -325,7 +326,9 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
     FFTCC3D search(radius, radius, radius, threads);
     search.setImages(first.image(), second.image());
     search.prepare();
-    ICGN3D1 solver(radius, radius, radius, 0.001f, 20, threads);
+    std::optional<ICGN3D1> held;
+    held.emplace(radius, radius, radius, 0.001f, 20, threads);
+    ICGN3D1 &solver = *held;
     solver.setImages(first.image(), second.image());
     if (!stopped()) {
         say(0, 0, QObject::tr("preparing the volumes"));
@@ -497,5 +500,19 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
 
     if (!stopped())
         contradicted = againstNeighbors(pois, grid, radius, settings.leastCorrelation);
+
+    // The solver keeps its spline of the second volume to itself; this one takes its place,
+    // so no more memory is needed than before.
+    held.reset();
+    found.errors.assign(pois.size(), -1.f);
+    if (!stopped()) {
+        say(0, 0, QObject::tr("working out how far off each point may be"));
+        TricubicBspline moved(second.image());
+        moved.prepare();
+#pragma omp parallel for schedule(dynamic) num_threads(threads)
+        for (size_t i = 0; i < pois.size(); i++)
+            if (there[i] && !stopped() && measured(pois[i], settings.leastCorrelation))
+                found.errors[i] = float(volumeError(first, moved, pois[i], radius));
+    }
     return found;
 }

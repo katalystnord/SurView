@@ -976,6 +976,8 @@ void VolumeWindow::readOut()
                 }
                 if (p->noise >= 0)
                     lines << tr("Noise floor %1 voxels").arg(p->noise, 0, 'g', 2);
+                if (p->error >= 0)
+                    lines << tr("Expected error %1 voxels").arg(p->error, 0, 'g', 2);
                 if (p->steps > 0)
                     lines << tr("Followed through %1 scans in between").arg(p->steps);
                 lines << tr("Correlation %1%2").arg(p->zncc, 0, 'f', 3).arg(p->recovered ? tr(", on a second try") : QString());

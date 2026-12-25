@@ -18,6 +18,9 @@ namespace {
 
 constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
 constexpr int kStrainPoints = 10;
+// How many times the noise floor the expected error may be before it is remarked on: under
+// noise of single voxels it is 1.3 to 1.5 times on simulated scans.
+constexpr float kNotNoiseAbove = 3.f;
 
 } // namespace
 
@@ -192,6 +195,7 @@ void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResul
         point.steps = steps.empty() ? 0 : steps[size_t(i)];
         point.noise = noise.empty() ? float(volumeNoise(reference, int(poi.x), int(poi.y), int(poi.z), radius, poi.result.zncc))
                                     : noise[size_t(i)];
+        point.error = found.errors[size_t(i)];
         point.strainFitted = poi.strain_reach > 0.f;
         if (point.strainFitted) {
             point.strain = {poi.strain.exx, poi.strain.eyy, poi.strain.ezz,
@@ -308,13 +312,21 @@ QString volumeReport(const VolumeResult &result)
     const auto mean = averageMovement(result);
     said << QObject::tr("On average the specimen moved %1, %2 and %3 voxels along x, y and z.")
                 .arg(mean[0], 0, 'f', 2).arg(mean[1], 0, 'f', 2).arg(mean[2], 0, 'f', 2);
-    QVector<float> noise;
-    for (const VolumePoint &point : result.points)
-        if (point.solved && point.noise >= 0)
-            noise << point.noise;
-    if (!noise.isEmpty()) {
-        std::nth_element(noise.begin(), noise.begin() + noise.size() / 2, noise.end());
-        said << QObject::tr("Half the points have a noise floor under %1 voxels.").arg(noise.at(noise.size() / 2), 0, 'g', 2);
+    const auto half = [&](float VolumePoint::*what) {
+        QVector<float> all;
+        for (const VolumePoint &point : result.points)
+            if (point.solved && point.*what >= 0)
+                all << point.*what;
+        std::nth_element(all.begin(), all.begin() + all.size() / 2, all.end());
+        return all.isEmpty() ? -1.f : all.at(all.size() / 2);
+    };
+    const float error = half(&VolumePoint::error), noise = half(&VolumePoint::noise);
+    if (error >= 0)
+        said << QObject::tr("Half the points have an expected error under %1 voxels.").arg(error, 0, 'g', 2);
+    if (error > kNotNoiseAbove * noise && noise > 0) {
+        said << QObject::tr("That is %1 times what noise of single voxels would give: the material itself changed between "
+                            "these scans, it moved in ways a cube cannot follow, or the scans' own noise is coarse.")
+                    .arg(error / noise, 0, 'f', 0);
     }
     if (result.settings.strain) {
         said << QObject::tr("Strain fitted at %1 points, over %2 voxels around each.")
@@ -357,7 +369,10 @@ QVector<VolumeChannelInfo> volumeChannels(const VolumeResult &result)
     all.append({VolumeChannel::Correlation, QObject::tr("Correlation"), QString(),
                 QObject::tr("How alike the two cubes are: 1 is the same. High where the structure is strong, which is not the same as right.")});
     all.append({VolumeChannel::Noise, QObject::tr("Noise floor, sigma"), voxels,
-                QObject::tr("The spread to expect from noise alone. Not a total error: it knows nothing of the scanner's geometry, and where the material itself changed the error is larger.")});
+                QObject::tr("The spread to expect from noise alone. Where the expected error is much larger, more than noise changed.")});
+    all.append({VolumeChannel::Error, QObject::tr("Expected error, sigma"), voxels,
+                QObject::tr("How far off a point may be, from how much the parts of its cube disagree. It knows nothing of the "
+                            "scanner's geometry, and is too small where the structure is nearly as large as the cube.")});
     all.append({VolumeChannel::Recovered, QObject::tr("Measured on a second try"), QString(),
                 QObject::tr("1 where the first try failed and a start from the neighbors succeeded."), false, true});
     if (result.inSeries) {
@@ -382,6 +397,7 @@ double volumeValue(const VolumePoint &p, VolumeChannel channel, const std::array
     case VolumeChannel::W: return w;
     case VolumeChannel::Correlation: return p.zncc;
     case VolumeChannel::Noise: return p.noise >= 0 ? double(p.noise) : none;
+    case VolumeChannel::Error: return p.error >= 0 ? double(p.error) : none;
     case VolumeChannel::Steps: return p.steps;
     case VolumeChannel::Recovered: return p.recovered ? 1.0 : 0.0;
     default: break;

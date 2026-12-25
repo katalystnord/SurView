@@ -31,6 +31,7 @@ struct VolumePairResult
     std::vector<opencorr::POI3D> pois;      // zncc negative where there is no answer
     std::vector<char> recovered;
     std::vector<char> contradicted;
+    std::vector<float> errors;              // volumeError(); -1 where there is none
     std::array<int, 3> shift{};
     bool turned = false;
 };

@@ -61,6 +61,7 @@ struct VolumePoint
     float u = 0, v = 0, w = 0;
     float zncc = 0;             // the engine's status code where it is negative
     float noise = -1;           // voxels, see volumeNoise(); -1 where there is none
+    float error = -1;           // voxels, see volumeError(); the same
     bool solved = false;
     bool contradicted = false;  // found, and set aside; see VolumeResult::contradicted
     bool recovered = false;
@@ -126,7 +127,7 @@ double volumeNoise(const Volume &reference, int x, int y, int z, int radius, dou
 // The run in a few sentences.
 QString volumeReport(const VolumeResult &result);
 
-enum class VolumeChannel { Movement, U, V, W, Exx, Eyy, Ezz, Exy, Eyz, Ezx, Correlation, Noise, Recovered, Steps };
+enum class VolumeChannel { Movement, U, V, W, Exx, Eyy, Ezz, Exy, Eyz, Ezx, Correlation, Noise, Error, Recovered, Steps };
 struct VolumeChannelInfo
 {
     VolumeChannel channel;

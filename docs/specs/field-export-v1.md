@@ -371,6 +371,9 @@ not a cube there is also `voxel_shape` (three): its sides along x, y and z again
 the one along x. Places and `displacement` stay in voxels of their own direction;
 `displacement_magnitude`, `strain_fit_radius_voxels` and the strains count in the side along x.
 
+`displacement_expected_error` is one standard deviation in voxels, along the worst direction,
+from how far the parts of a cube disagree. `displacement_noise_floor` counts noise alone.
+
 One scan of a series also has `scan_number` (from 1), the point array `scans_between` (how
 many other scans a point was followed through; 0 is measured against the reference itself),
 and, where the user gave them, `frame_time_s`, `frame_force_N` and `reference_force_N` with
