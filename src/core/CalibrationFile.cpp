@@ -180,8 +180,14 @@ QString readCalibration(const QString &path, StereoCalibration &calibration)
         photo.rightSha256 = p.value(QLatin1String("sha256")).toArray().at(1).toString();
         photo.use = p.value(QLatin1String("use")).toBool();
         photo.problem = p.value(QLatin1String("problem")).toString();
-        for (const QJsonValue &dot : p.value(QLatin1String("dots")).toArray())
-            photo.dots << dot.toInt(-1);
+        for (const QJsonValue &dot : p.value(QLatin1String("dots")).toArray()) {
+            // The engine would leave such a photograph out when calculating again; it
+            // is the file that is damaged. -1 is also a word or a broken number.
+            const int number = dot.toInt(-1);
+            if (number < 0 || number >= c.board.columns * c.board.rows)
+                return QObject::tr("The calibration file names a dot that is not on the board.");
+            photo.dots << number;
+        }
         const QJsonArray places = p.value(QLatin1String("places_px")).toArray();
         photo.leftDots = read.places(places.at(0).toArray());
         photo.rightDots = read.places(places.at(1).toArray());

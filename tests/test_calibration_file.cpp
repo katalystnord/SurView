@@ -66,6 +66,7 @@ private slots:
         m_made = calibrator.solve();
         QVERIFY2(m_made.isValid(), qPrintable(m_made.problem));
         m_made.rightUncertainty.k3 = std::numeric_limits<double>::infinity();
+        m_made.shiftUncertainty[1] = std::numeric_limits<double>::infinity();
         m_path = m_dir.filePath("rig.calibration.json");
         QCOMPARE(writeCalibration(m_path, m_made, "0123abc"), QString());
     }
@@ -152,6 +153,30 @@ private slots:
             p[0] = first;
             o["photos"] = p;
         });
+        // the right photograph's places alone one short
+        says("every dot", [](QJsonObject &o) {
+            QJsonArray p = o["photos"].toArray();
+            QJsonObject first = p.at(0).toObject();
+            QJsonArray places = first["places_px"].toArray();
+            QJsonArray right = places.at(1).toArray();
+            right.removeLast();
+            places[1] = right;
+            first["places_px"] = places;
+            p[0] = first;
+            o["photos"] = p;
+        });
+        // a dot the board does not have
+        for (const QJsonValue &number : {QJsonValue(-1), QJsonValue(1000000), QJsonValue("four"), QJsonValue(2.5)}) {
+            says("not on the board", [&number](QJsonObject &o) {
+                QJsonArray p = o["photos"].toArray();
+                QJsonObject first = p.at(0).toObject();
+                QJsonArray dots = first["dots"].toArray();
+                dots[1] = number;
+                first["dots"] = dots;
+                p[0] = first;
+                o["photos"] = p;
+            });
+        }
         QVERIFY(!writeCalibration("/no/such/folder/x.json", m_made, "x").isEmpty());
     }
 };

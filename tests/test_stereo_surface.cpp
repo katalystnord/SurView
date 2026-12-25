@@ -85,6 +85,23 @@ private slots:
         }
     }
 
+    // Where to look for a point in the other picture, given how deep it lies. A
+    // lens far worse than a good one, so that every one of its terms counts.
+    void a_point_of_known_depth_is_looked_for_where_the_other_camera_sees_it()
+    {
+        StereoCalibration c = rig();
+        c.left.p1 = 0.004;
+        c.left.p2 = -0.003;
+        const StereoSurface surface(c);
+        for (const cv::Point3d at : {cv::Point3d(0, 0, 420), cv::Point3d(80, -60, 400), cv::Point3d(-70, 65, 450)}) {
+            const QPointF found = surface.across(seen(c, false, at), 1.0 / at.z), there = seen(c, true, at);
+            QVERIFY2(std::hypot(found.x() - there.x(), found.y() - there.y()) < 1e-3,
+                     qPrintable(QStringLiteral("%1, %2").arg(found.x() - there.x()).arg(found.y() - there.y())));
+        }
+        for (const double none : {0.0, -0.002, std::nan("")})
+            QVERIFY(std::isnan(surface.across({600, 500}, none).x()));
+    }
+
     // Off the other picture's epipolar line the two sights do not meet, and that
     // is all the pixels can say against a match.
     void a_match_that_is_off_says_so_and_one_slid_along_the_line_cannot()
