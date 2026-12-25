@@ -1430,6 +1430,26 @@ as a backlog with everything in it.
   mechanism calls for, and it is not metrology. Nobody should ever report a foil
   strain as a machine displacement.
 
+- **A trained network for two-dimensional DIC: tried 2026-12-25, not taken.** Three
+  published networks of the DICTr family (Apache-2.0), run on the processor against
+  our solver.
+
+  | on | network, best of three | ours |
+  |---|---|---|
+  | DIC Challenge 2.0 star, wave kept to 90 % at | 17 px | 23 px, second order, radius 8 |
+  | its noise there | 0.007 px | 0.018 px; 0.008 at radius 16, which keeps 43 px |
+  | our examples, small movement, rms | 0.011 to 0.013 px | 0.002 to 0.003 px |
+  | our examples, large stretches and turns | loses the same points we do | the second pass repairs most of them |
+
+  So it is better on fine detail in patterns like those it was trained on, four to five times
+  less exact on ours, and no help as a first guess: started from it, the solver finds
+  the same answer to 0.00001 px where both work, and up to 8 per cent more points in
+  one set of ten. Nothing comes with its answers to say how far to trust them. One
+  thing not tried: smaller copies of the photographs, for large movements.
+
+  For volumes the case is different, since there the start is what limits us (*Volumetric
+  DVC*, the table); a search over turns comes before a network, being simpler.
+
 ## Test and tooling debt
 
 - **The engine, 2026-12-24.** Seventy changes sampled over six files the
