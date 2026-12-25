@@ -673,7 +673,7 @@ package leaves the machine.
 ⚑ **What is handed out is built with `--release`, in a Debian 12 container**
 (2026-12-25, `tools/appimage/`). An AppImage does not carry the C library, so one built
 on this computer starts only on a system as new; it also carried GPL libraries that
-came with Ubuntu's OpenCV. `tools/appimage/check-runs.sh` measures an example on three
+came with Ubuntu's OpenCV, and `make-appimage.sh` refuses those by name now. `tools/appimage/check-runs.sh` measures an example on three
 bare systems and looks at the picture: ⚑ one package answered `--version` and opened a
 black window, because it carried a `libOpenGL.so.0` newer than the system's half of it.
 SurView is therefore linked to `libGL.so.1` in the package.
@@ -1603,17 +1603,17 @@ covers this niche).
 Upstream OpenCorr still ships no CMake library target, so the fork provides its
 own (`5d88cea`, written with SurView as the named consumer), and SurView builds
 it from a pinned checkout via `add_subdirectory`. Dependencies as built today:
-Eigen 3.4.0, OpenCV 4.10.0, FFTW 3.3.10, nanoflann 1.7.0, OpenMP. Both
+Eigen 3.4.0, OpenCV 4.10.0, pocketfft and nanoflann 1.7.0 (both carried in the
+fork), OpenMP. Both
 header-include patches Linux once needed are now upstream and carry-free -
 `oc_feature_affine.cpp`'s missing `<random>` (our PR #24, merged 2026-08-01) and
 the older `world.hpp` removal (upstream since 2024).
 
-Two gotchas worth keeping:
+Two things worth keeping:
 
-- FFTW's *headers* (`libfftw3-dev`) are a hard build requirement, not just the
-  runtime libs - without them `oc_fftcc.cpp`/`oc_phase_correlation.cpp` fail to
-  compile, and every smoke test with them, since all of them include the
-  `opencorr.h` umbrella that pulls in `oc_fftcc.h`.
+- ⚑ **No FFTW.** It is under the GPL, and until 2026-12-25 it put every program linked
+  with the engine under it, ours included, while our license section said otherwise.
+  Merging upstream will bring it back: keep `oc_fourier.h`.
 - `add_subdirectory(OpenCorr)` makes `find_package(VTK)` fail on
   `JsonCpp::JsonCpp`. CMake validates imported link interfaces at *generate*
   time, so it surfaces after "Configuring done" and blames the `find_package(VTK)`

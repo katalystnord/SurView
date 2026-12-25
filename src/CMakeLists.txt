@@ -219,3 +219,7 @@ install(DIRECTORY ${CMAKE_SOURCE_DIR}/examples/
 
 install(FILES ${CMAKE_SOURCE_DIR}/LICENSE ${CMAKE_SOURCE_DIR}/README.md
         DESTINATION ${CMAKE_INSTALL_DOCDIR})
+# The engine is linked in, and the libraries it carries ask for their notices to go
+# along with a program.
+install(FILES ${SURVIEW_OPENCORR_DIR}/LICENSE ${SURVIEW_OPENCORR_DIR}/THIRD-PARTY-LICENSES.md
+        DESTINATION ${CMAKE_INSTALL_DOCDIR}/OpenCorr)

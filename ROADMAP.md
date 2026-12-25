@@ -1062,11 +1062,9 @@ Understood well enough to start, large enough to need their own care.
   release so far, v2026.09.0, carries the manual and no binary, so the next
   one should carry the AppImage and let somebody download the tool rather
   than build it.
-  ⚑ **FFTW is under the GPL (2 or later), and the engine links it.** SurView's own
-  source stays LGPL, but a package that carries FFTW is under the GPL as a whole, which
-  is not what the license section of CLAUDE.md set out to have. It is allowed, and
-  has to be said beside the download. The way out is another transform in the engine's
-  two FFT classes (pocketfft is BSD, and does two and three dimensions).
+  ~~FFTW, which is under the GPL, put the whole package under it.~~ The engine
+  transforms with pocketfft since 2026-12-25 (BSD), and the container keeps out what
+  else came along under the GPL: Poppler, a database client and JBIG-KIT.
   Then the `.deb`, which first wants a survey of what
   the target distributions ship, and Windows and macOS builds.
 

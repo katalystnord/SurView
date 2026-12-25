@@ -4,7 +4,7 @@
 #
 # WHY THIS EXISTS. Every other DIC tool a working scientist might reach for
 # ships something they can download and run. We shipped a build: clone two
-# repositories, install Qt, VTK, OpenCV, FFTW and Eigen, and configure CMake.
+# repositories, install Qt, VTK, OpenCV and Eigen, and configure CMake.
 # That is a reasonable thing to ask of a contributor and an unreasonable thing
 # to ask of the colleague they want to hand the tool to, which is the person
 # this project exists for.
@@ -167,6 +167,11 @@ fi
 
 cd "$dist"
 rm -f "$LDAI_OUTPUT"
+# linuxdeploy brings the notices of the distribution's libraries, and not of the
+# two built from source.
+if [ -d /opt/deps/share/licenses ]; then
+    cp -r /opt/deps/share/licenses/* "$appdir/usr/share/doc/"
+fi
 linuxdeploy --appdir "$appdir" \
             --desktop-file "$appdir/usr/share/applications/surview.desktop" \
             --icon-file "$appdir/usr/share/icons/hicolor/scalable/apps/surview.svg" \
@@ -188,11 +193,10 @@ needs="$(find "$appdir/usr" -type f \( -name '*.so*' -o -name SurView \) -exec o
          | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -1)"
 echo "make-appimage: needs $needs or newer"
 # A library under the GPL puts the package as a whole under it, whatever SurView's own
-# license. These arrive through a distribution's OpenCV and its GDAL, for nothing.
-# ⚑ FFTW is under the GPL too and is not listed, because the engine needs it: see
-# ROADMAP.md, "Packaging".
+# license. These arrive through a distribution's OpenCV, its GDAL and its libtiff, for
+# nothing. The engine itself used FFTW until 2026-12-25.
 gpl="$(find "$appdir/usr/lib" -name 'libpoppler*' -o -name 'libmysqlclient*' -o -name 'libmariadb*' \
-       -o -name 'libspatialite*' -o -name 'librttopo*' -o -name 'libfyba*' -o -name 'libQt6Charts*' | sort)"
+       -o -name 'libspatialite*' -o -name 'librttopo*' -o -name 'libfyba*' -o -name 'libQt6Charts*' -o -name 'libfftw3*' -o -name 'libjbig*' | sort)"
 if [ -n "$gpl" ]; then
     echo "make-appimage: NOT FOR HANDING OUT, it carries GPL libraries:" >&2
     echo "$gpl" | sed 's|.*/|  |' >&2

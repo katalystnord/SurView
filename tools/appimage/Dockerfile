@@ -7,15 +7,16 @@
 #
 # OpenCV and VTK are built here and not taken from the distribution. Debian's
 # OpenCV reads pictures through GDAL, and GDAL brings Poppler and a database
-# client, both GPL, into a package that never uses either.
+# client, both GPL, into a package that never uses either. OpenCV builds its own
+# TIFF reader for the same reason: Debian's brings JBIG-KIT, GPL as well.
 FROM debian:12
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential ca-certificates cmake file git ninja-build patchelf \
         qt6-base-dev qt6-base-dev-tools libqt6opengl6-dev libqt6svg6-dev \
         libgl-dev libglx-dev libegl-dev libx11-dev libxcursor-dev \
-        libeigen3-dev libfftw3-dev \
-        libjpeg-dev libpng-dev libtiff-dev \
+        libeigen3-dev \
+        libjpeg-dev libpng-dev \
         libxcb-cursor0 xvfb xauth \
     && rm -rf /var/lib/apt/lists/*
 
@@ -26,7 +27,7 @@ RUN git clone -q --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git 
         -DBUILD_LIST=core,imgproc,imgcodecs,flann,features2d,calib3d,objdetect \
         -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_opencv_apps=OFF \
         -DBUILD_JAVA=OFF -DBUILD_opencv_python3=OFF \
-        -DWITH_GDAL=OFF -DWITH_OPENEXR=OFF -DWITH_FFMPEG=OFF -DWITH_GTK=OFF -DWITH_QT=OFF \
+        -DWITH_GDAL=OFF -DBUILD_TIFF=ON -DWITH_OPENEXR=OFF -DWITH_FFMPEG=OFF -DWITH_GTK=OFF -DWITH_QT=OFF \
         -DWITH_IPP=OFF -DWITH_OPENCL=OFF -DWITH_ITT=OFF -DWITH_1394=OFF -DWITH_V4L=OFF \
         -DWITH_OPENMP=ON \
     && ninja -C /src/opencv-build -j $JOBS install \

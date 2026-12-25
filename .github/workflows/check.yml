@@ -83,7 +83,7 @@ jobs:
           packages: >-
             ninja-build cmake g++
             qt6-base-dev qt6-base-dev-tools libgl1-mesa-dev
-            libopencv-dev libeigen3-dev libfftw3-dev libnanoflann-dev
+            libopencv-dev libeigen3-dev libnanoflann-dev
             libomp-dev xvfb
 
       - name: Configure
@@ -158,7 +158,7 @@ jobs:
           packages: >-
             ninja-build cmake g++
             qt6-base-dev qt6-base-dev-tools libgl1-mesa-dev
-            libopencv-dev libeigen3-dev libfftw3-dev libnanoflann-dev
+            libopencv-dev libeigen3-dev libnanoflann-dev
             libomp-dev xvfb
 
       - name: Configure with sanitizers
@@ -208,7 +208,7 @@ jobs:
           cache-key: apt-engine-latest
           packages: >-
             ninja-build cmake g++
-            libopencv-dev libeigen3-dev libfftw3-dev libnanoflann-dev libomp-dev
+            libopencv-dev libeigen3-dev libnanoflann-dev libomp-dev
 
       - name: Build the engine's smoke tests
         run: |
