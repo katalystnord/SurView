@@ -142,6 +142,7 @@ double statedValue(const KnownAnswer &answer, FieldChannel channel,
                    : 0.5 * (g.uy + g.vx);
 
     case FieldChannel::NoiseFloor:
+    case FieldChannel::ExpectedError:
     case FieldChannel::MatchConditioning:
     case FieldChannel::ClippedShare:
     case FieldChannel::RecoveredOnSecondPass:

@@ -47,6 +47,7 @@ set(SURVIEW_UNIT_TESTS
     test_grid_margin
     test_strain_measure
     test_uncertainty_measure
+    test_match_error
     test_point_readout
     test_pixel_readout
     test_examples

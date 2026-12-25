@@ -286,6 +286,10 @@ footer a:hover { color: var(--accent-strong); }
     resolve against the camera's sensor noise. A lower bound, computed
     from the reference image alone.</dd>
 
+    <dt>Expected error</dt>
+    <dd>How far off a point may be, from how much the parts of its subset
+    disagree. Unlike the noise floor it also sees a pattern that changed.</dd>
+
     <dt>Match conditioning (beta)</dt>
     <dd>How sharply the matching cost rises around the solution actually
     found for one point. Meaningful only within a single run.</dd>

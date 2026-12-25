@@ -418,6 +418,13 @@ though it is a property of the reference image, because estimating it needs the
 engine and `core/Correlation.cpp` is one of only two files allowed to know the
 engine exists.
 
+⚑ **The floor is blind to a pattern that changed; the expected error is not**
+(2026-12-26, `core/MatchError.h`). With one speckle in twenty replaced, points were 0.085 px
+off over a floor of 0.005. The subset is cut in blocks (4 by 4, 5 by 5 for second order) and what
+is left in each, laid over the target, says how hard it pulls at the answer. On ordinary
+photographs it agrees with the floor (1 times, 2 for second order), so 4 times is what the
+report remarks on. Banked errors add over re-anchors. Not there with two cameras.
+
 ### Forgiving DIC: a second pass at the points that failed (2026-09-02)
 
 Most points a solve loses are not unmeasurable places on the specimen; they are
@@ -1229,7 +1236,7 @@ workspace has a third direction. Manual chapter 20.
   list by the hashes already made, held against the files when they are measured.
 - ⚑ **The noise floor takes what is left for noise of single voxels**; where the material
   itself changed it is 4 to 22 times too small. The **expected error** (`core/VolumeError.h`)
-  comes from how far 27 blocks of the cube disagree, and is right for both. 2D has only the floor.
+  comes from how far 27 blocks of the cube disagree, and is right for both.
 - **Voxels that are not cubes**: places and movements are put on one scale, the side
   along x, before strain is fitted. Counted in voxels, a turn alone reads as strain.
 

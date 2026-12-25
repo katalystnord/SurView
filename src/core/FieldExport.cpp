@@ -40,6 +40,15 @@
 
 namespace {
 
+QString expectedErrorStatement(const QString &name)
+{
+    return QObject::tr("%1 is how far off a point may be, in pixels along its worse direction, one standard "
+                       "deviation, from how far the parts of its subset disagree. Unlike the noise floor it "
+                       "examines the target image, so it also sees a pattern that changed; it does not see "
+                       "out-of-plane motion or lens distortion.").arg(name);
+}
+
+
 // The averaging lengths, as the Analysis panel states them, for a file that
 // will be read without the panel beside it.
 QString averagingStatement(const CorrelationResult &result,
@@ -347,6 +356,14 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     grid->GetPointData()->AddArray(solved);
     grid->GetPointData()->AddArray(recovered);
     grid->GetPointData()->AddArray(noiseFloor);
+    if (!twoCameras) {
+        auto expected = namedArray("displacement_expected_error", 1, count);
+        for (int i = 0; i < count; i++) {
+            const CorrelationPoint &point = result.points.at(i);
+            expected->SetTuple1(i, point.converged && point.expectedError >= 0.f ? point.expectedError : nothing);
+        }
+        grid->GetPointData()->AddArray(expected);
+    }
     grid->GetPointData()->AddArray(conditioning);
     grid->GetPointData()->AddArray(clipped);
     grid->GetPointData()->AddArray(measuredShare);
@@ -468,7 +485,8 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
               .arg(result.converged)
               .arg(result.conditioningUnusable)
               .arg(result.mostlyClipped)
-              .arg(twoCameras ? QStringLiteral("match_noise_floor_px") : QStringLiteral("displacement_noise_floor")));
+              .arg(twoCameras ? QStringLiteral("match_noise_floor_px") : QStringLiteral("displacement_noise_floor"))
+              + (twoCameras ? QString() : QLatin1Char(' ') + expectedErrorStatement(QStringLiteral("displacement_expected_error"))));
 
     state(grid, "masking", maskingStatement(result));
     state(grid, "frame_time", frameTimeStatement(provenance));
@@ -739,6 +757,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                              "%2 solved point(s) are more than half clipped.")
                      .arg(result.referenceNoise, 0, 'g', 4)
                      .arg(result.mostlyClipped));
+    if (!twoCameras)
+        csvNote(out, expectedErrorStatement(QStringLiteral("expected_error_px")));
     csvNote(out, QObject::tr("masking: %1").arg(maskingStatement(result)));
     if (provenance.frame > 0)
         csvNote(out, QObject::tr("frame: %1").arg(provenance.frame));
@@ -781,6 +801,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
         columns << QStringLiteral("exx") << QStringLiteral("eyy")
                 << QStringLiteral("exy") << QStringLiteral("strain_fit_reach_px");
     }
+    if (!twoCameras)
+        columns << QStringLiteral("expected_error_px");
     if (twoCameras) {
         for (const char *name : {"x_mm", "y_mm", "z_mm", "dx_mm", "dy_mm", "dz_mm", "movement_mm", "sigma_dx_mm",
                                  "sigma_dy_mm", "sigma_dz_mm", "camera_mismatch_px"})
@@ -823,6 +845,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                 << csvValue(point.strainFitted, double(point.exy))
                 << csvValue(point.strainFitted, double(point.strainReach));
         }
+        if (!twoCameras)
+            row << csvValue(has && point.expectedError >= 0.f, double(point.expectedError));
         if (twoCameras) {
             const SpaceReading &space = point.space;
             for (float value : {space.x, space.y, space.z})

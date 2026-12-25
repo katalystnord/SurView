@@ -45,6 +45,9 @@ struct TrackedPoint
     float bankedU = 0.f;
     float bankedV = 0.f;
 
+    // The expected error of all that was banked, px. -1 once any of it had none.
+    float bankedError = 0.f;
+
     // Its position in the current reference is no longer known, because a
     // re-anchor happened on a frame where it could not be measured.
     bool lost = false;

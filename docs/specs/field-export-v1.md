@@ -43,6 +43,9 @@ unstructured grid.
 - **Point arrays**: `displacement` (u, v, w; px, same frame, w always 0),
   `displacement_magnitude`, `zncc`, `solved` (0/1),
   `recovered_on_second_pass`, `displacement_noise_floor` (sigma, px),
+  `displacement_expected_error` (px, one standard deviation along the worse
+  direction, from how far the parts of a subset disagree; since 2026-12-26,
+  and not with two cameras),
   `match_conditioning` (beta), `subset_clipped_share`, `measured_share`,
   and, only when strain was fitted, `strain_exx`, `strain_eyy`,
   `strain_exy`. Anything not measured is not-a-number, never zero.

@@ -100,7 +100,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     github.com/katalystnord/SurView
   </div>
 </div>
-<div class="contents"><h2>Contents</h2><div class="part">Part I. What DIC measures</div><ol><li><span class="pg">4</span><a href="#the-idea">1. Two photographs and a question</a></li><li><span class="pg">7</span><a href="#displacement-and-strain">2. Displacement is measured, strain is fitted</a></li><li><span class="pg">10</span><a href="#absence-not-zero">3. A rejected point is not a zero</a></li><li><span class="pg">12</span><a href="#coordinate-frame">4. One coordinate frame</a></li></ol><div class="part">Part II. Running a measurement</div><ol><li><span class="pg">14</span><a href="#region-and-holes">5. The region, and what a hole means</a></li><li><span class="pg">18</span><a href="#sequences">6. Sequences: order matters, reference matters</a></li><li><span class="pg">19</span><a href="#reference-updating">7. When the reference goes stale</a></li><li><span class="pg">21</span><a href="#recovery">8. Points that fail, and the pass that repairs them</a></li></ol><div class="part">Part III. How much to trust it</div><ol><li><span class="pg">24</span><a href="#two-questions">9. Two questions, never one score</a></li><li><span class="pg">27</span><a href="#reading-critically">10. Reading a field critically</a></li><li><span class="pg">29</span><a href="#known-answer">11. Checking against a known answer</a></li></ol><div class="part">Part IV. Beyond one field</div><ol><li><span class="pg">31</span><a href="#sequence-as-curve">12. Reading a sequence as a curve</a></li><li><span class="pg">34</span><a href="#leaving-the-application">13. The field leaving the application</a></li><li><span class="pg">38</span><a href="#separate-sessions">14. A reference and a target from separate sessions</a></li></ol><div class="part">Part V. Practice</div><ol><li><span class="pg">43</span><a href="#speckling">15. Speckling a specimen</a></li><li><span class="pg">45</span><a href="#subset-and-step">16. Choosing subset radius and grid step</a></li><li><span class="pg">47</span><a href="#lighting-and-imaging">17. Lighting and imaging</a></li><li><span class="pg">49</span><a href="#calibrating-two-cameras">18. Calibrating two cameras</a></li><li><span class="pg">52</span><a href="#measuring-with-two-cameras">19. Measuring with two cameras</a></li><li><span class="pg">56</span><a href="#inside-a-specimen">20. Measuring inside a specimen</a></li><li><span class="pg">59</span><a href="#separate-marks">21. Following separate marks</a></li></ol><div class="part">Reference</div><ol><li><span class="pg">3</span><a href="#glossary">Glossary</a></li><li><span class="pg">3</span><a href="#on-screen">Where to find it on screen</a></li><li><span class="pg">3</span><a href="#not-yet">What is not in this manual yet</a></li></ol></div>
+<div class="contents"><h2>Contents</h2><div class="part">Part I. What DIC measures</div><ol><li><span class="pg">4</span><a href="#the-idea">1. Two photographs and a question</a></li><li><span class="pg">7</span><a href="#displacement-and-strain">2. Displacement is measured, strain is fitted</a></li><li><span class="pg">10</span><a href="#absence-not-zero">3. A rejected point is not a zero</a></li><li><span class="pg">12</span><a href="#coordinate-frame">4. One coordinate frame</a></li></ol><div class="part">Part II. Running a measurement</div><ol><li><span class="pg">14</span><a href="#region-and-holes">5. The region, and what a hole means</a></li><li><span class="pg">18</span><a href="#sequences">6. Sequences: order matters, reference matters</a></li><li><span class="pg">19</span><a href="#reference-updating">7. When the reference goes stale</a></li><li><span class="pg">21</span><a href="#recovery">8. Points that fail, and the pass that repairs them</a></li></ol><div class="part">Part III. How much to trust it</div><ol><li><span class="pg">24</span><a href="#two-questions">9. Two questions, never one score</a></li><li><span class="pg">28</span><a href="#reading-critically">10. Reading a field critically</a></li><li><span class="pg">30</span><a href="#known-answer">11. Checking against a known answer</a></li></ol><div class="part">Part IV. Beyond one field</div><ol><li><span class="pg">32</span><a href="#sequence-as-curve">12. Reading a sequence as a curve</a></li><li><span class="pg">35</span><a href="#leaving-the-application">13. The field leaving the application</a></li><li><span class="pg">39</span><a href="#separate-sessions">14. A reference and a target from separate sessions</a></li></ol><div class="part">Part V. Practice</div><ol><li><span class="pg">44</span><a href="#speckling">15. Speckling a specimen</a></li><li><span class="pg">46</span><a href="#subset-and-step">16. Choosing subset radius and grid step</a></li><li><span class="pg">48</span><a href="#lighting-and-imaging">17. Lighting and imaging</a></li><li><span class="pg">50</span><a href="#calibrating-two-cameras">18. Calibrating two cameras</a></li><li><span class="pg">53</span><a href="#measuring-with-two-cameras">19. Measuring with two cameras</a></li><li><span class="pg">57</span><a href="#inside-a-specimen">20. Measuring inside a specimen</a></li><li><span class="pg">60</span><a href="#separate-marks">21. Following separate marks</a></li></ol><div class="part">Reference</div><ol><li><span class="pg">3</span><a href="#glossary">Glossary</a></li><li><span class="pg">3</span><a href="#on-screen">Where to find it on screen</a></li><li><span class="pg">3</span><a href="#not-yet">What is not in this manual yet</a></li></ol></div>
 
 <div class="part-body">
   <p class="kicker">Part I &middot; What DIC measures</p>
@@ -1015,7 +1015,31 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     different specimens.
   </p>
 
-  <h2>And before either: did the camera record anything there?</h2>
+  <h2 id="expected-error">Question three: how far off may it be?</h2>
+  <p>
+    The <strong>expected error</strong> is in pixels, one standard deviation, and it
+    looks at both photographs. Each subset is cut in sixteen parts, or twenty-five for
+    second-order subsets. The two pictures are laid over each other where the match was
+    found, and each part shows how hard what is left there still pulls the answer
+    away. Under camera noise the pulls cancel, and the expected error comes out near
+    the noise floor: about the same for first-order subsets, twice that for second-order.
+  </p>
+  <p>
+    Where the pattern itself changed, they do not cancel. Paint flakes off, a stain
+    spreads, metal corrodes, a surface yellows under months of light. In simulated photographs with one
+    speckle in twenty replaced, points were 0.085 pixels off on average. Their noise floor
+    still said 0.005, and the expected error said 0.12. For a creep test that runs for months
+    this is the number to watch. When it is four times the noise floor or more, the run
+    report says so.
+  </p>
+  <p>
+    It has limits too. It does not see out-of-plane motion or a lens that bends the
+    picture, because those move the pattern without changing it. And where a single speckle is nearly
+    as large as the subset, it comes out too small, by up to a half in our trials.
+    It is not given for two cameras yet.
+  </p>
+
+  <h2>And before any of them: did the camera record anything there?</h2>
   <p>
     Where the sensor ran out of range - glare off a shiny or wet surface,
     a shadow crushed to black - every pixel holds the same value and the
@@ -1052,12 +1076,12 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     Cautioned points are not removed: they stay in the field, marked.
   </p>
 
-  <h2>Both read the opposite way from everything else</h2>
+  <h2>All three read the opposite way from everything else</h2>
   <p>
     Every other quantity in a DIC result - displacement, strain
     - is read the ordinary way: a value simply is what it is,
-    neither good nor bad on its own. Both reliability figures are
-    different: for both of them, <strong>a larger number is worse</strong>,
+    neither good nor bad on its own. The reliability figures are
+    different: for all of them, <strong>a larger number is worse</strong>,
     the way a margin of error is worse the larger it gets. Reading them
     with the wrong habit - treating a large value as an interesting
     hotspot rather than a warning - is an easy mistake to carry over
@@ -1065,9 +1089,9 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     these numbers appear, not left to be inferred.
   </p>
 
-  <h2>Zero is the most dangerous value either can show</h2>
+  <h2>Zero is the most dangerous value they can show</h2>
   <p>
-    Neither figure can honestly reach zero. A zero noise floor would claim
+    Neither of the first two can honestly reach zero. A zero noise floor would claim
     a perfectly resolvable measurement; a zero match conditioning would
     claim a perfectly sharp, unambiguous cost minimum. Neither is
     physically reachable. So a value that is not strictly positive was
@@ -2722,6 +2746,10 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     <dd>The finest displacement a given subset's own speckle quality could
     resolve against the camera's sensor noise. A lower bound, computed
     from the reference image alone.</dd>
+
+    <dt>Expected error</dt>
+    <dd>How far off a point may be, from how much the parts of its subset
+    disagree. Unlike the noise floor it also sees a pattern that changed.</dd>
 
     <dt>Match conditioning (beta)</dt>
     <dd>How sharply the matching cost rises around the solution actually

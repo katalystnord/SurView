@@ -87,6 +87,16 @@ QVector<TrackedPoint> startTracking(const CorrelationResult &first)
     return tracked;
 }
 
+namespace {
+
+// Errors of separate matches add as their squares do; one that is not known makes the sum so.
+float together(float one, float other)
+{
+    return one < 0.f || other < 0.f ? -1.f : std::hypot(one, other);
+}
+
+} // namespace
+
 void bankIncrement(QVector<TrackedPoint> &tracked,
                    const CorrelationResult &increment)
 {
@@ -109,6 +119,7 @@ void bankIncrement(QVector<TrackedPoint> &tracked,
 
         followed.bankedU += point.u;
         followed.bankedV += point.v;
+        followed.bankedError = together(followed.bankedError, point.expectedError);
     }
 }
 
@@ -156,10 +167,12 @@ CorrelationResult composeTotalField(const QVector<TrackedPoint> &tracked,
             point.strainReach = std::numeric_limits<float>::quiet_NaN();
             point.noiseFloorMeasured = false;
             point.conditioningMeasured = false;
+            point.expectedError = -1.f;
             point.clippedShareMeasured = false;
         } else if (point.converged) {
             point.u += followed.bankedU;
             point.v += followed.bankedV;
+            point.expectedError = together(followed.bankedError, point.expectedError);
             total.converged++;
             if (point.clippedShareMeasured && double(point.clippedShare) > kMostlyClipped)
                 total.mostlyClipped++;

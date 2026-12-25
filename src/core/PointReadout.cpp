@@ -257,6 +257,13 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
                               fieldChannelNote(FieldChannel::NoiseFloor), false});
     }
 
+    // not said with two cameras, where the movement's own noise is
+    if (point.expectedError >= 0.f) {
+        readout.lines.append({fieldChannelName(FieldChannel::ExpectedError),
+                              QObject::tr("%1 px").arg(measured(double(point.expectedError))),
+                              fieldChannelNote(FieldChannel::ExpectedError), false});
+    }
+
     if (point.conditioningMeasured) {
         readout.lines.append({QObject::tr("Match conditioning, beta"),
                               measured(double(point.conditioning)),

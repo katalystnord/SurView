@@ -228,6 +228,11 @@ struct CorrelationPoint
     float conditioning = 0.f;
     bool  conditioningMeasured = false;
 
+    // And how far off this answer may be, px, from how far the parts of its own subset
+    // disagree (matchError()): the one of the three that sees a pattern that changed.
+    // -1 where there is none, which with two cameras is everywhere.
+    float expectedError = -1.f;
+
     // The share, 0 to 1, of this point's reference subset sitting at the
     // darkest or brightest value the reference image holds: pixels where the
     // camera recorded nothing, so a subset made mostly of them has no pattern

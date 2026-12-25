@@ -49,6 +49,8 @@ double channelValue(const CorrelationPoint &point, FieldChannel channel)
         return double(point.exy);
     case FieldChannel::NoiseFloor:
         return double(point.noiseFloor);
+    case FieldChannel::ExpectedError:
+        return double(point.expectedError);
     case FieldChannel::MatchConditioning:
         return double(point.conditioning);
     case FieldChannel::ClippedShare:
@@ -84,6 +86,8 @@ bool pointHasChannel(const CorrelationPoint &point, FieldChannel channel)
         return point.strainFitted;
     if (channel == FieldChannel::NoiseFloor)
         return point.noiseFloorMeasured;
+    if (channel == FieldChannel::ExpectedError)
+        return point.expectedError >= 0.f;
     if (channel == FieldChannel::MatchConditioning)
         return point.conditioningMeasured;
     if (channel == FieldChannel::ClippedShare)

@@ -40,6 +40,8 @@ float valueAt(const CorrelationPoint &point, FieldChannel channel)
         // Zero would claim a perfect measurement, so an unmeasured one is
         // not-a-number exactly as an unsolved displacement is.
         return point.noiseFloorMeasured ? point.noiseFloor : nothing;
+    case FieldChannel::ExpectedError:
+        return point.expectedError >= 0.f ? point.expectedError : nothing;
     case FieldChannel::MatchConditioning:
         return point.conditioningMeasured ? point.conditioning : nothing;
     case FieldChannel::ClippedShare:
@@ -96,6 +98,7 @@ bool fieldChannelApplies(FieldChannel channel, bool twoCameras)
     case FieldChannel::DisplacementMagnitude:
     case FieldChannel::DisplacementX:
     case FieldChannel::DisplacementY:
+    case FieldChannel::ExpectedError:
         // The movement in the left photograph says little beside the movement
         // itself, and two displacements in one list invite reading the wrong one.
         return !twoCameras;
@@ -133,6 +136,7 @@ QVector<FieldChannelInfo> offeredFieldChannels(bool twoCameras)
                                  FieldChannel::StrainXY,
                                  FieldChannel::MovementNoiseFloor,
                                  FieldChannel::CameraMismatch,
+                                 FieldChannel::ExpectedError,
                                  FieldChannel::NoiseFloor,
                                  FieldChannel::MatchConditioning,
                                  FieldChannel::ClippedShare,
@@ -174,6 +178,8 @@ QString fieldChannelName(FieldChannel channel)
     // DIC recognises sigma and beta on sight.
     case FieldChannel::NoiseFloor:
         return QObject::tr("Noise floor, sigma");
+    case FieldChannel::ExpectedError:
+        return QObject::tr("Expected error");
     case FieldChannel::MatchConditioning:
         return QObject::tr("Match conditioning, beta");
     case FieldChannel::ClippedShare:
@@ -252,6 +258,7 @@ bool fieldChannelIsFlag(FieldChannel channel)
 bool fieldChannelIsReliability(FieldChannel channel)
 {
     return channel == FieldChannel::NoiseFloor
+           || channel == FieldChannel::ExpectedError
            || channel == FieldChannel::MatchConditioning
            || channel == FieldChannel::ClippedShare
            || channel == FieldChannel::MovementNoiseFloor
@@ -285,6 +292,14 @@ QString fieldChannelNote(FieldChannel channel)
             "total error bar - it excludes interpolation bias, out-of-plane "
             "motion and systematic error, and never examines the target image. "
             "Larger is worse.");
+    case FieldChannel::ExpectedError:
+        return QObject::tr(
+            "How far off each point may be, one standard deviation, from how "
+            "much the parts of its subset disagree about where it went. Where "
+            "it is many times the noise floor, the pattern itself changed, or "
+            "moved in a way the subset cannot follow. It does not see "
+            "out-of-plane motion or lens distortion, and is too small where "
+            "the speckles are nearly as large as the subset. Larger is worse.");
     case FieldChannel::MatchConditioning:
         return QObject::tr(
             "DIC's beta: how sharply the correlation cost rises around the "
@@ -351,6 +366,7 @@ bool fieldChannelIsStrain(FieldChannel channel)
     case FieldChannel::DisplacementX:
     case FieldChannel::DisplacementY:
     case FieldChannel::NoiseFloor:
+    case FieldChannel::ExpectedError:
     case FieldChannel::MatchConditioning:
     case FieldChannel::ClippedShare:
     default:
@@ -471,6 +487,22 @@ bool noiseFloorSpread(const CorrelationResult &result, double &lowest,
 
     lowest = floors.first();
     typicalHighest = percentileOf(floors, 0.95);
+    return true;
+}
+
+bool expectedErrorSpread(const CorrelationResult &result, double &typical, double &highest, double &timesFloor)
+{
+    QVector<double> errors;
+    for (const CorrelationPoint &point : result.points)
+        if (point.converged && point.expectedError >= 0.f)
+            errors.append(double(point.expectedError));
+    const QVector<double> floors = sortedNoiseFloors(result);
+    if (errors.isEmpty() || floors.isEmpty())
+        return false;
+    std::sort(errors.begin(), errors.end());
+    typical = percentileOf(errors, 0.5);
+    highest = percentileOf(errors, 0.95);
+    timesFloor = typical / percentileOf(floors, 0.5);
     return true;
 }
 

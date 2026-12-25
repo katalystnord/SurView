@@ -30,6 +30,7 @@ enum class FieldChannel
 
     // How far a point can be trusted, as two different questions rather than
     // one score. See CorrelationPoint for what each of them can and cannot see.
+    ExpectedError,
     NoiseFloor,
     MatchConditioning,
 
@@ -154,6 +155,14 @@ int fieldScaleSignificantDigits(double lowest, double highest);
 // about the same quantity.
 //
 // False when no point of the run carries a measured noise floor.
+// The middle one of the solved points' expected errors, px, and how many times the middle
+// noise floor it is; false where either is not known.
+bool expectedErrorSpread(const CorrelationResult &result, double &typical, double &highest, double &timesFloor);
+
+// From this many times the noise floor on, more than noise is at work. Under noise alone it
+// was 1.2 to 2.6 on simulated photographs.
+inline constexpr double kNotNoiseAbove = 4.0;
+
 bool noiseFloorSpread(const CorrelationResult &result, double &lowest,
                       double &typicalHighest);
 

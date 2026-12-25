@@ -1338,7 +1338,31 @@ part3_body = """
     different specimens.
   </p>
 
-  <h2>And before either: did the camera record anything there?</h2>
+  <h2 id="expected-error">Question three: how far off may it be?</h2>
+  <p>
+    The <strong>expected error</strong> is in pixels, one standard deviation, and it
+    looks at both photographs. Each subset is cut in sixteen parts, or twenty-five for
+    second-order subsets. The two pictures are laid over each other where the match was
+    found, and each part shows how hard what is left there still pulls the answer
+    away. Under camera noise the pulls cancel, and the expected error comes out near
+    the noise floor: about the same for first-order subsets, twice that for second-order.
+  </p>
+  <p>
+    Where the pattern itself changed, they do not cancel. Paint flakes off, a stain
+    spreads, metal corrodes, a surface yellows under months of light. In simulated photographs with one
+    speckle in twenty replaced, points were 0.085 pixels off on average. Their noise floor
+    still said 0.005, and the expected error said 0.12. For a creep test that runs for months
+    this is the number to watch. When it is four times the noise floor or more, the run
+    report says so.
+  </p>
+  <p>
+    It has limits too. It does not see out-of-plane motion or a lens that bends the
+    picture, because those move the pattern without changing it. And where a single speckle is nearly
+    as large as the subset, it comes out too small, by up to a half in our trials.
+    It is not given for two cameras yet.
+  </p>
+
+  <h2>And before any of them: did the camera record anything there?</h2>
   <p>
     Where the sensor ran out of range - glare off a shiny or wet surface,
     a shadow crushed to black - every pixel holds the same value and the
@@ -1375,12 +1399,12 @@ part3_body = """
     Cautioned points are not removed: they stay in the field, marked.
   </p>
 
-  <h2>Both read the opposite way from everything else</h2>
+  <h2>All three read the opposite way from everything else</h2>
   <p>
     Every other quantity in a DIC result - displacement, strain
     - is read the ordinary way: a value simply is what it is,
-    neither good nor bad on its own. Both reliability figures are
-    different: for both of them, <strong>a larger number is worse</strong>,
+    neither good nor bad on its own. The reliability figures are
+    different: for all of them, <strong>a larger number is worse</strong>,
     the way a margin of error is worse the larger it gets. Reading them
     with the wrong habit - treating a large value as an interesting
     hotspot rather than a warning - is an easy mistake to carry over
@@ -1388,9 +1412,9 @@ part3_body = """
     these numbers appear, not left to be inferred.
   </p>
 
-  <h2>Zero is the most dangerous value either can show</h2>
+  <h2>Zero is the most dangerous value they can show</h2>
   <p>
-    Neither figure can honestly reach zero. A zero noise floor would claim
+    Neither of the first two can honestly reach zero. A zero noise floor would claim
     a perfectly resolvable measurement; a zero match conditioning would
     claim a perfectly sharp, unambiguous cost minimum. Neither is
     physically reachable. So a value that is not strictly positive was
@@ -3055,6 +3079,10 @@ appendix_body = """
     resolve against the camera's sensor noise. A lower bound, computed
     from the reference image alone.</dd>
 
+    <dt>Expected error</dt>
+    <dd>How far off a point may be, from how much the parts of its subset
+    disagree. Unlike the noise floor it also sees a pattern that changed.</dd>
+
     <dt>Match conditioning (beta)</dt>
     <dd>How sharply the matching cost rises around the solution actually
     found for one point. Meaningful only within a single run.</dd>
@@ -3148,7 +3176,7 @@ pages = [
      part2_body, "part-1-what-dic-measures"),
     ("part-3-how-much-to-trust-it",    "Part III: How much to trust it",
      "Part III. How much to trust it - The SurView DIC Manual",
-     "Noise floor and match conditioning: two different questions about reliability, and a five-question checklist for reading any DIC field critically.",
+     "Noise floor and match conditioning: different questions about reliability, and a five-question checklist for reading any DIC field critically.",
      part3_body, "part-2-running-a-measurement"),
     ("part-4-beyond-one-field",        "Part IV: Beyond one field",
      "Part IV. Beyond one field - The SurView DIC Manual",

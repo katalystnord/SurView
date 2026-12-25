@@ -2,6 +2,7 @@
 #include "core/Correlation.h"
 #include "core/Clipping.h"
 #include "core/CodeMarkers.h"
+#include "core/MatchError.h"
 #include "core/RoiDetect.h"
 
 #include "core/PoiGrid.h"
@@ -854,11 +855,16 @@ void CorrelationRunner::run()
         // it is not free: it takes about as long as the solve itself (measured
         // 2026-12-23, optimized: half of a run each). Skipped only on a stopped run, where the points it would
         // qualify are first guesses rather than measurements.
+        std::vector<float> errors;
         if (!m_cancelled) {
             Uncertainty2D reliability(radius, radius, threads);
             reliability.setImages(ref_img, tar_img);
             reliability.setValidPixels(mask.get(), minValidShare);
             reliability.prepare();
+
+            BicubicBspline moved(tar_img);
+            moved.prepare();
+            errors.assign(queue.size(), -1.f);
 
             const QString stageName = tr("checking reliability");
             emit progress(0, total, stageName);
@@ -871,8 +877,14 @@ void CorrelationRunner::run()
                     break;
                 const int count = std::min(m_chunkPoints, total - start);
 #pragma omp parallel for num_threads(threads)
-                for (int i = start; i < start + count; i++)
-                    reliability.compute(&queue[size_t(i)]);
+                for (int i = start; i < start + count; i++) {
+                    POI2D &poi = queue[size_t(i)];
+                    reliability.compute(&poi);
+                    if (!isFailureStatus(poi.result.zncc)) {
+                        errors[size_t(i)] = float(matchError(ref_img.eg_mat, moved, poi, radius,
+                                                             m_settings.shapeOrder, mask.get()));
+                    }
+                }
                 emit progress(start + count, total, stageName);
             }
 
@@ -1091,6 +1103,8 @@ void CorrelationRunner::run()
                         point.noiseFloorMeasured = true;
                         result.noiseFloorMeasured++;
                     }
+                    if (!errors.empty())
+                        point.expectedError = errors[size_t(i)];
                     if (poi.result.beta > 0.f) {
                         point.conditioning = poi.result.beta;
                         point.conditioningMeasured = true;

@@ -1302,9 +1302,10 @@ as a backlog with everything in it.
   | coarse, half other matter | 0.41 | 0.019 | 0.26 |
 
   The expected figures are per direction there; the program gives the worst direction. On
-  the engine's foam it is 0.058 where the floor says 0.0024. **The same is wanted for
-  photographs**: the 2D noise floor makes the same assumption, and a pattern that ages over
-  months of creep breaks it.
+  the engine's foam it is 0.058 where the floor says 0.0024. The same is there for
+  photographs since 2026-12-26 (`core/MatchError.h`), where a pattern that ages over months of
+  creep breaks the floor's assumption. Not yet for two cameras, whose movement noise in mm
+  still comes from the floor alone, nor carried on into the strain.
 
   Not there, in rough order of use:
 
