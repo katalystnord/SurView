@@ -19,46 +19,44 @@ the measured field, the stated answer and the difference between them side by
 side on one shared colour scale.
 
 
-## Restructuring the engine: a proposal, not decided (2026-12-26)
+## Restructuring the engine: done, but for the graphics card (2026-12-26)
 
-Measured on the OpenCorr fork at `c4fa742`, one thread of a Ryzen 9 5900X with other work
-running, so ratios within one run are worth more than times.
+Six steps, each a commit of its own on the fork that gave the old answers. What every solver
+answers is kept in the fork (`same_answers.csv`) and compared with by its tests: 20 sets, to
+1e-3 px, 1e-2 for the simplex search.
 
-**What is there.** Of 8,300 lines of code in `src/*.cpp`, 1,770 are repeats of others (six lines
-or more alike); in `oc_icgn.cpp` it is 61 per cent, in `oc_iclm.cpp` 55. ICGN is written out
-five times and IC-LM twice, for the order, two or three directions, and a centre between pixels. A
-fix to one has to be made in all: masking was.
+- **One body for the seven solvers** (ICGN five times, IC-LM twice). The files went from about 2,400
+  lines to 1,224. The classes keep their names, so nothing here had to change.
+- **No interpolation table.** It took 104 bytes for each pixel and was counted in 32 bits, so a
+  photograph of 12,000 x 12,000 pixels crashed the engine. It is now read right; a whole
+  run on one that size has not been tried.
+- **Several samples at a time**, with AVX2 where the computer has it, chosen when the program is
+  loaded.
 
-**Two faults it hides.**
+| one thread, a point | before | after |
+|---|---|---|
+| ICGN, first order | 212 us | 51 us |
+| ICGN, second order | 274 us | 51 us |
+| IC-LM, first order | 160 us | 34 us |
+| noise floor and conditioning | 190 us | 33 us |
+| ICGN for volumes, cube of 25 voxels | 3.5 ms | 0.7 ms |
 
-- The bicubic interpolation keeps a table of 104 bytes for each pixel, 26 times the image
-  itself. `new4D()` counts it in 32 bits, which wraps above 11,585 x 11,585 pixels (`new3D()` and
-  `new2D()` were mended before, this one was missed). Pyvale's paper reports OpenCorr crashing on
-  32,000 x 32,000; this is a likely reason, not tested on such an image.
-- Each sample goes through a virtual call and three pointers, which keeps the compiler from
-  taking several at a time.
+Radius 16, OHT CFRP, a Ryzen 9 5900X that had other work, so the ratios are worth more than the
+times. Turned by more than about ten degrees a subset gains less.
 
-**What a flatter one gives**, tried outside the engine on the OHT CFRP pair, 4,658 points,
-radius 16: the interpolation weights worked out for each sample straight from the image, no
-table. The same 4,612 points solved, 1.6e-5 px apart (rms), 3.9e-4 at worst. About twice as
-fast as it stands (75 us a point against 147), about 2.3 times with AVX2 where the computer has it
-(64). The prototype leaves out masks and the refusal of ill-conditioned points.
+- **Volumes take less memory**: two of 300 x 300 x 300 peak at 0.38 GB, were 0.80.
+- **Two old faults came to light and are mended**: a solver that had been switched back from a
+  subset for each point crashed, and a center between pixels gave an answer wrong by the
+  fraction (ours, since 2026-12-24). SurView uses neither.
+- **The volume solver for the card** is on the fork's `webgpu-spike` branch and gives the CPU's
+  answers on the software driver. Open: its speed on a real card (`webgpu/compare.sh radeon`),
+  and then how a program written in C++ is to reach the card at all, which is a new library
+  to ship.
+- **Left as it is, worth knowing**: the simplex search stops after 200 steps by default, before most
+  points have settled (23 per cent solved, 99 with 1,000).
 
-**The steps, each a commit of its own that must give the old answers:**
-
-1. Keep the answers of every solver on the published pairs and the test images, to compare with.
-2. Drop the interpolation table. Mends the wrap, frees the memory, touches no solver.
-3. One ICGN body for the five, with the order and the number of directions as parameters; then
-   IC-LM as the same body with damping. The classes callers use keep their names.
-4. The flat loops in that one body, AVX2 chosen when the program runs.
-5. The same for volumes, where there is most to gain: a point takes 3 ms. Not tried yet.
-6. Then the volume solver on the card, on the memory layout the card needs anyway.
-
-**What it costs.** Upstream is being rewritten, and after step 3 its changes to those two files
-can no longer be merged, only read and done again by hand. Steps 1 and 2 cost nothing of that kind.
-Answers will differ in the last digits, so the comparison is to a tolerance, 1e-3 px.
-
-**Not proposed:** splitting the library, a new public interface, or a new name.
+**What it cost:** changes upstream makes to its ICGN and IC-LM files can no longer be merged, only
+read and done again by hand.
 
 ### Others, as of December 2026
 

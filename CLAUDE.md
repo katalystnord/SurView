@@ -1644,6 +1644,17 @@ Two things worth keeping:
   line that already succeeded. Fixed with a `find_package(jsoncpp QUIET)` up
   front, like the existing MPI workaround.
 
+### One solver body (2026-12-26)
+
+ICGN and IC-LM, for photographs and volumes, are one body in the fork
+(`oc_inverse_compositional_body.h`); a change goes there, once. `ROADMAP.md` has the times.
+
+- ⚑ **`same_answers_smoke_test` compares every solver with recorded answers.** Run it after
+  any change to a solver. Record anew only when an answer is meant to change.
+- ⚑ **Upstream's changes to `oc_icgn.cpp` and `oc_iclm.cpp` cannot be merged**: read them and
+  do them again here.
+- The last digits differ between a computer with AVX2 and one without.
+
 ## Second-pass capability candidates (DICe/ncorr deep dive, 2026-07-19)
 
 With the original 9/9 punch list closed, a deeper pass over DICe and
@@ -1704,7 +1715,7 @@ priority.
   `Data2D::inpaint_nlinfo`). Reality-checked, not just license-checked:
   the problem it solves in ncorr (a global FFTW-deconvolution biquintic
   interpolator that's fragile to garbage pixels near a cropped ROI edge)
-  doesn't exist in OpenCorr - `BicubicBspline` computes coefficients from
+  doesn't exist in OpenCorr - `BicubicBspline` weighs
   a small local stencil over the whole dense image, never a
   cropped/masked region. The one real present-day use case (failed POIs
   leaking unfiltered into exported raster maps) is cosmetic/export-only,

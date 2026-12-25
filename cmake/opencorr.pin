@@ -17,8 +17,8 @@
 
 SURVIEW_OPENCORR_REMOTE=https://github.com/katalystnord/OpenCorr.git
 SURVIEW_OPENCORR_BRANCH=surview-dev
-SURVIEW_OPENCORR_PIN=c4fa7425caa4707f7a97906970dfe6c902361086
+SURVIEW_OPENCORR_PIN=1e7819a1a0138b8a4fb1b7470fc6a0280a675681
 
 # What the pinned commit is, in words, so a reader knows what they are on
 # without resolving the SHA:
-SURVIEW_OPENCORR_PIN_NOTE=pocketfft-instead-of-fftw
+SURVIEW_OPENCORR_PIN_NOTE=one-solver-body-wide-loops
