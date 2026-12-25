@@ -104,6 +104,35 @@ void Volume::set(int x, int y, int z, float value)
     m_values[(size_t(z) * size_t(m_record.y) + size_t(y)) * size_t(m_record.x) + size_t(x)] = value;
 }
 
+QVector<QStringList> Volume::intoScans(const QStringList &paths, QString *why)
+{
+    const QStringList files = sortIntoSequenceOrder(paths);
+    const auto whole = [](const QString &file) {
+        if (isEmdPath(file) || file.endsWith(QStringLiteral(".bin"), Qt::CaseInsensitive))
+            return true;
+        try {
+            return cv::imcount(native(file)) > 1;
+        } catch (const cv::Exception &) {
+            return false;       // reading it says what is wrong with it
+        }
+    };
+    QStringList volumes, slices;
+    for (const QString &file : files)
+        (files.size() > 1 && whole(file) ? volumes : slices) << file;
+    if (volumes.isEmpty())
+        return files.isEmpty() ? QVector<QStringList>() : QVector<QStringList>{slices};
+    if (!slices.isEmpty()) {
+        if (why)
+            *why = QObject::tr("%1 holds a whole volume and %2 a single slice. Choose files of one kind at a time.")
+                       .arg(QFileInfo(volumes.first()).fileName(), QFileInfo(slices.first()).fileName());
+        return {};
+    }
+    QVector<QStringList> scans;
+    for (const QString &file : volumes)
+        scans << QStringList{file};
+    return scans;
+}
+
 Volume Volume::read(const QStringList &paths, QString *why)
 {
     const auto refuse = [&](const QString &reason) {

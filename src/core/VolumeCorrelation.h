@@ -41,6 +41,10 @@ struct VolumeSettings
     // Points that failed, tried again from where their neighbors went.
     bool secondPass = true;
 
+    // In a series, a point the first scan no longer finds is followed from a later one
+    // (VolumeSeries.h). Says nothing about a single pair.
+    bool throughScans = true;
+
     bool strain = true;
     double strainRadius = 24.0;
     // ⚑ Not the linear form that is the default for photographs' small strains: a
@@ -60,6 +64,7 @@ struct VolumePoint
     bool solved = false;
     bool contradicted = false;  // found, and set aside; see VolumeResult::contradicted
     bool recovered = false;
+    int steps = 0;              // how many scans between it was followed through
     bool strainFitted = false;
     std::array<float, 6> strain{};  // xx yy zz xy yz zx, shear as tensor components
 };
@@ -90,7 +95,8 @@ struct VolumeResult
 
     // How far the whole specimen had moved, found first on both volumes made smaller.
     std::array<int, 3> shift{};
-    int solved = 0, recovered = 0, strainFitted = 0;
+    int solved = 0, recovered = 0, strainFitted = 0, stepped = 0;
+    bool inSeries = false;      // measured as one of several scans
     // ⚑ Material that repeats itself is found again in the wrong place, and
     // correlates there. A point more than half a subset radius from where most of
     // the points right around it went is tried again, and set aside if it stays.
@@ -120,7 +126,7 @@ double volumeNoise(const Volume &reference, int x, int y, int z, int radius, dou
 // The run in a few sentences.
 QString volumeReport(const VolumeResult &result);
 
-enum class VolumeChannel { Movement, U, V, W, Exx, Eyy, Ezz, Exy, Eyz, Ezx, Correlation, Noise, Recovered };
+enum class VolumeChannel { Movement, U, V, W, Exx, Eyy, Ezz, Exy, Eyz, Ezx, Correlation, Noise, Recovered, Steps };
 struct VolumeChannelInfo
 {
     VolumeChannel channel;

@@ -34,6 +34,8 @@
 #include "gui/FlipWindow.h"
 #include "gui/MainWindow.h"
 #include "gui/MarksWindow.h"
+#include "gui/VolumeWindow.h"
+#include "volume_scans.h"
 #include "mark_photos.h"
 
 #include "roi_helpers.h"
@@ -460,6 +462,7 @@ private slots:
     void a_scale_and_landmarks_are_marked_after_a_run_and_reach_the_file();
     void with_a_wide_font_no_panel_is_cut_off_at_the_right();
     void separate_marks_are_drawn_against_force_and_come_back_with_the_project();
+    void scans_of_the_inside_are_drawn_against_time_and_come_back_with_the_project();
     void the_printed_size_of_code_markers_gives_the_scale();
     void a_mark_is_placed_on_the_reference_and_goes_with_it();
     void a_test_record_gives_each_frame_its_force_by_time();
@@ -3409,6 +3412,74 @@ void TestWorkspaceWalkthrough::separate_marks_are_drawn_against_force_and_come_b
     QVERIFY(window.openProjectFrom(path));
     QCOMPARE(marks->marks().size(), qsizetype(3));
     QCOMPARE(marks->gauges().size(), qsizetype(1));
+}
+
+void TestWorkspaceWalkthrough::scans_of_the_inside_are_drawn_against_time_and_come_back_with_the_project()
+{
+    QTemporaryDir dir;
+    const SimulatedMaterial material;
+    QStringList files;
+    for (int i = 0; i < 3; i++) {
+        const Volume v = scan(material, {50, 46, 42}, [i](Place p) { return Place{p[0] - 0.6 * i, p[1], p[2]}; });
+        std::vector<cv::Mat> pages;
+        for (int z = 0; z < 42; z++) {
+            pages.emplace_back(46, 50, CV_32F);
+            for (int y = 0; y < 46; y++)
+                for (int x = 0; x < 50; x++)
+                    pages.back().at<float>(y, x) = v.at(x, y, z);
+        }
+        files << dir.filePath(QStringLiteral("scan%1.tif").arg(i));
+        QVERIFY(cv::imwritemulti(files.last().toStdString(), pages));
+    }
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    actionLabelled(&window, QStringLiteral("Measure Inside a Specimen…"))->trigger();
+    auto *inside = window.findChild<VolumeWindow *>();
+    QVERIFY(inside && inside->isVisible());
+    inside->openReference({files.at(0)});
+    QTRY_VERIFY(!inside->isBusy());
+    inside->addScans(files.mid(1));
+    QTRY_VERIFY(!inside->isBusy());
+    controlLabelled<QSpinBox>(inside, QStringLiteral("Subset radius"))->setValue(8);
+    controlLabelled<QSpinBox>(inside, QStringLiteral("Grid step"))->setValue(9);
+    byVisibleText<QPushButton>(inside, QStringLiteral("Measure"))->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!inside->isBusy(), 30000);
+    QCOMPARE(inside->results().size(), qsizetype(2));
+
+    auto *plot = window.findChild<PlotPanel *>();
+    const QString average = QStringLiteral("Inside: Movement along x, average");
+    QVERIFY(comboOffering(plot, average));
+    chooseText(comboOffering(plot, average), average);
+    auto *list = inside->findChild<QTableWidget *>();
+    list->item(1, 1)->setText(QStringLiteral("24"));
+    list->item(2, 1)->setText(QStringLiteral("48"));
+    // typing a time, or looking elsewhere, does not change which curve is drawn
+    QCOMPARE(comboOffering(plot, average)->currentText(), average);
+    chooseText(comboOffering(plot, QStringLiteral("Time")), QStringLiteral("Time"));
+    const Series curve = plot->currentSeries();
+    QCOMPARE(curve.drawnCount(), 2);
+    QCOMPARE(curve.points.at(1).time.seconds, 172800.0);
+    QVERIFY(std::abs(curve.points.at(1).value - 1.2) < 0.03);
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("in 2 of 2 scans")));
+
+    const QString path = dir.filePath(QStringLiteral("s.svproj"));
+    QVERIFY(window.saveProjectTo(path));
+    actionLabelled(&window, QStringLiteral("New Project"))->trigger();
+    QVERIFY(inside->scans().isEmpty());
+    QVERIFY(!comboOffering(plot, average));
+    QVERIFY(QFile::rename(files.at(2), dir.filePath(QStringLiteral("elsewhere.tif"))));
+    QVERIFY(window.openProjectFrom(path));
+    QTRY_VERIFY(!inside->isBusy());
+    // the scan that is away keeps its place and the time typed for it
+    QCOMPARE(inside->scans().size(), qsizetype(2));
+    QCOMPARE(inside->scans().at(1).seconds, std::optional(172800.0));
+    QCOMPARE(inside->settings().step, 9);
+    QVERIFY(logView(&window)->toPlainText().contains(QStringLiteral("not where it was: scan2.tif")));
+    byVisibleText<QPushButton>(inside, QStringLiteral("Measure"))->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!inside->isBusy(), 30000);
+    QVERIFY(inside->results().at(0).solved > 0);
+    QVERIFY(!inside->results().at(1).failure.isEmpty());
 }
 
 void TestWorkspaceWalkthrough::a_creep_test_counts_from_the_hung_weight_and_carries_it()

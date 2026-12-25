@@ -7,6 +7,8 @@
 
 #include <QWidget>
 
+#include <array>
+
 class QComboBox;
 class QLabel;
 class QPushButton;
@@ -46,10 +48,11 @@ public:
     // When each frame was taken and the force on it, in the frames' order.
     void setTimesAndForces(const FrameTimes &times, const FrameForces &forces);
 
-    // The curves of separate marks (core/Marks.h), already read, with the times and
-    // forces of the photographs THEY were followed through: a run over the field may
-    // have covered others.
-    void setMarkCurves(const QVector<Series> &curves, const FrameTimes &times, const FrameForces &forces);
+    // The curves of separate marks (core/Marks.h), or of a series of volumes
+    // (core/VolumeSeries.h), already read, with the times and forces of the photographs
+    // or scans THEY came from: a run over the field may have covered others.
+    enum class Source { Marks, Volumes };
+    void setCurves(Source source, const QVector<Series> &curves, const FrameTimes &times, const FrameForces &forces);
 
     // The line probe, and what it reads: the frame and the map on screen, so
     // the profile is always of the picture the reader is looking at. An
@@ -84,9 +87,14 @@ private:
 
     QVector<CorrelationResult> m_frames;
     QVector<Extensometer> m_gauges;
-    QVector<Series> m_markCurves;
-    FrameTimes m_markTimes;
-    FrameForces m_markForces;
+    struct Curves
+    {
+        QVector<Series> curves;
+        FrameTimes times;
+        FrameForces forces;
+    };
+    std::array<Curves, 2> m_curves;     // by Source
+    bool anyCurves() const { return !m_curves[0].curves.isEmpty() || !m_curves[1].curves.isEmpty(); }
     LineProbe m_probe;
     int m_profileFrame = 0;
     FieldChannel m_profileChannel = FieldChannel::DisplacementMagnitude;

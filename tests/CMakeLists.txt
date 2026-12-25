@@ -70,6 +70,7 @@ set(SURVIEW_UNIT_TESTS
     test_calibration_file
     test_stereo_surface
     test_volume
+    test_volume_series
     test_stereo_match
     test_stereo_measure
     test_two_cameras

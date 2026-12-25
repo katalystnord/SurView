@@ -1278,7 +1278,14 @@ as a backlog with everything in it.
 
   A simulated fiber network (voxels 0.325 x 0.325 x 0.75 um): 1346 of 1944 points at
   5 % shear, none at 30 %, with any cube tried: its fibers rearrange, and no turned cube
-  stands out. That needs the steps in between, a scan followed from the one before.
+  stands out. That needs the steps in between.
+
+  **A series of scans, built 2026-12-25** (`core/VolumeSeries.h`): each scan against the
+  first where that works, and otherwise through as few scans in between as will do, marked;
+  curves against time and force; the list kept in the project. The beads turned in steps
+  of 5 degrees up to 30 give the points in the table with no turn looked for. The fiber
+  network still gives nothing at 30 %: from 5 to 30 in one step is too far as well, and
+  the data has no scan between.
 
   Not there, in rough order of use:
 
@@ -1286,11 +1293,13 @@ as a backlog with everything in it.
     scan saved as TIFF does meanwhile.
   - **Volumes larger than memory.** 24 bytes for each voxel of a pair of equal
     scans while it measures: 24 GB for 1000 cubed.
-  - **More than two scans in one run**, and force and time on them.
+  - **A noise floor that sees material changing.** It takes what is left between two cubes
+    for noise of single voxels. In simulated material that slowly becomes something else,
+    what is left is as coarse as the structure, and the true error was 7 to 20 times the
+    floor. Splitting the cube in blocks and seeing how far they disagree would tell.
   - **Speed.** The solver is the natural next one for the graphics card after the
     2D one.
-  - A mask in place of a box, and saving the set-up with
-    a project.
+  - A mask in place of a box.
 
 - **Multi-view 3D from ONE camera, for slow or static tests.** David's, and the
   qualifier is the whole idea: stereo needs two synchronised cameras only

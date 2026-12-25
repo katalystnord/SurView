@@ -50,9 +50,13 @@ struct PlotChoice
 {
     int fieldIndex = -1;       // into offeredFieldSeries(), or -1
     int gaugeIndex = -1;       // into the gauge list, or -1
-    int markIndex = -1;        // into the marks' curves, or -1
+    int source = -1;           // into the panel's other curves, or -1
+    int curveIndex = -1;       // into that source's
     bool profile = false;      // the line probe's profile
     ExtensometerQuantity quantity = ExtensometerQuantity::Strain;
+
+    // Without it no choice is ever found again in a rebuilt list.
+    bool operator==(const PlotChoice &) const = default;
 };
 
 }  // namespace
@@ -157,11 +161,9 @@ void PlotPanel::setTimesAndForces(const FrameTimes &times, const FrameForces &fo
     updateNote();
 }
 
-void PlotPanel::setMarkCurves(const QVector<Series> &curves, const FrameTimes &times, const FrameForces &forces)
+void PlotPanel::setCurves(Source source, const QVector<Series> &curves, const FrameTimes &times, const FrameForces &forces)
 {
-    m_markCurves = curves;
-    m_markTimes = times;
-    m_markForces = forces;
+    m_curves[size_t(source)] = {curves, times, forces};
     updateAgainst();
     rebuildChoices();
     redraw();
@@ -170,8 +172,11 @@ void PlotPanel::setMarkCurves(const QVector<Series> &curves, const FrameTimes &t
 
 void PlotPanel::updateAgainst()
 {
-    const bool anyTime = m_times.known() > 0 || (!m_markCurves.isEmpty() && m_markTimes.known() > 0);
-    const bool anyForce = m_forces.known() > 0 || (!m_markCurves.isEmpty() && m_markForces.known() > 0);
+    bool anyTime = m_times.known() > 0, anyForce = m_forces.known() > 0;
+    for (const Curves &own : m_curves) {
+        anyTime = anyTime || (!own.curves.isEmpty() && own.times.known() > 0);
+        anyForce = anyForce || (!own.curves.isEmpty() && own.forces.known() > 0);
+    }
     // Listed always, greyed with the place to go to: gone, it would read as a
     // thing SurView cannot do.
     const struct { SeriesAxis axis; QString name; bool ready; QString section; } rows[] = {
@@ -252,15 +257,20 @@ void PlotPanel::rebuildChoices()
         }
     }
 
-    for (int i = 0; i < m_markCurves.size(); i++) {
-        PlotChoice choice;
-        choice.markIndex = i;
-        m_choice->addItem(tr("Marks: %1").arg(m_markCurves.at(i).name), QVariant::fromValue(choice));
+    for (int source = 0; source < int(m_curves.size()); source++) {
+        const QVector<Series> &curves = m_curves[size_t(source)].curves;
+        for (int i = 0; i < curves.size(); i++) {
+            PlotChoice choice;
+            choice.source = source;
+            choice.curveIndex = i;
+            m_choice->addItem((source == int(Source::Marks) ? tr("Marks: %1") : tr("Inside: %1")).arg(curves.at(i).name),
+                              QVariant::fromValue(choice));
+        }
     }
 
     // Built from offeredFieldSeries(), the same list the tests walk, so the
     // selector cannot offer a curve nothing can produce.
-    const QVector<FieldSeriesChoice> field = m_frames.isEmpty() && !m_markCurves.isEmpty()
+    const QVector<FieldSeriesChoice> field = m_frames.isEmpty() && anyCurves()
                                                  ? QVector<FieldSeriesChoice>()
                                                  : offeredFieldSeries(!m_frames.isEmpty() && m_frames.first().twoCameras.used);
     for (int i = 0; i < field.size(); i++) {
@@ -289,15 +299,16 @@ void PlotPanel::redraw()
     m_series = Series();
     m_fullYTitle.clear();
 
-    if ((m_frames.isEmpty() && m_markCurves.isEmpty()) || m_choice->currentIndex() < 0) {
+    if ((m_frames.isEmpty() && !anyCurves()) || m_choice->currentIndex() < 0) {
         m_view->renderWindow()->Render();
         return;
     }
 
     const PlotChoice choice = m_choice->currentData().value<PlotChoice>();
-    const bool marks = choice.markIndex >= 0 && choice.markIndex < m_markCurves.size();
-    if (marks) {
-        m_series = m_markCurves.at(choice.markIndex);
+    const Curves *own = choice.source >= 0 && choice.curveIndex < m_curves[size_t(choice.source)].curves.size()
+                            ? &m_curves[size_t(choice.source)] : nullptr;
+    if (own) {
+        m_series = own->curves.at(choice.curveIndex);
     } else if (choice.profile) {
         if (m_probe.isValid() && m_profileFrame >= 0 && m_profileFrame < m_frames.size())
             m_series = probeProfile(m_probe, m_frames.at(m_profileFrame), m_profileChannel,
@@ -314,8 +325,8 @@ void PlotPanel::redraw()
         m_series = fieldSeries(m_frames, field.at(choice.fieldIndex).channel,
                                field.at(choice.fieldIndex).aggregate);
     }
-    placeSeries(m_series, SeriesAxis(m_against->currentData().toInt()), marks ? m_markTimes : m_times,
-                marks ? m_markForces : m_forces);
+    placeSeries(m_series, SeriesAxis(m_against->currentData().toInt()), own ? own->times : m_times,
+                own ? own->forces : m_forces);
 
     const bool timed = m_series.axis == SeriesAxis::Time || m_series.axis == SeriesAxis::LogTime;
 
@@ -398,7 +409,7 @@ void PlotPanel::redraw()
         bottom->SetPrecision(2);
         bottom->SetBehavior(vtkAxis::AUTO);
     } else if (!m_series.points.isEmpty()) {
-        bottom->SetTitle(qPrintable(tr("Frame")));
+        bottom->SetTitle(qPrintable(m_series.scans ? tr("Scan") : tr("Frame")));
         const int frames = m_series.points.size();
         bottom->SetBehavior(vtkAxis::FIXED);
         bottom->SetRange(0.5, frames + 0.5);
@@ -523,7 +534,7 @@ void PlotPanel::updateNote()
                                         .arg(m_fullYTitle)
                             : text);
     };
-    const bool anything = !m_frames.isEmpty() || !m_markCurves.isEmpty();
+    const bool anything = !m_frames.isEmpty() || anyCurves();
     m_export->setEnabled(anything && m_series.measuredCount() > 0);
 
     // ⚑ No chart at all until there is something to draw in it. An empty
@@ -598,6 +609,12 @@ void PlotPanel::updateNote()
         return;
     }
 
+    if (m_series.scans) {
+        setNote(tr("%1, in %2 of %3 scans.").arg(m_series.name).arg(measured).arg(total)
+                + (measured < total ? QLatin1Char(' ') + tr("The breaks are scans without a reading.") : QString()) + more);
+        return;
+    }
+
     if (measured == total) {
         // Spelled out rather than left as "frame(s)". Qt's %n plural needs a
         // loaded translation to do anything, and without one the literal
@@ -609,7 +626,7 @@ void PlotPanel::updateNote()
         return;
     }
 
-    if (measured == 0 && m_choice->currentData().value<PlotChoice>().markIndex >= 0) {
+    if (measured == 0 && m_choice->currentData().value<PlotChoice>().source == int(Source::Marks)) {
         setNote(tr("Not found in any frame. The marks window says why, frame by frame."));
         return;
     }

@@ -676,13 +676,9 @@ void MainWindow::createMenus()
         m_calibration->activateWindow();
     });
     QAction *inside = analysisMenu->addAction(tr("Measure Inside a Specimen…"));
-    inside->setStatusTip(tr("Movement and strain of the material's interior, from two CT volumes"));
+    inside->setStatusTip(tr("Movement and strain of the material's interior, from CT volumes"));
     connect(inside, &QAction::triggered, this, [this] {
-        if (!m_volumes) {
-            m_volumes = new VolumeWindow(this);
-            connect(m_volumes, &VolumeWindow::said, this, [this](const QString &what) { log(what); });
-        }
-        m_volumes->show();
+        volumeWindow()->show();
         m_volumes->raise();
         m_volumes->activateWindow();
     });
@@ -803,6 +799,8 @@ Project MainWindow::currentProject() const
         project.marks = m_marks->marks();
         project.markGauges = m_marks->gauges();
     }
+    if (m_volumes)
+        project.volumes = m_volumes->session();
     return project;
 }
 
@@ -934,6 +932,8 @@ void MainWindow::clearSession()
     m_targetsItem->takeChildren();
     m_resultsItem->setText(0, tr("Results - none"));
     m_resultsItem->takeChildren();
+    if (m_volumes)
+        m_volumes->setSession({});
     // It describes the images that have just gone, so it goes with them.
     applyFrameTimeSettings(FrameTimeSettings());
     applyFrameForceSettings(FrameForceSettings());
@@ -1006,6 +1006,8 @@ bool MainWindow::openProjectFrom(const QString &path)
     m_markerSideMm = loaded.project.markerSideMm;
     if (!loaded.project.marks.isEmpty())
         marksWindow()->setMarks(loaded.project.marks, loaded.project.markGauges);
+    if (!loaded.project.volumes.isEmpty())
+        volumeWindow()->setSession(loaded.project.volumes);
     showLandmarks();
     updateScale();
 
@@ -1021,6 +1023,8 @@ bool MainWindow::openProjectFrom(const QString &path)
     if (!loaded.recordChanged.isEmpty())
         log(tr("  The test record has changed since this project was saved: %1")
                 .arg(loaded.recordChanged));
+    for (const QString &away : loaded.volumesAway)
+        log(tr("  A scan of the inside is not where it was: %1. It stays in the list, and is measured when it is back.").arg(away));
     for (const QString &changed : loaded.changed)
         log(tr("  Changed since this project was saved: %1").arg(changed));
 
@@ -2364,6 +2368,18 @@ MarksWindow *MainWindow::marksWindow()
     return m_marks;
 }
 
+VolumeWindow *MainWindow::volumeWindow()
+{
+    if (!m_volumes) {
+        m_volumes = new VolumeWindow(this);
+        connect(m_volumes, &VolumeWindow::said, this, [this](const QString &what) { log(what); });
+        connect(m_volumes, &VolumeWindow::curvesChanged, this, [this] {
+            m_plot->setCurves(PlotPanel::Source::Volumes, m_volumes->curves(), m_volumes->times(), m_volumes->forces());
+        });
+    }
+    return m_volumes;
+}
+
 void MainWindow::updateMarks()
 {
     if (!m_marks)
@@ -2388,7 +2404,7 @@ void MainWindow::updateMarkCurves()
         forces = frameForces(currentFrameForceSettings(), m_testRecord, times, m_referenceRecord, timed);
     }
     m_marks->setFrameTimes(times, forces);
-    m_plot->setMarkCurves(m_marks->curves(), times, forces);
+    m_plot->setCurves(PlotPanel::Source::Marks, m_marks->curves(), times, forces);
 }
 
 void MainWindow::updatePlot()

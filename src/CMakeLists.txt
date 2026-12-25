@@ -113,6 +113,10 @@ add_library(surview_core STATIC
     core/Volume.h
     core/VolumeCorrelation.cpp
     core/VolumeCorrelation.h
+    core/VolumePair.cpp
+    core/VolumePair.h
+    core/VolumeSeries.cpp
+    core/VolumeSeries.h
     core/VolumeExport.cpp
     core/VolumeExport.h
     core/StrainFit.cpp

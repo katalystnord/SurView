@@ -2,6 +2,7 @@
 
 #include <QString>
 #include <QStringList>
+#include <QVector>
 
 #include <array>
 #include <cstdint>
@@ -55,6 +56,10 @@ public:
     // are put in the order of the numbers in their names. Not valid, with `why`
     // saying so, when anything is missing, unreadable or of another size.
     static Volume read(const QStringList &paths, QString *why);
+    // Files chosen together, taken apart into scans, in the order of the numbers in their
+    // names: files that hold a volume each are a scan each, slices are one scan together.
+    // Empty, with `why`, where some are the one and some the other.
+    static QVector<QStringList> intoScans(const QStringList &paths, QString *why);
     // For volumes made here.
     static Volume of(int x, int y, int z, const QString &name);
     void set(int x, int y, int z, float value);

@@ -4,7 +4,10 @@
 // NEGATIVE CHECKS (2026-12-24), each turned a case here red: the map drawn over the
 // second volume; a map kept when another volume is opened; one side of a dragged
 // box lost, or a box dragged backward; the average movement not left out; the map in
-// one gray; Stop doing nothing.
+// one gray; Stop doing nothing. For a series (2026-12-25): a file changed since it was added
+// measured all the same; a color scale for each scan; the result of another scan than the
+// chosen; times taken as seconds; results kept when a scan is taken out; a run stopped at
+// once that says nothing; whole volumes and slices mixed, or all taken for one scan.
 
 #include "gui/NoteLabel.h"
 #include "gui/SliceView.h"
@@ -22,6 +25,7 @@
 #include <QSignalSpy>
 #include <QSlider>
 #include <QSpinBox>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -88,7 +92,7 @@ class TestVolumeWindow : public QObject
         w.show();
         w.openReference(m_before);
         QVERIFY(idle(w));
-        w.openTarget(m_after);
+        w.addScans(m_after);
         QVERIFY(idle(w));
         labelled<QSpinBox>(w, "Subset radius")->setValue(8);
         labelled<QSpinBox>(w, "Grid step")->setValue(7);
@@ -114,7 +118,7 @@ private slots:
         QVERIFY(idle(w));
         QVERIFY(says(w, "72 x 60 x 54 voxels: x along a row, y down the rows, z from slice to slice"));
         QVERIFY(!button(w, "Measure")->isEnabled());
-        w.openTarget(m_after);
+        w.addScans(m_after);
         QVERIFY(idle(w));
         QVERIFY(button(w, "Measure")->isEnabled());
         QVERIFY(says(w, "of memory"));
@@ -241,7 +245,7 @@ private slots:
         QVERIFY(flat->pointAt({38, 31, 27}));
         QComboBox *shown = nullptr;
         for (auto *box : w.findChildren<QComboBox *>())
-            if (box->findText(QStringLiteral("Second volume")) >= 0)
+            if (box->findText(QStringLiteral("Scan chosen in the list")) >= 0)
                 shown = box;
         shown->setCurrentIndex(1);
         QVERIFY(!flat->pointAt({38, 31, 27}));
@@ -250,7 +254,7 @@ private slots:
         shown->setCurrentIndex(0);
         QVERIFY(flat->pointAt({38, 31, 27}));
 
-        w.openTarget(m_before);
+        w.addScans(m_before);
         QVERIFY(idle(w));
         shown->setCurrentIndex(0);
         QVERIFY(!flat->pointAt({38, 31, 27}));
@@ -308,6 +312,118 @@ private slots:
         QCOMPARE(w.settings().box, (VolumeBox{{0, 0, 0}, {71, 59, 53}}));
     }
 
+    void a_series_is_listed_measured_and_looked_at_scan_by_scan()
+    {
+        // whole volumes in one file each, given out of order, stretched further each time
+        QStringList files;
+        for (int i : {10, 2, 1}) {
+            const double t = i == 10 ? 3 : i;
+            const Volume v = scan({}, kSize, [t](Place p) { return Place{p[0] - 0.8 * t, p[1], 27 + (p[2] - 27) / (1 + 0.01 * t)}; });
+            std::vector<cv::Mat> pages;
+            for (int z = 0; z < kSize[2]; z++) {
+                pages.emplace_back(kSize[1], kSize[0], CV_16U);
+                for (int y = 0; y < kSize[1]; y++)
+                    for (int x = 0; x < kSize[0]; x++)
+                        pages.back().at<ushort>(y, x) = ushort(std::clamp(10.0 * v.at(x, y, z), 0.0, 65535.0));
+            }
+            files << m_dir.filePath(QStringLiteral("day_%1.tif").arg(i));
+            QVERIFY(cv::imwritemulti(files.last().toStdString(), pages));
+        }
+        VolumeWindow w;
+        w.show();
+        w.openReference(m_before);
+        QVERIFY(idle(w));
+        w.addScans({files.first(), m_after.first()});
+        QVERIFY(idle(w));
+        QVERIFY(says(w, "Choose files of one kind at a time"));
+        w.addScans(files);
+        QVERIFY(idle(w));
+        auto *list = w.findChild<QTableWidget *>();
+        QCOMPARE(list->rowCount(), 4);
+        QVERIFY(list->item(0, 0)->text().startsWith(QStringLiteral("Reference: ")));
+        QCOMPARE(list->item(1, 0)->text(), QStringLiteral("day_1.tif"));
+        QCOMPARE(list->item(3, 0)->text(), QStringLiteral("day_10.tif"));
+
+        labelled<QSpinBox>(w, "Subset radius")->setValue(8);
+        labelled<QSpinBox>(w, "Grid step")->setValue(9);
+        labelled<QSpinBox>(w, "Strain radius")->setValue(28);
+        QStringList log;
+        connect(&w, &VolumeWindow::said, this, [&](const QString &s) { log << s; });
+        button(w, "Measure")->click();
+        QVERIFY(idle(w));
+        QCOMPARE(w.results().size(), 3);
+        QCOMPARE(log.size(), 3);
+        QVERIFY(log.first().startsWith(QStringLiteral("day_1.tif: ")));
+        QVERIFY(list->item(1, 3)->text().contains(QStringLiteral(" of ")));
+
+        // the scan chosen is the one looked at, on one scale for all of them
+        QComboBox *map = nullptr;
+        for (auto *box : w.findChildren<QComboBox *>())
+            if (box->findText(QStringLiteral("Strain zz")) >= 0)
+                map = box;
+        QVERIFY(map);
+        map->setCurrentText(QStringLiteral("Strain zz"));
+        auto *scale = w.findChild<ColorScale *>();
+        const QStringList labels = scale->labels();
+        list->setCurrentCell(2, 0);
+        QVERIFY(idle(w));
+        QCOMPARE(map->currentText(), QStringLiteral("Strain zz"));
+        QCOMPARE(scale->labels(), labels);
+        QVERIFY(std::abs(labels.first().toDouble()) > 0.028);
+        QVERIFY(says(w, "day_2.tif: "));
+        QVERIFY(w.result().target.name == QStringLiteral("day_2.tif"));
+        const VolumePoint &p = w.result().points.at(w.result().points.size() / 2);
+        QVERIFY(std::abs(p.u - 1.6f) < 0.03f);
+
+        // times and forces are typed, in hours, and change no measurement
+        QSignalSpy curves(&w, &VolumeWindow::curvesChanged);
+        list->item(1, 1)->setText(QStringLiteral("24"));
+        list->item(2, 1)->setText(QStringLiteral("48"));
+        list->item(3, 1)->setText(QStringLiteral("240"));
+        list->item(3, 2)->setText(QStringLiteral("19.6"));
+        list->item(2, 2)->setText(QStringLiteral("many"));
+        QCOMPARE(curves.size(), 4);
+        QCOMPARE(list->item(2, 2)->text(), QString());
+        QCOMPARE(w.scans().at(2).seconds, std::optional(240 * 3600.0));
+        QCOMPARE(w.scans().at(2).newtons, std::optional(19.6));
+        labelled<QComboBox>(w, "Times in")->setCurrentText(QStringLiteral("days"));
+        QCOMPARE(list->item(3, 1)->text(), QStringLiteral("10"));
+        QCOMPARE(w.scans().at(2).seconds, std::optional(240 * 3600.0));
+        QCOMPARE(w.results().size(), 3);
+        bool found = false;
+        for (const Series &s : w.curves()) {
+            if (s.name != QStringLiteral("Strain zz, average"))
+                continue;
+            found = true;
+            for (int i = 0; i < 3; i++)
+                QVERIFY(std::abs(s.points.at(i).value - 0.01 * (i + 1)) < 0.002);
+        }
+        QVERIFY(found);
+        QCOMPARE(w.times().frames.at(1).seconds, 48 * 3600.0);
+
+        w.save(m_dir.filePath("creep.pvd"));
+        QVERIFY(QFileInfo::exists(m_dir.filePath("creep_03.vtu")));
+        QVERIFY(says(w, "Its time axis is in seconds"));
+
+        // a file that is not what it was when it was added
+        QVERIFY(QFile::remove(files.at(1)));
+        QVERIFY(QFile::copy(files.at(0), files.at(1)));
+        button(w, "Measure")->click();
+        QVERIFY(idle(w));
+        QVERIFY(w.results().at(1).failure.contains(QStringLiteral("not the file it was")));
+        QVERIFY(w.results().at(2).solved > 0);
+
+        // one taken out takes the results with it
+        list->setCurrentCell(2, 0);
+        QVERIFY(idle(w));
+        button(w, "Remove")->click();
+        QCOMPARE(w.scans().size(), 2);
+        QCOMPARE(list->rowCount(), 3);
+        QCOMPARE(list->item(2, 1)->text(), QStringLiteral("10"));
+        QVERIFY(w.results().isEmpty() && w.curves().isEmpty());
+        QVERIFY(!button(w, "Save")->isEnabled());
+    }
+
     void stop_ends_a_run_and_closing_the_window_does_too()
     {
         VolumeWindow w;
@@ -316,12 +432,16 @@ private slots:
         button(w, "Measure")->click();
         QVERIFY(QTest::qWaitFor([&] { return says(w, "measuring: "); }, 20000));
         button(w, "Stop")->click();
-        QElapsedTimer clock;
-        clock.start();
         QVERIFY(idle(w));
-        QVERIFY(clock.elapsed() < 5000);
         QVERIFY(w.result().cancelled);
+        // in points, not seconds: the memory-checked build is ten times slower
+        QVERIFY2(4 * w.result().solved < w.result().points.size(),
+                 qPrintable(QStringLiteral("%1 of %2").arg(w.result().solved).arg(w.result().points.size())));
         QVERIFY(says(w, "Stopped before the end"));
+        button(w, "Measure")->click();
+        button(w, "Stop")->click();         // before it has begun
+        QVERIFY(idle(w));
+        QVERIFY(says(w, "Stopped before"));
         auto *closing = new VolumeWindow;
         openBoth(*closing);
         button(*closing, "Measure")->click();

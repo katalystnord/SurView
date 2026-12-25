@@ -15,6 +15,7 @@
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QHeaderView>
 #include <QLocale>
 #include <QProgressBar>
 #include <QPushButton>
@@ -22,7 +23,9 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QTableWidget>
 #include <QThread>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <vtkLookupTable.h>
@@ -56,11 +59,12 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     auto *panel = new QWidget;
     auto *column = new QVBoxLayout(panel);
 
-    auto *volumes = new QGroupBox(tr("1. Two scans of the same specimen"));
+    auto *volumes = new QGroupBox(tr("1. Scans of the same specimen"));
     auto *volumeColumn = new QVBoxLayout(volumes);
     const auto opener = [&](const QString &text, bool reference, NoteLabel *&note) {
         auto *button = new QPushButton(text);
-        button->setToolTip(tr("One TIFF file with a page for each slice, or all the slices of the scan as a file each"));
+        button->setToolTip(reference ? tr("One file holding the whole volume, or all the slices of the scan as a file each")
+                                     : tr("Files that hold a volume each are a scan each. Slices chosen together are one scan."));
         connect(button, &QPushButton::clicked, this, [this, reference] { ask(reference); });
         volumeColumn->addWidget(button, 0, Qt::AlignLeft);
         note = new NoteLabel;
@@ -68,7 +72,46 @@ VolumeWindow::VolumeWindow(QWidget *parent)
         return button;
     };
     m_openReference = opener(tr("Open Reference Volume…"), true, m_referenceNote);
-    m_openTarget = opener(tr("Open Second Volume…"), false, m_targetNote);
+    m_addScans = opener(tr("Add Later Scans…"), false, m_targetNote);
+    m_list = new QTableWidget(0, 4);
+    m_list->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_list->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_list->verticalHeader()->hide();
+    m_list->setHorizontalHeaderLabels({tr("Scan"), {}, tr("Force, N"), tr("Points found")});
+    m_list->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    for (int c : {1, 2, 3})
+        m_list->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
+    m_list->setMinimumHeight(150);
+    connect(m_list, &QTableWidget::cellChanged, this, &VolumeWindow::cellChanged);
+    connect(m_list, &QTableWidget::currentCellChanged, this, [this](int row) {
+        if (!m_filling && row >= 0)
+            choose(row - 1);
+    });
+    volumeColumn->addWidget(m_list);
+    auto *under = new QHBoxLayout;
+    m_remove = new QPushButton(tr("Remove"));
+    m_remove->setToolTip(tr("Takes the chosen scan out of the list. Its files stay."));
+    connect(m_remove, &QPushButton::clicked, this, &VolumeWindow::removeScan);
+    under->addWidget(m_remove);
+    under->addStretch(1);
+    auto *unitLabel = new QLabel(tr("Times in"));
+    under->addWidget(unitLabel);
+    m_timeUnit = new QComboBox;
+    m_timeUnit->addItem(tr("seconds"), 1.0);
+    m_timeUnit->addItem(tr("minutes"), 60.0);
+    m_timeUnit->addItem(tr("hours"), 3600.0);
+    m_timeUnit->addItem(tr("days"), 86400.0);
+    m_timeUnit->setCurrentIndex(2);
+    m_timeUnit->setFocusPolicy(Qt::StrongFocus);
+    unitLabel->setBuddy(m_timeUnit);
+    connect(m_timeUnit, &QComboBox::currentIndexChanged, this, &VolumeWindow::fillScans);
+    under->addWidget(m_timeUnit);
+    volumeColumn->addLayout(under);
+    auto *typed = new NoteLabel;
+    typed->setText(tr("Type when each scan was made and the force on the specimen, if you know them, "
+                                             "even after a run. The Plot panel in the main window draws the "
+                                             "curves against them."));
+    volumeColumn->addWidget(typed);
     column->addWidget(volumes);
 
     auto *setup = new QGroupBox(tr("2. What to measure"));
@@ -105,6 +148,12 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     m_again = new QCheckBox(tr("Try failed points again from their neighbors"));
     m_again->setChecked(start.secondPass);
     form->addRow(m_again);
+    m_through = new QCheckBox(tr("Follow lost points through the scans between"));
+    m_through->setChecked(start.throughScans);
+    m_through->setToolTip(tr("In a series, a point the first scan no longer finds is followed from a later one, and the "
+                             "movements are added. Such points are marked."));
+    form->addRow(m_through);
+    connect(m_through, &QCheckBox::toggled, this, &VolumeWindow::describe);
     m_strain = new QCheckBox(tr("Fit strain"));
     m_strain->setChecked(start.strain);
     form->addRow(m_strain);
@@ -157,12 +206,14 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     connect(m_measure, &QPushButton::clicked, this, &VolumeWindow::measure);
     m_stopButton = new QPushButton(tr("Stop"));
     connect(m_stopButton, &QPushButton::clicked, this, [this] { m_stop = true; });
-    m_save = new QPushButton(tr("Save Result (.vtu)…"));
+    m_save = new QPushButton(tr("Save Result…"));
     m_save->setToolTip(tr("For ParaView, and other programs that read VTK files"));
     connect(m_save, &QPushButton::clicked, this, [this] {
-        const QString ending = QStringLiteral(".vtu");
+        const bool several = m_results.size() > 1;
+        const QString ending = several ? QStringLiteral(".pvd") : QStringLiteral(".vtu");
         const QString path = QFileDialog::getSaveFileName(this, tr("Save Result"), QStringLiteral("volume") + ending,
-                                                          tr("VTK unstructured grids (*.vtu)"));
+                                                          several ? tr("ParaView series, one .vtu per scan (*.pvd)")
+                                                                  : tr("VTK unstructured grids (*.vtu)"));
         if (!path.isEmpty())
             save(path.endsWith(ending, Qt::CaseInsensitive) ? path : path + ending);
     });
@@ -203,8 +254,8 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     auto *top = new QHBoxLayout;
     top->addWidget(new QLabel(tr("Show")));
     m_shown = new QComboBox;
-    m_shown->addItems({tr("Reference volume"), tr("Second volume")});
-    connect(m_shown, &QComboBox::currentIndexChanged, this, &VolumeWindow::showVolumes);
+    m_shown->addItems({tr("Reference volume"), tr("Scan chosen in the list")});
+    connect(m_shown, &QComboBox::currentIndexChanged, this, [this] { choose(m_chosen); });
     top->addWidget(m_shown);
     top->addWidget(new QLabel(tr("with")));
     m_channel = new QComboBox;
@@ -269,6 +320,13 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     split->setStretchFactor(0, 0);
     split->setStretchFactor(1, 1);
 
+    // A slider moves many times a second, and the curves are drawn anew each time.
+    m_soon = new QTimer(this);
+    m_soon->setSingleShot(true);
+    m_soon->setInterval(200);
+    connect(m_soon, &QTimer::timeout, this, &VolumeWindow::curvesChanged);
+
+    fillScans();
     describe();
     showMap();
     updateButtons();
@@ -289,6 +347,7 @@ VolumeSettings VolumeWindow::settings() const
     s.step = m_step->value();
     s.leastCorrelation = m_least->value();
     s.secondPass = m_again->isChecked();
+    s.throughScans = m_through->isChecked();
     s.strain = m_strain->isChecked();
     s.strainRadius = m_strainRadius->value();
     s.strainMeasure = StrainMeasure(m_strainForm->currentData().toInt());
@@ -302,49 +361,282 @@ VolumeSettings VolumeWindow::settings() const
 void VolumeWindow::ask(bool reference)
 {
     const QStringList files = QFileDialog::getOpenFileNames(
-        this, reference ? tr("Open Reference Volume") : tr("Open Second Volume"), {},
+        this, reference ? tr("Open Reference Volume") : tr("Add Later Scans"), {},
         tr("Volumes and slices (*.tif *.tiff *.png *.bmp *.emd *.bin)"));
-    if (!files.isEmpty())
-        open(files, reference);
+    if (files.isEmpty())
+        return;
+    if (reference)
+        openReference(files);
+    else
+        addScans(files);
 }
 
-void VolumeWindow::openReference(const QStringList &files) { open(files, true); }
-void VolumeWindow::openTarget(const QStringList &files) { open(files, false); }
-
-void VolumeWindow::open(const QStringList &files, bool reference)
+void VolumeWindow::openReference(const QStringList &files)
 {
-    if (isBusy())
+    if (isBusy() || files.isEmpty())
         return;
     // both filled in the background and read when it is over
     auto volume = std::make_shared<Volume>();
     auto why = std::make_shared<QString>();
     m_stage->setText(tr("Reading %1…").arg(QFileInfo(files.first()).fileName()));
-    work([volume, why, files] { *volume = Volume::read(files, why.get()); }, [this, volume, why, reference] {
+    work([volume, why, files] { *volume = Volume::read(files, why.get()); }, [this, volume, why, files] {
         if (!volume->isValid()) {
             // what was open stays open, and the reason goes where a reader is looking
-            (reference ? m_referenceNote : m_targetNote)->setText(*why);
+            m_referenceNote->setText(*why);
             emit said(*why);
             return;
         }
         dropResult();
         const double carried = m_reference.record().voxelMm;
-        (reference ? m_reference : m_target) = *volume;
+        m_reference = *volume;
+        m_first = {volume->record(), {}, {}};
         const VolumeRecord &r = volume->record();
-        emit said(tr("Opened %1 as the %2 volume: %3, %4, SHA-256 %5.")
-                      .arg(r.name, reference ? tr("reference") : tr("second"), r.describe(), r.valueType, r.sha256));
-        if (reference) {
-            // What the file says. ⚑ A side read from the file before is not this one's, and
-            // a wrong scale cannot be seen in a result; one typed by hand stays.
-            if (r.voxelMm > 0 || (carried > 0 && std::abs(m_voxel->value() - carried) < 1e-6))
-                m_voxel->setValue(r.voxelMm);
-            setBox({});
-            m_place = {r.x / 2, r.y / 2, r.z / 2};
+        emit said(tr("Opened %1 as the reference volume: %2, %3, SHA-256 %4.").arg(r.name, r.describe(), r.valueType, r.sha256));
+        // What the file says. ⚑ A side read from the file before is not this one's, and
+        // a wrong scale cannot be seen in a result; one typed by hand stays.
+        if (r.voxelMm > 0 || (carried > 0 && std::abs(m_voxel->value() - carried) < 1e-6))
+            m_voxel->setValue(r.voxelMm);
+        setBox({});
+        m_place = {r.x / 2, r.y / 2, r.z / 2};
+        {
+            const QSignalBlocker quiet(m_shown);
+            m_shown->setCurrentIndex(0);
         }
-        const QSignalBlocker quiet(m_shown);
-        m_shown->setCurrentIndex(reference ? 0 : 1);
+        fillScans();
         showVolumes();
-        describe();
     });
+}
+
+void VolumeWindow::addScans(const QStringList &files)
+{
+    if (isBusy() || files.isEmpty())
+        return;
+    struct Added
+    {
+        QVector<VolumeScan> scans;
+        Volume last;
+        QString why;
+    };
+    auto added = std::make_shared<Added>();
+    m_stage->setText(tr("Reading %1…").arg(QFileInfo(files.first()).fileName()));
+    work([this, added, files] {
+        // Each is read whole now, so that a file that is none is known before a long run.
+        for (const QStringList &scan : Volume::intoScans(files, &added->why)) {
+            if (m_stop)
+                return;
+            QMetaObject::invokeMethod(this, [this, name = QFileInfo(scan.first()).fileName()] {
+                m_stage->setText(tr("Reading %1…").arg(name));
+            });
+            Volume volume = Volume::read(scan, &added->why);
+            if (!volume.isValid())
+                return;
+            added->scans << VolumeScan{volume.record(), {}, {}};
+            added->last = volume;
+        }
+    }, [this, added] {
+        if (!added->why.isEmpty())
+            emit said(added->why);
+        if (added->scans.isEmpty()) {
+            if (!added->why.isEmpty())
+                m_targetNote->setText(added->why);
+            return;
+        }
+        dropResult();
+        m_scans += added->scans;
+        m_target = added->last;
+        m_loaded = m_chosen = int(m_scans.size()) - 1;
+        for (const VolumeScan &scan : std::as_const(added->scans)) {
+            const VolumeRecord &r = scan.record;
+            emit said(tr("Added %1 as a later scan: %2, %3, SHA-256 %4.").arg(r.name, r.describe(), r.valueType, r.sha256));
+        }
+        {
+            const QSignalBlocker quiet(m_shown);
+            m_shown->setCurrentIndex(1);
+        }
+        fillScans();
+        showVolumes();
+        // after the volumes, whose own words stand in the same place
+        if (!added->why.isEmpty())
+            m_targetNote->setText(added->why);
+    });
+}
+
+VolumeSession VolumeWindow::session() const
+{
+    VolumeSession kept{m_first, m_scans, settings(), m_voxel->value()};
+    const VolumeRecord &r = m_reference.record();
+    if (kept.settings.box == VolumeBox{{0, 0, 0}, {r.x - 1, r.y - 1, r.z - 1}})
+        kept.settings.box = {};
+    return kept;
+}
+
+void VolumeWindow::setSession(const VolumeSession &session)
+{
+    if (m_worker) {
+        // what it was doing belongs to the session that goes
+        m_stop = true;
+        disconnect(m_worker, nullptr, this, nullptr);
+        m_worker->wait();
+        m_worker->deleteLater();
+        m_worker = nullptr;
+        m_stage->hide();
+        m_progress->hide();
+    }
+    dropResult();
+    m_reference = m_target = {};
+    m_first = session.reference;
+    m_scans = session.scans;
+    m_loaded = -1;
+    m_chosen = int(m_scans.size()) - 1;
+    const VolumeSettings &s = session.settings;
+    m_filling = true;
+    m_radius->setValue(s.subsetRadius);
+    m_step->setValue(s.step);
+    m_least->setValue(s.leastCorrelation);
+    m_again->setChecked(s.secondPass);
+    m_through->setChecked(s.throughScans);
+    m_strain->setChecked(s.strain);
+    m_strainRadius->setValue(int(std::lround(s.strainRadius)));
+    m_strainForm->setCurrentIndex(std::max(0, m_strainForm->findData(int(s.strainMeasure))));
+    m_voxel->setValue(session.voxelMm);
+    m_filling = false;
+    {
+        const QSignalBlocker quiet(m_shown);
+        m_shown->setCurrentIndex(0);
+    }
+    fillScans();
+    setBox({});
+    showVolumes();
+    if (!m_first.record.isValid())
+        return;
+    auto volume = std::make_shared<Volume>();
+    auto why = std::make_shared<QString>();
+    m_stage->setText(tr("Reading %1…").arg(m_first.record.name));
+    work([volume, why, known = m_first.record] { *volume = readAgain(known, why.get()); }, [this, volume, why, box = s.box] {
+        if (!volume->isValid()) {
+            showVolumes();
+            m_referenceNote->setText(*why);
+            emit said(*why);
+            return;
+        }
+        m_reference = *volume;
+        const VolumeRecord &r = volume->record();
+        setBox(box);
+        m_place = {r.x / 2, r.y / 2, r.z / 2};
+        showVolumes();
+    });
+}
+
+void VolumeWindow::removeScan()
+{
+    if (isBusy() || m_chosen < 0)
+        return;
+    dropResult();
+    emit said(tr("Took %1 out of the list of scans.").arg(m_scans.at(m_chosen).record.name));
+    m_scans.removeAt(m_chosen);
+    m_target = {};
+    m_loaded = -1;
+    m_chosen = std::min(m_chosen, int(m_scans.size()) - 1);
+    const QSignalBlocker quiet(m_shown);
+    m_shown->setCurrentIndex(0);
+    fillScans();
+    showVolumes();
+}
+
+Volume VolumeWindow::readAgain(const VolumeRecord &known, QString *why)
+{
+    Volume volume = Volume::read(known.files, why);
+    if (volume.isValid() && volume.record().sha256 != known.sha256) {
+        *why = tr("%1 is not the file it was when it was added. Remove it and add it again to measure what it is now.")
+                   .arg(known.name);
+        return {};
+    }
+    return volume;
+}
+
+void VolumeWindow::choose(int scan)
+{
+    if (isBusy()) {
+        fillScans();        // back to the one that is shown
+        return;
+    }
+    m_chosen = std::clamp(scan, -1, int(m_scans.size()) - 1);
+    if (scan < 0) {
+        const QSignalBlocker quiet(m_shown);
+        m_shown->setCurrentIndex(0);
+    }
+    m_result = m_results.value(m_chosen);
+    m_average = averageMovement(m_result);
+    fillScans();
+    if (m_shown->currentIndex() == 1 && m_chosen >= 0 && m_chosen != m_loaded) {
+        auto volume = std::make_shared<Volume>();
+        auto why = std::make_shared<QString>();
+        m_stage->setText(tr("Reading %1…").arg(m_scans.at(m_chosen).record.name));
+        work([volume, why, known = m_scans.at(m_chosen).record] {
+            *volume = readAgain(known, why.get());
+        }, [this, volume, why] {
+            m_target = *volume;
+            m_loaded = volume->isValid() ? m_chosen : -1;
+            showVolumes();
+            if (!volume->isValid()) {
+                m_targetNote->setText(*why);
+                emit said(*why);
+            }
+        });
+        return;
+    }
+    showVolumes();
+}
+
+double VolumeWindow::timeUnit() const { return m_timeUnit->currentData().toDouble(); }
+
+void VolumeWindow::fillScans()
+{
+    m_filling = true;
+    m_list->horizontalHeaderItem(1)->setText(tr("Time, %1").arg(m_timeUnit->currentText()));
+    m_list->setRowCount(m_first.record.isValid() || !m_scans.isEmpty() ? int(m_scans.size()) + 1 : 0);
+    for (int row = 0; row < m_list->rowCount(); row++) {
+        const VolumeScan &scan = row == 0 ? m_first : m_scans.at(row - 1);
+        const VolumeRecord &record = scan.record;
+        const VolumeResult result = m_results.value(row - 1);
+        const QString found = row == 0 ? QString()
+                              : row > m_results.size() ? QString()
+                              : !result.failure.isEmpty() ? tr("none, see below")
+                              : tr("%1 of %2").arg(QLocale().toString(result.solved), QLocale().toString(result.grid.points()));
+        const QString texts[4] = {row > 0 ? record.name : record.isValid() ? tr("Reference: %1").arg(record.name) : tr("No reference yet"),
+                                  scan.seconds ? QLocale().toString(*scan.seconds / timeUnit(), 'g', 9) : QString(),
+                                  scan.newtons ? QLocale().toString(*scan.newtons, 'g', 9) : QString(), found};
+        for (int c = 0; c < 4; c++) {
+            // ⚑ Rewritten, never replaced: a cell may be in the middle of its own edit.
+            if (!m_list->item(row, c))
+                m_list->setItem(row, c, new QTableWidgetItem);
+            QTableWidgetItem *item = m_list->item(row, c);
+            item->setText(texts[c]);
+            item->setToolTip(c == 0 ? texts[0] : QString());
+            item->setFlags(c == 1 || c == 2 ? Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsEditable
+                                            : Qt::ItemIsSelectable | Qt::ItemIsEnabled);
+        }
+    }
+    if (m_list->rowCount() > 0 && m_list->currentRow() != m_chosen + 1)
+        m_list->setCurrentCell(m_chosen + 1, 0);
+    m_filling = false;
+}
+
+void VolumeWindow::cellChanged(int row, int column)
+{
+    if (m_filling || (column != 1 && column != 2))
+        return;
+    VolumeScan &scan = row == 0 ? m_first : m_scans[row - 1];
+    const QString text = m_list->item(row, column)->text().trimmed();
+    double value = 0;
+    if (!text.isEmpty() && !readNumber(text, value)) {
+        emit said(tr("%1 is not a number, so nothing was changed.").arg(text));
+    } else {
+        const std::optional<double> given = text.isEmpty() ? std::nullopt : std::optional(column == 1 ? value * timeUnit() : value);
+        (column == 1 ? scan.seconds : scan.newtons) = given;
+        emit curvesChanged();
+    }
+    fillScans();
 }
 
 void VolumeWindow::work(std::function<void()> inBackground, std::function<void()> then)
@@ -370,13 +662,14 @@ void VolumeWindow::work(std::function<void()> inBackground, std::function<void()
 
 void VolumeWindow::measure()
 {
-    if (isBusy() || !m_reference.isValid() || !m_target.isValid())
+    if (isBusy() || !m_reference.isValid() || m_scans.isEmpty())
         return;
     dropResult();
-    auto result = std::make_shared<VolumeResult>();
+    auto results = std::make_shared<QVector<VolumeResult>>();
     m_stage->setText(tr("Measuring"));
-    work([this, result, a = m_reference, b = m_target, s = settings()] {
-        *result = measureVolume(a, b, s, [this](qint64 done, qint64 total, const QString &stage) {
+    work([this, results, first = m_reference, open = m_target, loaded = m_loaded, scans = m_scans, s = settings()] {
+        const VolumeLoad load = [&](int i, QString *why) { return i == loaded ? open : readAgain(scans.at(i).record, why); };
+        *results = measureVolumeSeries(first, int(scans.size()), load, s, [this](qint64 done, qint64 total, const QString &stage) {
             QMetaObject::invokeMethod(this, [this, done, total, stage] {
                 m_stage->setText(total > 0 ? tr("%1: %2 of %3 points").arg(stage, QLocale().toString(done), QLocale().toString(total))
                                            : stage);
@@ -385,35 +678,70 @@ void VolumeWindow::measure()
                 m_progress->setValue(total > 0 ? int(1000 * done / total) : 0);
             });
         }, &m_stop);
-    }, [this, result] {
-        m_result = *result;
-        m_average = averageMovement(m_result);
-        const QString report = volumeReport(m_result);
-        m_report->setText(report);
-        emit said(report);
+    }, [this, results] {
+        m_results = *results;
+        for (int i = 0; i < m_results.size(); i++) {
+            const QString report = volumeReport(m_results.at(i));
+            emit said(m_scans.size() == 1 ? report : tr("%1: %2").arg(m_scans.at(i).record.name, report));
+        }
+        if (m_chosen < 0 || m_chosen >= m_results.size())
+            m_chosen = int(m_results.size()) - 1;
         {
             const QSignalBlocker quiet(m_shown);
             m_shown->setCurrentIndex(0);
         }
-        m_filling = true;
-        const QString before = m_channel->currentText();
-        m_channel->clear();
+        choose(m_chosen);
+        if (m_results.isEmpty()) {
+            m_report->setText(tr("Stopped before anything was measured."));
+            emit said(m_report->text());
+        }
+        emit curvesChanged();
+    });
+}
+
+void VolumeWindow::fillChannels()
+{
+    m_filling = true;
+    const QString before = m_channel->currentText();
+    m_channel->clear();
+    if (m_result.solved > 0)
         for (const VolumeChannelInfo &info : volumeChannels(m_result))
             m_channel->addItem(info.name, int(info.channel));
-        m_channel->setCurrentIndex(std::max(0, m_channel->findText(before)));
-        m_filling = false;
-        showVolumes();
-    });
+    m_channel->setCurrentIndex(std::max(0, m_channel->findText(before.isEmpty() ? m_lastChannel : before)));
+    if (m_channel->count() > 0)
+        m_lastChannel = m_channel->currentText();
+    m_filling = false;
+}
+
+QString VolumeWindow::report() const
+{
+    if (m_results.isEmpty() || m_chosen < 0)
+        return {};
+    if (m_chosen >= m_results.size())
+        return tr("This scan was not reached before the run was stopped.");
+    QString text = volumeReport(m_result);
+    if (m_results.size() > 1) {
+        text = tr("%1: %2").arg(m_scans.at(m_chosen).record.name, text) + QLatin1Char(' ')
+               + tr("The averages in the Plot panel are over the %1 points found in every scan.")
+                     .arg(QLocale().toString(volumeCommonPoints(m_results)));
+    }
+    return text;
 }
 
 void VolumeWindow::save(const QString &path)
 {
-    if (m_result.solved == 0)
+    if (!anythingFound())
         return;
-    const QString why = writeVolumeResult(path, m_result, {QCoreApplication::applicationVersion(),
-                                                           QStringLiteral(SURVIEW_OPENCORR_PIN), m_voxel->value()});
-    const QString said_ = why.isEmpty() ? tr("Saved %1.").arg(QFileInfo(path).fileName()) : why;
-    m_report->setText(volumeReport(m_result) + QLatin1Char(' ') + said_);
+    VolumeProvenance provenance;
+    provenance.applicationVersion = QCoreApplication::applicationVersion();
+    provenance.enginePin = QStringLiteral(SURVIEW_OPENCORR_PIN);
+    provenance.voxelMm = m_voxel->value();
+    QString said_ = tr("Saved %1.").arg(QFileInfo(path).fileName());
+    const QString why = m_results.size() > 1 ? writeVolumeSeries(path, m_results, times(), forces(), provenance, &said_)
+                                             : writeVolumeResult(path, m_results.first(), provenance);
+    if (!why.isEmpty())
+        said_ = why;
+    m_report->setText(report() + QLatin1Char(' ') + said_);
     emit said(said_);
 }
 
@@ -434,13 +762,13 @@ void VolumeWindow::setBox(const VolumeBox &box)
 
 void VolumeWindow::dropResult()
 {
+    m_results.clear();
     m_result = {};
     m_average = {};
     m_report->setText({});
-    m_filling = true;
-    m_channel->clear();
-    m_filling = false;
+    fillChannels();
     showMap();
+    emit curvesChanged();
 }
 
 void VolumeWindow::describe()
@@ -455,7 +783,14 @@ void VolumeWindow::describe()
     m_referenceNote->setText(about(m_reference, tr("The scan to compare with, usually of the unloaded specimen. One TIFF "
                                                     "file holding every slice, or all the slice files at once; they are "
                                                     "put in the order of the numbers in their names.")));
-    m_targetNote->setText(about(m_target, tr("The scan after it was loaded, made with the same scanner settings.")));
+    if (m_scans.isEmpty()) {
+        m_targetNote->setText(tr("The scans after it was loaded, made with the same scanner settings, in the order they were "
+                                 "made. One is enough; of a series, each is compared with the reference."));
+    } else {
+        const VolumeRecord &last = m_scans.at(std::max(0, m_chosen)).record;
+        m_targetNote->setText(tr("%1: %2. %3 values from %4 to %5.").arg(last.name, last.describe(), last.valueType)
+                                  .arg(last.least, 0, 'g', 6).arg(last.most, 0, 'g', 6));
+    }
 
     const VolumeSettings s = settings();
     const VolumeRecord &r = m_reference.record();
@@ -468,8 +803,9 @@ void VolumeWindow::describe()
             plan << tr("%1 points, %2 x %3 x %4, each followed as a cube of %5 voxels a side, the white square in the slices.")
                         .arg(QLocale().toString(grid.points())).arg(grid.count[0]).arg(grid.count[1]).arg(grid.count[2])
                         .arg(2 * s.subsetRadius + 1);
-            if (m_target.isValid())
-                plan << tr("It takes about %1 of memory.").arg(gigabytes(volumeMemory(r, m_target.record())));
+            if (!m_scans.isEmpty())
+                plan << tr("It takes about %1 of memory.").arg(gigabytes(m_scans.size() > 1 ? volumeSeriesMemory(r, s)
+                                                                                           : volumeMemory(r, m_scans.first().record)));
             if (s.strain && s.strainRadius <= 1.5 * s.step)
                 plan << tr("The strain radius reaches too few neighbors to fit strain; make it two grid steps or more.");
         } else {
@@ -494,11 +830,20 @@ void VolumeWindow::updateButtons()
 {
     const bool busy = isBusy();
     m_openReference->setEnabled(!busy);
-    m_openTarget->setEnabled(!busy);
+    m_addScans->setEnabled(!busy);
+    m_list->setEnabled(!busy);
+    m_shown->setEnabled(!busy);
+    m_remove->setEnabled(!busy && m_chosen >= 0);
+    m_through->setVisible(m_scans.size() > 1);
     m_choices->setEnabled(!busy && m_reference.isValid());
-    m_measure->setEnabled(!busy && m_target.isValid() && m_measure->property("possible").toBool());
+    m_measure->setEnabled(!busy && !m_scans.isEmpty() && m_measure->property("possible").toBool());
     m_stopButton->setEnabled(busy);
-    m_save->setEnabled(!busy && m_result.solved > 0);
+    m_save->setEnabled(!busy && anythingFound());
+}
+
+bool VolumeWindow::anythingFound() const
+{
+    return std::any_of(m_results.begin(), m_results.end(), [](const VolumeResult &r) { return r.solved > 0; });
 }
 
 void VolumeWindow::showVolumes()
@@ -513,6 +858,8 @@ void VolumeWindow::showVolumes()
         m_sliders[d]->setRange(0, std::max(0, size[d] - 1));
     m_filling = false;
     describe();
+    fillChannels();
+    m_report->setText(report());
     showMap();
     goTo(m_place);
 }
@@ -529,6 +876,8 @@ void VolumeWindow::goTo(std::array<int, 3> place)
     for (SliceView *view : m_views)
         view->setPlace(place);
     readOut();
+    if (!m_results.isEmpty())
+        m_soon->start();            // those at the chosen place
 }
 
 VolumeChannelInfo VolumeWindow::channel() const
@@ -560,11 +909,15 @@ void VolumeWindow::showMap()
     }
     const std::array<double, 3> taken = m_leaveOut->isChecked() ? m_average : std::array<double, 3>{};
     double least = INFINITY, most = -INFINITY;
-    for (const VolumePoint &point : std::as_const(m_result.points)) {
-        const double value = volumeValue(point, info.channel, taken, m_result.reference.voxelShape);
-        if (std::isfinite(value)) {
-            least = std::min(least, value);
-            most = std::max(most, value);
+    // ⚑ One scale for the whole series, or every scan would look as strained as the last.
+    for (const VolumeResult &result : std::as_const(m_results)) {
+        const std::array<double, 3> own = m_leaveOut->isChecked() ? averageMovement(result) : std::array<double, 3>{};
+        for (const VolumePoint &point : result.points) {
+            const double value = volumeValue(point, info.channel, own, result.reference.voxelShape);
+            if (std::isfinite(value)) {
+                least = std::min(least, value);
+                most = std::max(most, value);
+            }
         }
     }
     if (info.flag) {
@@ -623,6 +976,8 @@ void VolumeWindow::readOut()
                 }
                 if (p->noise >= 0)
                     lines << tr("Noise floor %1 voxels").arg(p->noise, 0, 'g', 2);
+                if (p->steps > 0)
+                    lines << tr("Followed through %1 scans in between").arg(p->steps);
                 lines << tr("Correlation %1%2").arg(p->zncc, 0, 'f', 3).arg(p->recovered ? tr(", on a second try") : QString());
                 if (p->strainFitted) {
                     lines << tr("Strain xx %1, yy %2, zz %3").arg(p->strain[0], 0, 'g', 3).arg(p->strain[1], 0, 'g', 3).arg(p->strain[2], 0, 'g', 3)

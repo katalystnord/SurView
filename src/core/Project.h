@@ -8,6 +8,7 @@
 #include "core/ReferenceUpdate.h"
 #include "core/Roi.h"
 #include "core/Series.h"
+#include "core/VolumeSeries.h"
 
 #include <QString>
 #include <QStringList>
@@ -71,6 +72,9 @@ struct Project
     QVector<Mark> marks;
     QVector<MarkGauge> markGauges;
 
+    // The scans of the inside of a specimen, with their own settings. As the landmarks.
+    VolumeSession volumes;
+
     // The line probe, if one is placed (invalid otherwise), for the same reason.
     LineProbe probe;
 };
@@ -91,6 +95,10 @@ struct ProjectLoad
     // Images that are there and no longer hold the pixels they did when the
     // project was saved.
     QStringList changed;
+
+    // Scans of a volume that are not there now. ⚑ They stay in the list, with the times and
+    // forces typed for them: a disk that is not plugged in is no reason to lose those.
+    QStringList volumesAway;
 
     // The test record the forces come from is not the one it was, for the log.
     QString recordChanged;

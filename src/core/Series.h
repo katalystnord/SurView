@@ -163,6 +163,7 @@ struct Series
     QString unit;
     SeriesAxis axis = SeriesAxis::Frame;
     QVector<SeriesPoint> points;
+    bool scans = false;     // over scans of a volume, not photographs
 
     // How many frames actually produced a reading. Reported rather than left to
     // be counted off the chart: a curve with most of its frames missing looks

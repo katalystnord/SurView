@@ -146,6 +146,31 @@ Project sampleProject(const QString &dir)
                      {QStringLiteral("C7"), Mark::Code, {30.5, 21.5}, 12.5, 7, false},
                      {QStringLiteral("left island"), Mark::Patch, {50, 22}, 18, 0, false}};
     project.markGauges = {{2, 1}};
+    VolumeRecord scan;
+    scan.files = {dir + QStringLiteral("/ct/a1.tif"), dir + QStringLiteral("/ct/a2.tif")};
+    scan.sha256 = QStringLiteral("abc");
+    scan.name = QStringLiteral("a1.tif to a2.tif");
+    scan.x = 40;
+    scan.y = 50;
+    scan.z = 2;
+    scan.valueType = QStringLiteral("16-bit");
+    scan.least = 3;
+    scan.most = 900;
+    scan.voxelMm = 0.004;
+    scan.voxelShape = {1, 1, 2.5};
+    project.volumes.reference = {scan, {}, 0.0};
+    scan.name = QStringLiteral("later");
+    project.volumes.scans = {{scan, 86400.0, 19.5}, {scan, {}, {}}};
+    project.volumes.settings.subsetRadius = 9;
+    project.volumes.settings.step = 11;
+    project.volumes.settings.leastCorrelation = 0.65;
+    project.volumes.settings.secondPass = false;
+    project.volumes.settings.throughScans = false;
+    project.volumes.settings.strain = false;
+    project.volumes.settings.strainRadius = 33;
+    project.volumes.settings.strainMeasure = StrainMeasure::Cauchy;
+    project.volumes.settings.box = {{1, 2, 3}, {4, 5, 6}};
+    project.volumes.voxelMm = 0.0041;
     project.landmarks = {{QStringLiteral("left hole"), 31.25, 118.5},
                          {QStringLiteral("corner"), 170.0, 4.0}};
 
@@ -287,6 +312,32 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QCOMPARE(loaded.project.markGauges.size(), 1);
     QCOMPARE(loaded.project.markGauges.first().a, 2);
     QCOMPARE(loaded.project.markGauges.first().b, 1);
+    const VolumeSession &volumes = loaded.project.volumes, &were = saved.volumes;
+    QCOMPARE(volumes.scans.size(), 2);
+    for (const auto &[now, was] : {std::pair{&volumes.reference, &were.reference}, {&volumes.scans.at(0), &were.scans.at(0)},
+                                   {&volumes.scans.at(1), &were.scans.at(1)}}) {
+        QCOMPARE(now->record.files, was->record.files);
+        QCOMPARE(now->record.name, was->record.name);
+        QCOMPARE(now->record.sha256, was->record.sha256);
+        QVERIFY(now->record.x == 40 && now->record.y == 50 && now->record.z == 2);
+        QCOMPARE(now->record.valueType, was->record.valueType);
+        QVERIFY(now->record.least == 3 && now->record.most == 900);
+        QCOMPARE(now->record.voxelMm, 0.004);
+        QCOMPARE(now->record.voxelShape, was->record.voxelShape);
+        // no time and time zero are two things
+        QCOMPARE(now->seconds, was->seconds);
+        QCOMPARE(now->newtons, was->newtons);
+    }
+    QCOMPARE(volumes.settings.subsetRadius, 9);
+    QCOMPARE(volumes.settings.step, 11);
+    QCOMPARE(volumes.settings.leastCorrelation, 0.65);
+    QVERIFY(!volumes.settings.secondPass && !volumes.settings.throughScans && !volumes.settings.strain);
+    QCOMPARE(volumes.settings.strainRadius, 33.0);
+    QVERIFY(volumes.settings.strainMeasure == StrainMeasure::Cauchy);
+    QVERIFY(volumes.settings.box == were.settings.box);
+    QCOMPARE(volumes.voxelMm, 0.0041);
+    // the files are not there, which costs none of what was typed
+    QCOMPARE(loaded.volumesAway.size(), 3);
     for (int i = 0; i < 2; i++) {
         QCOMPARE(loaded.project.landmarks.at(i).name, saved.landmarks.at(i).name);
         QCOMPARE(loaded.project.landmarks.at(i).x, saved.landmarks.at(i).x);

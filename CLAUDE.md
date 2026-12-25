@@ -1221,6 +1221,14 @@ workspace has a third direction. Manual chapter 20.
 - **A specimen turned beyond about 15 degrees** (`core/TurnSearch.h`): a few cubes looked
   for turned every way. ⚑ It gives a start, never an answer, and is believed only if the
   neighbors agree. ⚑ A point is held against its neighbors with their slopes.
+- **A series** (`core/VolumeSeries.h`; one pair is solved in `core/VolumePair.h`): every scan
+  against the FIRST wherever that works, so nothing adds up; else through as few scans in
+  between as will do, marked by `steps`. ⚑ Which of two answers is kept goes by the noise
+  floor, never the correlation: a short step always correlates better. ⚑ A curve's average is
+  over the points found in every scan. One color scale for all scans. A project keeps the
+  list by the hashes already made, held against the files when they are measured.
+- ⚑ **The noise floor takes what is left for noise of single voxels**; where the material
+  itself changed it is 7 to 20 times too small.
 - **Voxels that are not cubes**: places and movements are put on one scale, the side
   along x, before strain is fitted. Counted in voxels, a turn alone reads as strain.
 

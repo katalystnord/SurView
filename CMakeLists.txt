@@ -85,6 +85,7 @@ if(SURVIEW_SANITIZE)
     add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all
                         -fno-omit-frame-pointer -g -O1)
     add_link_options(-fsanitize=address,undefined)
+    add_compile_definitions(SURVIEW_MEMORY_CHECKED)
 endif()
 
 # Optimized unless asked otherwise. CMake's own default is no optimization at

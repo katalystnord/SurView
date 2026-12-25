@@ -571,6 +571,7 @@ QString seriesCsv(const Series &series)
     out << "# " << series.name << '\n';
     out << "# unit: " << series.unit << '\n';
     out << (along ? "# a blank value is a place on the line the field could not be read, not a zero\n"
+                  : series.scans ? "# a blank value is a scan that could not be read, not a zero\n"
                   : "# a blank value is a frame that could not be read, not a zero\n");
     // A column only where there is something to put in it. Beside the frame and
     // not instead of it, whichever the curve is drawn against.
@@ -588,7 +589,7 @@ QString seriesCsv(const Series &series)
     if (along)
         out << "distance_px,value\n";
     else
-        out << "frame," << (timed ? "time_s," : "") << (forced ? "force_N," : "") << "value\n";
+        out << (series.scans ? "scan," : "frame,") << (timed ? "time_s," : "") << (forced ? "force_N," : "") << "value\n";
     for (const SeriesPoint &point : series.points) {
         if (along)
             out << QString::number(point.distance, 'g', 9);

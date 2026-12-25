@@ -102,6 +102,63 @@ Resolved resolve(const QDir &base, const QJsonObject &entry)
     return out;
 }
 
+// ⚑ By the hash of the scan as it was read, not made anew: a series can be hundreds of
+// gigabytes. It is held against the files when they are next measured.
+QJsonObject scanEntry(const QDir &base, const VolumeScan &scan)
+{
+    const VolumeRecord &r = scan.record;
+    QJsonObject entry;
+    QJsonArray files;
+    for (const QString &file : r.files)
+        files.append(storedPath(base, QFileInfo(file).absoluteFilePath()));
+    entry[QStringLiteral("files")] = files;
+    entry[QStringLiteral("sha256")] = r.sha256;
+    entry[QStringLiteral("name")] = r.name;
+    entry[QStringLiteral("size")] = QJsonArray{r.x, r.y, r.z};
+    entry[QStringLiteral("values")] = r.valueType;
+    entry[QStringLiteral("range")] = QJsonArray{r.least, r.most};
+    if (r.voxelMm > 0)
+        entry[QStringLiteral("voxelMm")] = r.voxelMm;
+    entry[QStringLiteral("voxelShape")] = QJsonArray{r.voxelShape[0], r.voxelShape[1], r.voxelShape[2]};
+    if (scan.seconds)
+        entry[QStringLiteral("seconds")] = *scan.seconds;
+    if (scan.newtons)
+        entry[QStringLiteral("newtons")] = *scan.newtons;
+    return entry;
+}
+
+VolumeScan readScan(const QDir &base, const QJsonObject &entry, QStringList &away)
+{
+    VolumeScan scan;
+    VolumeRecord &r = scan.record;
+    bool there = true;
+    for (const QJsonValue &file : entry[QStringLiteral("files")].toArray()) {
+        const QString stored = file.toString();
+        r.files << (QDir::isAbsolutePath(stored) ? stored : QDir::cleanPath(base.absoluteFilePath(stored)));
+        there = there && QFileInfo::exists(r.files.last());
+    }
+    r.sha256 = entry[QStringLiteral("sha256")].toString();
+    r.name = entry[QStringLiteral("name")].toString();
+    const QJsonArray size = entry[QStringLiteral("size")].toArray(), range = entry[QStringLiteral("range")].toArray(),
+                     shape = entry[QStringLiteral("voxelShape")].toArray();
+    r.x = size.at(0).toInt();
+    r.y = size.at(1).toInt();
+    r.z = size.at(2).toInt();
+    r.valueType = entry[QStringLiteral("values")].toString();
+    r.least = range.at(0).toDouble();
+    r.most = range.at(1).toDouble();
+    r.voxelMm = entry[QStringLiteral("voxelMm")].toDouble();
+    for (int d = 0; d < 3; d++)
+        r.voxelShape[size_t(d)] = shape.at(d).toDouble(1.0);
+    if (entry.contains(QStringLiteral("seconds")))
+        scan.seconds = entry[QStringLiteral("seconds")].toDouble();
+    if (entry.contains(QStringLiteral("newtons")))
+        scan.newtons = entry[QStringLiteral("newtons")].toDouble();
+    if (!there && !r.files.isEmpty())
+        away << r.name;
+    return scan;
+}
+
 }  // namespace
 
 QString saveProject(const QString &path, const Project &project)
@@ -249,6 +306,33 @@ QString saveProject(const QString &path, const Project &project)
         markGauges.append(QJsonArray{gauge.a, gauge.b});
     if (!markGauges.isEmpty())
         root[QStringLiteral("markLengths")] = markGauges;
+
+    if (!project.volumes.isEmpty()) {
+        const VolumeSettings &s = project.volumes.settings;
+        QJsonObject volumes;
+        if (project.volumes.reference.record.isValid())
+            volumes[QStringLiteral("reference")] = scanEntry(base, project.volumes.reference);
+        QJsonArray scans;
+        for (const VolumeScan &scan : project.volumes.scans)
+            scans.append(scanEntry(base, scan));
+        volumes[QStringLiteral("scans")] = scans;
+        volumes[QStringLiteral("subsetRadius")] = s.subsetRadius;
+        volumes[QStringLiteral("step")] = s.step;
+        volumes[QStringLiteral("leastCorrelation")] = s.leastCorrelation;
+        volumes[QStringLiteral("secondPass")] = s.secondPass;
+        volumes[QStringLiteral("throughScans")] = s.throughScans;
+        volumes[QStringLiteral("strain")] = s.strain;
+        volumes[QStringLiteral("strainRadius")] = s.strainRadius;
+        volumes[QStringLiteral("strainMeasure")] = s.strainMeasure == StrainMeasure::GreenLagrange
+                                                       ? QStringLiteral("green_lagrange") : QStringLiteral("cauchy");
+        if (s.box.isValid()) {
+            volumes[QStringLiteral("box")] = QJsonArray{s.box.from[0], s.box.from[1], s.box.from[2],
+                                                        s.box.to[0], s.box.to[1], s.box.to[2]};
+        }
+        if (project.volumes.voxelMm > 0)
+            volumes[QStringLiteral("voxelMm")] = project.volumes.voxelMm;
+        root[QStringLiteral("volumes")] = volumes;
+    }
 
     QJsonArray gauges;
     for (const Extensometer &gauge : project.extensometers) {
@@ -472,6 +556,31 @@ ProjectLoad loadProject(const QString &path)
     }
     for (const QJsonValue &value : root[QStringLiteral("markLengths")].toArray())
         out.project.markGauges.append({value.toArray().at(0).toInt(-1), value.toArray().at(1).toInt(-1)});
+
+    if (const QJsonObject volumes = root[QStringLiteral("volumes")].toObject(); !volumes.isEmpty()) {
+        VolumeSession &session = out.project.volumes;
+        if (volumes.contains(QStringLiteral("reference")))
+            session.reference = readScan(base, volumes[QStringLiteral("reference")].toObject(), out.volumesAway);
+        for (const QJsonValue &scan : volumes[QStringLiteral("scans")].toArray())
+            session.scans << readScan(base, scan.toObject(), out.volumesAway);
+        VolumeSettings &s = session.settings;
+        s.subsetRadius = volumes[QStringLiteral("subsetRadius")].toInt(s.subsetRadius);
+        s.step = volumes[QStringLiteral("step")].toInt(s.step);
+        s.leastCorrelation = volumes[QStringLiteral("leastCorrelation")].toDouble(s.leastCorrelation);
+        s.secondPass = volumes[QStringLiteral("secondPass")].toBool(s.secondPass);
+        s.throughScans = volumes[QStringLiteral("throughScans")].toBool(s.throughScans);
+        s.strain = volumes[QStringLiteral("strain")].toBool(s.strain);
+        s.strainRadius = volumes[QStringLiteral("strainRadius")].toDouble(s.strainRadius);
+        s.strainMeasure = volumes[QStringLiteral("strainMeasure")].toString() == QLatin1String("cauchy")
+                              ? StrainMeasure::Cauchy : StrainMeasure::GreenLagrange;
+        if (const QJsonArray box = volumes[QStringLiteral("box")].toArray(); box.size() == 6) {
+            for (int d = 0; d < 3; d++) {
+                s.box.from[size_t(d)] = box.at(d).toInt();
+                s.box.to[size_t(d)] = box.at(d + 3).toInt();
+            }
+        }
+        session.voxelMm = std::max(0.0, volumes[QStringLiteral("voxelMm")].toDouble());
+    }
 
     const QJsonArray gauges = root[QStringLiteral("extensometers")].toArray();
     for (const QJsonValue &value : gauges) {

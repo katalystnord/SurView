@@ -587,6 +587,7 @@ private:
     VolumeWindow *m_volumes = nullptr;
     // Made when first asked for, by the menu or by a project that has marks.
     MarksWindow *marksWindow();
+    VolumeWindow *volumeWindow();
     void updateMarks();         // the project's photographs, for the marks window
     void updateMarkCurves();    // its curves, on the Plot panel
     MarksWindow *m_marks = nullptr;

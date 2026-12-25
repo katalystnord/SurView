@@ -1,9 +1,13 @@
 #include "core/VolumeExport.h"
 
+#include "core/FieldExport.h"
+
+#include <QDir>
 #include <QFileInfo>
 #include <QObject>
 
 #include <vtkCellType.h>
+#include <vtkDoubleArray.h>
 #include <vtkErrorCode.h>
 #include <vtkFieldData.h>
 #include <vtkFloatArray.h>
@@ -83,6 +87,13 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
     grid->SetPoints(places);
     grid->GetPointData()->AddArray(solved);
     grid->GetPointData()->AddArray(recovered);
+    if (result.inSeries) {
+        vtkNew<vtkIntArray> steps;
+        steps->SetName("scans_between");
+        for (const VolumePoint &p : result.points)
+            steps->InsertNextValue(p.steps);
+        grid->GetPointData()->AddArray(steps);
+    }
 
     const auto &n = result.grid.count;
     for (int k = 0; k + 1 < n[2]; k++) {
@@ -125,6 +136,26 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
         number<vtkFloatArray>(grid, "mm_per_voxel", {float(provenance.voxelMm)});
     if (const auto &shape = result.reference.voxelShape; !result.reference.cubes())
         number<vtkFloatArray>(grid, "voxel_shape", {float(shape[0]), float(shape[1]), float(shape[2])});
+    if (provenance.scan > 0) {
+        number<vtkIntArray>(grid, "scan_number", {provenance.scan});
+        state(grid, "followed_through",
+              s.throughScans ? QObject::tr("scans_between counts the scans a point was followed through: 0 is measured "
+                                           "against the first scan itself. Above 0 the movements were added, and "
+                                           "displacement_noise_floor counts the errors of each.")
+                             : QObject::tr("Every point was measured against the first scan itself."));
+        if (provenance.time.known) {
+            number<vtkDoubleArray>(grid, "frame_time_s", {provenance.time.seconds});
+            state(grid, "frame_time_source", QStringLiteral("typed"));
+        }
+        if (provenance.force.known) {
+            number<vtkDoubleArray>(grid, "frame_force_N", {provenance.force.newtons});
+            state(grid, "frame_force_source", QStringLiteral("typed"));
+        }
+        if (provenance.referenceForce.known) {
+            number<vtkDoubleArray>(grid, "reference_force_N", {provenance.referenceForce.newtons});
+            state(grid, "reference_force_source", QStringLiteral("typed"));
+        }
+    }
     if (s.strain) {
         state(grid, "strain_measure", s.strainMeasure == StrainMeasure::GreenLagrange
                                           ? QStringLiteral("green_lagrange") : QStringLiteral("cauchy"));
@@ -144,4 +175,40 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
             name, QString::fromLatin1(vtkErrorCode::GetStringFromErrorCode(writer->GetErrorCode())));
     }
     return {};
+}
+
+QString writeVolumeSeries(const QString &path, const QVector<VolumeResult> &results, const FrameTimes &times,
+                          const FrameForces &forces, const VolumeProvenance &provenance, QString *said)
+{
+    const QFileInfo whole(path);
+    QVector<int> which;
+    for (int i = 0; i < results.size(); i++)
+        if (results.at(i).solved > 0)
+            which << i;
+    if (which.isEmpty())
+        return QObject::tr("There is no measurement to write.");
+    const bool inSeconds = times.frames.size() == results.size() && times.usableAsAxis();
+    const int digits = std::max(2, int(QString::number(results.size()).size()));
+    QVector<SeriesFile> files;
+    for (int i : which) {
+        VolumeProvenance own = provenance;
+        own.scan = i + 1;
+        own.time = times.frames.value(i);
+        own.force = forces.frames.value(i);
+        own.referenceForce = forces.reference;
+        // padded, or a program that sorts by name puts 10 before 2
+        const QString name = QStringLiteral("%1_%2.vtu").arg(whole.completeBaseName()).arg(i + 1, digits, 10, QLatin1Char('0'));
+        const QString why = writeVolumeResult(whole.dir().filePath(name), results.at(i), own);
+        if (!why.isEmpty())
+            return why;
+        files << SeriesFile{name, inSeconds ? times.frames.at(i).seconds : double(i + 1)};
+    }
+    const QString axis = inSeconds ? QObject::tr("Its time axis is in seconds. %1").arg(times.statement)
+                                   : QObject::tr("Its time axis is the scan's number, since not every scan has a time that "
+                                                 "is later than the last.");
+    if (said) {
+        *said = QObject::tr("Saved %1 scans, %2 to %3. %4 opens them in ParaView as one film. %5")
+                    .arg(files.size()).arg(files.first().fileName, files.last().fileName, whole.fileName(), axis);
+    }
+    return writeSeriesPvd(path, files, axis);
 }

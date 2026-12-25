@@ -1,0 +1,61 @@
+#pragma once
+
+#include "core/VolumeCorrelation.h"
+
+#include "opencorr.h"
+
+#include <array>
+#include <atomic>
+#include <functional>
+#include <optional>
+#include <vector>
+
+// One volume against another, for the points of a grid: what a run of two scans does
+// once, and a run of a series (VolumeSeries.h) once or more for each scan. Shares the
+// engine's points between those two files; nothing else should need it.
+
+struct VolumePair
+{
+    // Where each point of the grid stands in the first of the two volumes, between
+    // voxels where it was itself followed there, and whether that is known at all.
+    std::vector<opencorr::POI3D> places;
+    std::vector<char> there;
+    // How far each is thought to have moved, tried where nothing better was found.
+    // Empty, or one for each point.
+    std::vector<std::optional<opencorr::DeformationVector3D>> starts;
+    bool turns = true;      // whether to look for it turned, where most is lost
+};
+
+struct VolumePairResult
+{
+    std::vector<opencorr::POI3D> pois;      // zncc negative where there is no answer
+    std::vector<char> recovered;
+    std::vector<char> contradicted;
+    std::array<int, 3> shift{};
+    bool turned = false;
+};
+
+// Throws what the engine throws.
+VolumePairResult solvePair(const Volume &first, const Volume &second, const VolumePair &pair, const VolumeGrid &grid,
+                           const VolumeSettings &settings, const VolumeProgress &progress, const std::atomic<bool> *stop);
+
+bool measured(const opencorr::POI3D &poi, double least);
+
+// How `start` reads at another place, by its slopes.
+opencorr::DeformationVector3D carried(const opencorr::DeformationVector3D &start, float x, float y, float z);
+
+// The movement to one volume and then on to another, with the slopes of both.
+opencorr::DeformationVector3D onward(const opencorr::DeformationVector3D &first, const opencorr::DeformationVector3D &then);
+
+std::vector<char> againstNeighbors(const std::vector<opencorr::POI3D> &pois, const VolumeGrid &grid, int radius,
+                                   double least);
+
+// The grid's own places, each there.
+VolumePair onGrid(const VolumeGrid &grid);
+
+// What a run states, from what was found for each point of the grid: strain is fitted
+// here, on the movements given, at the places they are given for. `steps` and `noise`
+// may be empty: then every point was measured directly, and the noise is worked out.
+void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResult &found,
+                  const std::vector<int> &steps, const std::vector<float> &noise,
+                  const std::atomic<bool> *stop);

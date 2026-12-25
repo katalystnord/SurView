@@ -618,6 +618,8 @@ private slots:
         for (const std::array<int, 3> &out : {std::array<int, 3>{1, 5, 5}, {7, 5, 5}, {4, 1, 5}, {4, 8, 5}, {4, 5, 1}, {4, 5, 9}})
             QCOMPARE(volumeNoise(v, out[0], out[1], out[2], 1, 0.9), -1.0);
         QCOMPARE(volumeNoise(v, 4, 5, 5, 1, 0.0), -1.0);
+        // two cubes alike to the last digit a float holds are no perfect measurement
+        QVERIFY(volumeNoise(v, 4, 5, 5, 2, 1.0) > 0);
     }
 
     void the_memory_stated_counts_both_volumes_and_what_is_made_of_them()
