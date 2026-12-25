@@ -1006,6 +1006,12 @@ void TestSeries::every_corner_of_a_cell_is_required_for_any_channel()
                  qPrintable(QStringLiteral("strain read with its corner at (%1, %2) unfitted")
                                 .arg(corner.x()).arg(corner.y())));
         QVERIFY(sampleChannelAt(field, FieldChannel::DisplacementX, 15.0, 5.0, value));
+        // just off the grid on each of its four sides, the other coordinate well on it
+        const double right = field.originX + (field.gridColumns - 1) * field.step;
+        const double bottom = field.originY + (field.gridRows - 1) * field.step;
+        for (const QPointF &off : {QPointF(right + 0.5, 5.0), QPointF(15.0, bottom + 0.5),
+                                   QPointF(field.originX - 0.5, 5.0), QPointF(15.0, field.originY - 0.5)})
+            QVERIFY(!sampleChannelAt(field, FieldChannel::DisplacementX, off.x(), off.y(), value));
     }
 }
 

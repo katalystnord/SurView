@@ -87,6 +87,7 @@ private slots:
         QVERIFY(landmarkProblem({}, -1, {n, 239, 159}, kImage).isEmpty());
         // Past the height but not the width, and the other way.
         QVERIFY(!landmarkProblem({}, -1, {n, 100, 200}, kImage).isEmpty());
+        QVERIFY(!landmarkProblem({}, -1, {n, 100, 159.5}, kImage).isEmpty());
         QVERIFY(!landmarkProblem({}, -1, {n, 239.5, 10}, kImage).isEmpty());
         QVERIFY(!landmarkProblem({}, -1, {n, -1, 10}, kImage).isEmpty());
         QVERIFY(!landmarkProblem({}, -1, {n, 10, -1}, kImage).isEmpty());
