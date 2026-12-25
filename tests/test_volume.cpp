@@ -10,7 +10,12 @@
 // noticed. For .emd files and voxels that are not cubes (2026-12-25): [n_m] taken for
 // nanometers; a tilt series let through; the quantity shown ignored; one plane read for
 // all; two axes swapped; places, or movements, left in voxels before strain; two voxel
-// sizes not remarked on. Not checked: axes of one file in different units.
+// sizes not remarked on. For turns (2026-12-25): no search; a neighbor's word without its
+// slope; turns made, or measured, in voxels; the cube turned the other way; its score not
+// scaled by what lies under it; the window's origin forgotten; a cube believed alone.
+// Not caught: following from neighbor to neighbor without slopes, since the second
+// tries make it good. Not checked: axes of one file in different units.
+#include "core/TurnSearch.h"
 #include "core/VolumeCorrelation.h"
 #include "core/VolumeExport.h"
 #include "volume_scans.h"
@@ -31,6 +36,14 @@
 #include <opencv2/imgcodecs.hpp>
 
 namespace {
+
+cv::Matx33d turned(Place axis, double degrees)
+{
+    const double t = degrees * M_PI / 180, n = std::hypot(axis[0], axis[1], axis[2]);
+    const double x = axis[0] / n, y = axis[1] / n, z = axis[2] / n;
+    const cv::Matx33d k(0, -z, y, z, 0, -x, -y, x, 0);
+    return cv::Matx33d::eye() + std::sin(t) * k + (1 - std::cos(t)) * (k * k);
+}
 
 QString fixture(const char *name)
 {
@@ -294,6 +307,142 @@ private slots:
         one.solved = true;
         one.w = 1;
         QCOMPARE(volumeValue(one, VolumeChannel::Movement, {}, {1, 1, flat}), flat);
+    }
+
+    // No cube is recognized where it is looked for only as it stood.
+    void a_specimen_put_back_far_turned_is_found_and_its_turn_is_said()
+    {
+        const SimulatedMaterial material(7, 4.5, 7);
+        const Place axis{0.26, -0.33, 0.907};       // along no axis of the scan
+        const cv::Matx33d turn = turned(axis, 30);
+        const Volume before = scan(material, {96, 90, 84}), after = scan(material, {96, 90, 84}, [&](Place p) {
+            const cv::Vec3d q = turn.t() * cv::Vec3d(p[0] - 50.5, p[1] - 43, p[2] - 44);
+            return Place{q[0] + 48, q[1] + 45, q[2] + 42};
+        });
+        VolumeSettings s = settings();
+        s.subsetRadius = 12;
+        s.step = 11;
+        s.strainRadius = 30;
+        const VolumeResult r = measureVolume(before, after, s);
+        int there = 0, right = 0;
+        for (const VolumePoint &p : r.points) {
+            const cv::Vec3d q = turn * cv::Vec3d(p.x - 48, p.y - 45, p.z - 42) + cv::Vec3d(50.5, 43, 44);
+            const double m = s.subsetRadius * 1.4 + 3;
+            if (!(q[0] > m && q[1] > m && q[2] > m && q[0] < 95 - m && q[1] < 89 - m && q[2] < 83 - m))
+                continue;
+            there++;
+            right += p.solved && std::hypot(p.x + p.u - q[0], p.y + p.v - q[1], p.z + p.w - q[2]) < 0.05;
+        }
+        QVERIFY(there > 30);
+        QVERIFY2(right > 0.95 * there, qPrintable(QStringLiteral("%1 of %2; %3").arg(right).arg(there).arg(volumeReport(r))));
+        QVERIFY2(std::abs(r.turnDegrees - 30) < 0.5, qPrintable(QString::number(r.turnDegrees)));
+        QVERIFY2(volumeReport(r).contains(QStringLiteral("turned by about 30")), qPrintable(volumeReport(r)));
+        for (const VolumePoint &p : r.points)
+            if (p.strainFitted)
+                for (float e : p.strain)
+                    QVERIFY(std::abs(e) < 0.005);
+
+        s.secondPass = false;
+        QVERIFY(measureVolume(before, after, s).solved < 0.2 * there);
+    }
+
+    void a_turn_is_told_from_a_stretch_and_on_the_materials_own_scale()
+    {
+        const cv::Matx33d turn = turned({1, 0, 0}, 20), stretch = cv::Matx33d::diag({1.1, 0.97, 1.02});
+        const cv::Matx33d f = turn * stretch;
+        const std::array<double, 3> shape{1, 1, 2.5};
+        std::array<std::array<double, 3>, 3> slope;
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+                slope[size_t(i)][size_t(j)] = f(i, j) * shape[size_t(j)] / shape[size_t(i)] - (i == j);
+        QVERIFY(std::abs(turnOf(slope, shape) - 20) < 1e-6);
+        QVERIFY(turnOf({}, shape) < 1e-6);
+    }
+
+    // Far from the volume's corner, and with stronger contrast elsewhere in sight, which
+    // an unscaled correlation goes for.
+    void a_cube_is_found_turned_in_voxels_that_are_not_cubes()
+    {
+        const SimulatedMaterial material(7, 10, 16);
+        const double flat = 4;
+        const cv::Matx33d turn = turned({1, 0.2, 0}, 28);
+        const auto make = [&](const std::function<cv::Vec3d(cv::Vec3d)> &from) {
+            Volume volume = Volume::of(72, 160, 54, {});
+#pragma omp parallel for
+            for (int z = 0; z < 54; z++)
+                for (int y = 0; y < 160; y++)
+                    for (int x = 0; x < 72; x++) {
+                        const cv::Vec3d q = from({double(x), double(y), z * flat});
+                        const double stronger = 1 + 9 / (1 + std::exp(-(q[1] - 124)));
+                        volume.set(x, y, z, float(1000 + stronger * (material.at(q[0], q[1], q[2]) - 1000)));
+                    }
+            return volume;
+        };
+        Volume before = make([](cv::Vec3d p) { return p; });
+        const Volume after = make([&](cv::Vec3d p) {
+            const cv::Vec3d q = turn.t() * (p - cv::Vec3d(39, 98, 28 * flat));
+            return cv::Vec3d(q + cv::Vec3d(36, 100, 27 * flat));
+        });
+        before.setVoxel(0, {1, 1, flat});
+        const auto start = findTurned(before, after, {36, 100, 27}, {}, 10, 4);
+        QVERIFY(start.has_value());
+        QVERIFY(std::abs(start->shift[0] - 3) < 0.05 && std::abs(start->shift[1] + 2) < 0.05
+                && std::abs(start->shift[2] - 1) < 0.05);
+        QVERIFY(std::abs(turnOf(start->slope, {1, 1, flat}) - 28) < 0.2);
+    }
+
+    // One cube that matches perfectly, and nothing around it that does.
+    void a_cube_found_turned_is_not_believed_when_its_neighbors_disagree()
+    {
+        const SimulatedMaterial same(7, 4.5, 7), other(8, 4.5, 7), third(9, 4.5, 7);
+        VolumeSettings s = settings();
+        s.step = 13;
+        const std::array<int, 3> at{36, 33, 30};     // the middle one of 27, looked for first
+        s.box = {{23, 20, 17}, {49, 46, 43}};
+        QCOMPARE(volumeGrid(kSize[0], kSize[1], kSize[2], s).points(), 27);
+        const cv::Vec3d c(at[0], at[1], at[2]);
+        const cv::Matx33d turn = turned({0.3, 1, -0.5}, 30);
+        const auto make = [&](const SimulatedMaterial &around, const cv::Matx33d &back) {
+            Volume volume = Volume::of(kSize[0], kSize[1], kSize[2], {});
+#pragma omp parallel for
+            for (int z = 0; z < kSize[2]; z++)
+                for (int y = 0; y < kSize[1]; y++)
+                    for (int x = 0; x < kSize[0]; x++) {
+                        const cv::Vec3d d = cv::Vec3d(x, y, z) - c, q = back * d + c;
+                        volume.set(x, y, z, float(cv::norm(d) < 14.5 ? same.at(q[0], q[1], q[2]) : around.at(x, y, z)));
+                    }
+            return volume;
+        };
+        const Volume before = make(other, cv::Matx33d::eye()), after = make(third, turn.t());
+        QVERIFY(findTurned(before, after, at, {}, s.subsetRadius, 4).has_value());
+        const VolumeResult r = measureVolume(before, after, s);
+        QCOMPARE(r.turnDegrees, 0.0);
+        QCOMPARE(r.solved, 0);
+    }
+
+    void two_volumes_that_show_different_things_stay_unmeasured_whatever_turns_are_tried()
+    {
+        const Volume one = scan(SimulatedMaterial(7), kSize), other = scan(SimulatedMaterial(8), kSize);
+        const VolumeResult r = measureVolume(one, other, settings());
+        QVERIFY2(r.solved < 0.02 * double(r.points.size()), qPrintable(volumeReport(r)));
+        QCOMPARE(r.turnDegrees, 0.0);
+    }
+
+    // From point to point the movement grows by more than half a radius, and
+    // beside the edge the neighbors all lie to one side.
+    void a_large_stretch_does_not_set_aside_the_points_at_the_edge()
+    {
+        const SimulatedMaterial material(7, 7, 16);
+        const Volume before = scan(material, {150, 60, 56}), after = scan(material, {150, 60, 56}, [](Place p) {
+            return Place{75 + (p[0] - 75) / 1.18, p[1], p[2]};
+        });
+        VolumeSettings s = settings();
+        s.step = 25;
+        s.strain = false;
+        s.box = {{25, 0, 0}, {125, 59, 55}};
+        const VolumeResult r = measureVolume(before, after, s);
+        QCOMPARE(r.contradicted, 0);
+        QCOMPARE(r.solved, int(r.points.size()));
     }
 
     void two_scans_whose_files_give_other_voxel_sizes_are_said_to_read_as_strain()

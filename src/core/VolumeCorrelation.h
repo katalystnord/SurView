@@ -95,6 +95,9 @@ struct VolumeResult
     // correlates there. A point more than half a subset radius from where most of
     // the points right around it went is tried again, and set aside if it stays.
     int contradicted = 0;
+    // Where most of the specimen was found only by trying turns (TurnSearch.h), how far
+    // it is turned on average. 0 where that was not needed, or found nothing.
+    double turnDegrees = 0;
     double seconds = 0;
 
     int index(int i, int j, int k) const { return (k * grid.count[1] + j) * grid.count[0] + i; }

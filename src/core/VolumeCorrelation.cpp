@@ -2,6 +2,7 @@
 
 #include "core/PoiGrid.h"
 #include "core/Recovery.h"
+#include "core/TurnSearch.h"
 
 #include "opencorr.h"
 
@@ -12,6 +13,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
+#include <unordered_map>
 
 using namespace opencorr;
 
@@ -20,6 +23,7 @@ namespace {
 constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
 constexpr size_t kPointsAtOnce = 512;
 constexpr int kStrainPoints = 10;
+constexpr int kTurnSeeds = 4;
 
 
 // Each voxel the mean of a cube of `by`.
@@ -77,7 +81,12 @@ std::array<int, 3> wholeShift(const Volume &reference, const Volume &target, con
 bool measured(const POI3D &poi, double least);
 
 // Which points went somewhere else than the points right around them: more than
-// half a subset radius from the median of the up to 26, in any direction.
+// half a subset radius from the median of where the up to 26 say it should have
+// gone, in any direction.
+//
+// ⚑ Each neighbor says so with its own slope. Compared with how far they went
+// themselves, a right point at the edge of a specimen stretched by a fifth was set
+// aside: all its neighbors lie to one side.
 //
 // ⚑ Whatever their correlation: a wrong place has been seen to correlate at 0.83.
 // The median, because one more wrong point must not move it, and because at the
@@ -102,9 +111,11 @@ std::vector<char> againstNeighbors(const std::vector<POI3D> &pois, const VolumeG
                             const POI3D &there = pois[index(a, b, c)];
                             if ((a == i && b == j && c == k) || !measured(there, least))
                                 continue;
-                            around[0][size_t(count)] = there.deformation.u;
-                            around[1][size_t(count)] = there.deformation.v;
-                            around[2][size_t(count)] = there.deformation.w;
+                            const auto &d = there.deformation;
+                            const float x = here.x - there.x, y = here.y - there.y, z = here.z - there.z;
+                            around[0][size_t(count)] = d.u + d.ux * x + d.uy * y + d.uz * z;
+                            around[1][size_t(count)] = d.v + d.vx * x + d.vy * y + d.vz * z;
+                            around[2][size_t(count)] = d.w + d.wx * x + d.wy * y + d.wz * z;
                             count++;
                         }
                     }
@@ -127,6 +138,160 @@ bool measured(const POI3D &poi, double least)
 {
     return std::isfinite(poi.result.zncc) && poi.result.zncc > 0.f && poi.result.zncc >= float(least)
            && std::isfinite(poi.deformation.u) && std::isfinite(poi.deformation.v) && std::isfinite(poi.deformation.w);
+}
+
+// A point to look for turned: with structure in its cube, in the middle of what is
+// lost at first, and then far from those looked for before.
+std::optional<size_t> nextSeed(const Volume &reference, const std::vector<POI3D> &pois, const VolumeGrid &grid, int radius,
+                               const std::vector<size_t> &tried, const std::function<bool(size_t)> &found)
+{
+    std::vector<size_t> lost;
+    for (size_t i = 0; i < pois.size(); i++)
+        if (!found(i))
+            lost.push_back(i);
+    const size_t every = std::max<size_t>(1, lost.size() / 4000);
+    std::vector<std::pair<double, size_t>> structure(lost.size() / every);
+    const int skip = std::max(1, radius / 4);
+#pragma omp parallel for
+    for (size_t n = 0; n < structure.size(); n++) {
+        const POI3D &p = pois[lost[n * every]];
+        double sum = 0, squares = 0, count = 0;
+        for (int z = int(p.z) - radius; z <= int(p.z) + radius; z += skip)
+            for (int y = int(p.y) - radius; y <= int(p.y) + radius; y += skip)
+                for (int x = int(p.x) - radius; x <= int(p.x) + radius; x += skip) {
+                    const double v = reference.at(x, y, z);
+                    sum += v;
+                    squares += v * v;
+                    count++;
+                }
+        structure[n] = {squares / count - sum / count * sum / count, lost[n * every]};
+    }
+    if (structure.empty())
+        return {};
+    std::sort(structure.begin(), structure.end());
+    const double enough = 0.25 * structure[structure.size() * 9 / 10].first;
+    const auto apart = [&](size_t i, const std::array<double, 3> &q) {
+        return std::hypot(pois[i].x - q[0], pois[i].y - q[1], pois[i].z - q[2]);
+    };
+    std::array<double, 3> middle;
+    for (size_t d = 0; d < 3; d++)
+        middle[d] = grid.first[d] + 0.5 * (grid.count[d] - 1) * grid.step;
+    std::optional<size_t> best;
+    double most = -std::numeric_limits<double>::infinity();
+    for (const auto &[spread, i] : structure) {
+        if (!(spread > 0) || spread < enough)
+            continue;
+        double score = -apart(i, middle);
+        if (!tried.empty()) {
+            // far from the others, but not out at the edge, which a turn takes out of sight
+            double nearest = std::numeric_limits<double>::infinity();
+            for (size_t other : tried)
+                nearest = std::min(nearest, apart(i, {pois[other].x, pois[other].y, pois[other].z}));
+            if (nearest == 0)
+                continue;
+            score += 1.5 * nearest;
+        }
+        if (score > most) {
+            most = score;
+            best = i;
+        }
+    }
+    return best;
+}
+
+// Measures the point from its start, then the points beside it from where it went, and
+// so on. False, and nothing changed, where the points right beside it do not agree.
+template <typename InPieces, typename Solve>
+bool spreadFrom(size_t seed, const TurnedStart &start, std::vector<POI3D> &pois, const VolumeGrid &grid, int radius,
+                double reliable, std::vector<char> &recovered, const std::vector<char> &contradicted,
+                const InPieces &inPieces, const Solve &solve)
+{
+    const auto from = [](const POI3D &at, const POI3D &near) {
+        POI3D fresh(at.x, at.y, at.z);
+        fresh.clear();
+        fresh.deformation = near.deformation;
+        const auto &d = near.deformation;
+        const float x = at.x - near.x, y = at.y - near.y, z = at.z - near.z;
+        fresh.deformation.u += d.ux * x + d.uy * y + d.uz * z;
+        fresh.deformation.v += d.vx * x + d.vy * y + d.vz * z;
+        fresh.deformation.w += d.wx * x + d.wy * y + d.wz * z;
+        return fresh;
+    };
+    const auto good = [&](const POI3D &poi) { return measured(poi, reliable); };
+    // where it was expected: from beside it, a cube does not leap
+    const auto expected = [&](const POI3D &poi, const POI3D &guess) {
+        return std::max({std::abs(poi.deformation.u - guess.deformation.u), std::abs(poi.deformation.v - guess.deformation.v),
+                         std::abs(poi.deformation.w - guess.deformation.w)}) <= 0.5f * float(radius);
+    };
+    POI3D first(pois[seed].x, pois[seed].y, pois[seed].z);
+    first.clear();
+    first.deformation.u = float(start.shift[0]);
+    first.deformation.v = float(start.shift[1]);
+    first.deformation.w = float(start.shift[2]);
+    float *rows[3] = {&first.deformation.ux, &first.deformation.vx, &first.deformation.wx};
+    for (size_t a = 0; a < 3; a++)
+        for (size_t b = 0; b < 3; b++)
+            rows[a][b] = float(start.slope[a][b]);
+    const POI3D guess = first;
+    std::vector<POI3D> piece{first};
+    solve(piece);
+    if (!good(piece[0]) || !expected(piece[0], guess))
+        return false;
+
+    std::vector<char> done(pois.size(), 0);
+    std::vector<std::pair<size_t, POI3D>> wave{{seed, piece[0]}};
+    done[seed] = 1;
+    for (int number = 0; !wave.empty(); number++) {
+        // each point beside the wave, from the surest of its neighbors there
+        std::vector<size_t> which;
+        std::vector<POI3D> best;
+        std::unordered_map<size_t, size_t> place;
+        for (const auto &[i, poi] : wave) {
+            const int a = int(i % size_t(grid.count[0])), b = int(i / size_t(grid.count[0]) % size_t(grid.count[1])),
+                      c = int(i / (size_t(grid.count[0]) * size_t(grid.count[1])));
+            for (int z = std::max(0, c - 1); z <= std::min(grid.count[2] - 1, c + 1); z++) {
+                for (int y = std::max(0, b - 1); y <= std::min(grid.count[1] - 1, b + 1); y++) {
+                    for (int x = std::max(0, a - 1); x <= std::min(grid.count[0] - 1, a + 1); x++) {
+                        const size_t n = (size_t(z) * size_t(grid.count[1]) + size_t(y)) * size_t(grid.count[0]) + size_t(x);
+                        if (done[n] || (good(pois[n]) && !contradicted[n] && number > 0))
+                            continue;
+                        const auto [known, fresh] = place.try_emplace(n, best.size());
+                        if (fresh) {
+                            which.push_back(n);
+                            best.push_back(poi);
+                        } else if (poi.result.zncc > best[known->second].result.zncc) {
+                            best[known->second] = poi;
+                        }
+                    }
+                }
+            }
+        }
+        std::vector<POI3D> todo, guesses;
+        for (size_t n = 0; n < which.size(); n++)
+            todo.push_back(from(pois[which[n]], best[n]));
+        guesses = todo;
+        inPieces(todo, QObject::tr("following the turned specimen from neighbor to neighbor"), solve);
+        std::vector<std::pair<size_t, POI3D>> next;
+        for (size_t n = 0; n < which.size(); n++)
+            if (good(todo[n]) && expected(todo[n], guesses[n]))
+                next.emplace_back(which[n], todo[n]);
+        // ⚑ Out of hundreds of turns and a million places something correlates by
+        // chance. Its neighbors do not, from there.
+        if (number == 0 && (next.size() < 3 || 3 * next.size() < which.size()))
+            return false;
+        for (const auto &[n, poi] : number == 0 ? wave : std::vector<std::pair<size_t, POI3D>>{}) {
+            pois[n] = poi;
+            recovered[n] = 1;
+        }
+        for (size_t n : which)
+            done[n] = 1;
+        for (const auto &[n, poi] : next) {
+            pois[n] = poi;
+            recovered[n] = 1;
+        }
+        wave = std::move(next);
+    }
+    return true;
 }
 
 } // namespace
@@ -306,6 +471,7 @@ VolumeResult measureVolume(const Volume &reference, const Volume &target, const 
                             return true;
             return false;
         };
+        const auto tryAgain = [&] {
         for (int round = 0; settings.secondPass && round < policy.maxRounds && !stopped(); round++) {
             // Everything short of reliable: a wrong place can correlate at 0.73, and a
             // second try that does no better is thrown away.
@@ -349,6 +515,46 @@ VolumeResult measureVolume(const Volume &reference, const Volume &target, const 
             if (!better)
                 break;
         }
+        };
+        tryAgain();
+
+        // Most of it lost: perhaps because it is turned, or sheared, further than a start
+        // that knows shifts can follow. A few cubes are looked for turned every way, and
+        // from one that is found the rest is reached neighbor by neighbor.
+        const auto reliable = [&](size_t i) {
+            return measured(pois[i], settings.leastCorrelation) && pois[i].result.zncc >= float(policy.reliableZncc);
+        };
+        const auto mostLost = [&] {
+            qint64 good = 0;
+            for (size_t i = 0; i < pois.size(); i++)
+                good += reliable(i) && !contradicted[i];
+            return 2 * good < qint64(pois.size());
+        };
+        bool turned = false;
+        if (settings.secondPass && !stopped()) {
+            contradicted = againstNeighbors(pois, grid, radius, settings.leastCorrelation);
+            std::vector<size_t> tried;
+            while (tried.size() < size_t(kTurnSeeds) && mostLost() && !stopped()) {
+                const std::optional<size_t> seed = nextSeed(reference, pois, grid, radius, tried,
+                                                            [&](size_t i) { return reliable(i) && !contradicted[i]; });
+                if (!seed)
+                    break;
+                tried.push_back(*seed);
+                say(qint64(tried.size()) - 1, kTurnSeeds, QObject::tr("looking for the specimen turned"));
+                const POI3D &at = pois[*seed];
+                const auto start = findTurned(reference, target, {int(at.x), int(at.y), int(at.z)}, result.shift, radius,
+                                              threads, stop);
+                if (!start)
+                    continue;
+                if (spreadFrom(*seed, *start, pois, grid, radius, policy.reliableZncc, recovered, contradicted, inPieces,
+                               [&](std::vector<POI3D> &piece) { solver.compute(piece); })) {
+                    turned = true;
+                    std::fill(news.begin(), news.end(), 1);
+                    tryAgain();
+                    contradicted = againstNeighbors(pois, grid, radius, settings.leastCorrelation);
+                }
+            }
+        }
 
         if (!stopped())
             contradicted = againstNeighbors(pois, grid, radius, settings.leastCorrelation);
@@ -387,6 +593,25 @@ VolumeResult measureVolume(const Volume &reference, const Volume &target, const 
                     }
                 }
             }
+        }
+
+        if (turned) {
+            std::array<std::array<double, 3>, 3> slope{};
+            double count = 0;
+            for (size_t i = 0; i < pois.size(); i++) {
+                if (!kept(i))
+                    continue;
+                const auto &d = pois[i].deformation;
+                const float own[3][3] = {{d.ux, d.uy, d.uz}, {d.vx, d.vy, d.vz}, {d.wx, d.wy, d.wz}};
+                for (size_t a = 0; a < 3; a++)
+                    for (size_t b = 0; b < 3; b++)
+                        slope[a][b] += double(own[a][b]);
+                count++;
+            }
+            for (auto &row : slope)
+                for (double &v : row)
+                    v /= std::max(1.0, count);
+            result.turnDegrees = turnOf(slope, size.voxelShape);
         }
 
         result.cancelled = stopped();
@@ -465,9 +690,14 @@ QString volumeReport(const VolumeResult &result)
     if (result.contradicted)
         said << QObject::tr("Set aside for being found far from where their neighbors went: %1.")
                     .arg(locale.toString(result.contradicted));
+    if (result.turnDegrees > 0) {
+        said << QObject::tr("The specimen is turned by about %1 degrees against the first scan, so it was found by looking for "
+                            "a few cubes turned every way, and followed from there.").arg(result.turnDegrees, 0, 'f', 1);
+    }
     if (result.solved == 0) {
         said << QObject::tr("No part of the first volume was found again in the second. Check that both show the "
-                            "same specimen the same way round, and that a subset holds structure to follow.");
+                            "same specimen the same way round, turned by no more than %1 degrees, and that a subset holds "
+                            "structure to follow.").arg(kMostDegrees);
         return said.join(QLatin1Char(' '));
     }
     if (!result.cancelled && result.solved < 0.75 * double(result.grid.points())) {

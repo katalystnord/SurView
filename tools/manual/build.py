@@ -2798,8 +2798,12 @@ part5_body = """
     puts it back in the scanner exactly where it was.</li>
     <li>It then follows each cube, to a small part of a voxel.</li>
     <li>Points that failed are tried again, starting from where their neighbors
-    went, round after round. That is how a specimen that was also turned is
-    measured out to its corners.</li>
+    went, round after round. That is how a specimen that was also turned a
+    little is measured out to its corners.</li>
+    <li>If most of the specimen is still not found, it may be turned further than that.
+    A few cubes are then looked for turned every way, up to 35 degrees, and the rest
+    is followed from there. A cube found like this is believed only if the points
+    beside it agree, and the report says how far the specimen is turned.</li>
     <li>A point found far from where the points right around it went is tried
     again, and set aside if it stays there. Material that repeats itself can be
     found again in the wrong place, and correlate well there.</li>

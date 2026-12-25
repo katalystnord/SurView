@@ -1258,19 +1258,27 @@ as a backlog with everything in it.
   On the engine's own foam scans it gives the published answer to six decimals.
 
   **Against the DVC Challenge 2.0's simulated beads** (2026-12-25; amounts from the
-  paper, a cube of 31 voxels unless stated; error rms per direction, in voxels):
+  paper, a cube of 31 voxels, a grid of 363 points; error rms per direction, in voxels):
 
-  | applied | points found | error | strain error |
-  |---|---|---|---|
-  | stretch 5 / 10 / 15 % | 363, 363, 330 of 363 | 0.003 to 0.004 | under 0.00004 |
-  | stretch 30 %, cube of 49 | 162 of 243 | 0.003 | 0.00002 |
-  | turn 5 / 10 degrees | 363, 351 of 363 | 0.003 | 0.00003 |
-  | turn 15 degrees | 7 of 363; with a cube of 49, 333 | 0.002 | 0.00001 |
-  | turn 20 and 25 degrees, cube of 49 | none | | |
+  | applied | found before | found now | error | strain error |
+  |---|---|---|---|---|
+  | stretch 5 and 10 % | 363 | 363 | 0.003 to 0.004 | 0.00003 |
+  | stretch 15, 20, 25 % | 330, 264, 264 | 330 | 0.004 to 0.005 | 0.00005 |
+  | stretch 30 % | 33 | 297 | 0.006 | 0.00005 |
+  | turn 5 and 10 degrees | 363, 351 | the same | 0.003 | 0.00003 |
+  | turn 15, 20, 25 degrees | 7, 2, 2 | 348, 336, 327 | 0.003 | 0.00003 |
+  | turn 30 degrees, which the paper does not mention | 0 | 324 | 0.003 | 0.00003 |
+
+  At 15 and 25 degrees and 30 % stretch the points still missing were looked at: 114 of 117
+  have a cube that left the second volume. Two changes the same day did it. A few
+  cubes are looked for turned every way up to 35 degrees where most is lost, and
+  believed only if their neighbors agree (`core/TurnSearch.h`); and a point is held
+  against its neighbors with their slopes, without which right points at the edge of a
+  strongly stretched specimen were set aside.
 
   A simulated fiber network (voxels 0.325 x 0.325 x 0.75 um): 1346 of 1944 points at
-  5 % shear, none at 30 %. So what is found is right, and what limits us is the
-  start: a turn or a shear too large for a first guess that knows only shifts.
+  5 % shear, none at 30 %, with any cube tried: its fibers rearrange, and no turned cube
+  stands out. That needs the steps in between, a scan followed from the one before.
 
   Not there, in rough order of use:
 
@@ -1279,10 +1287,6 @@ as a backlog with everything in it.
   - **Volumes larger than memory.** 24 bytes for each voxel of a pair of equal
     scans while it measures: 24 GB for 1000 cubed.
   - **More than two scans in one run**, and force and time on them.
-  - **A turned specimen, found first as such.** The shift is found on the whole
-    volume; a turn is reached from the middle outward by the second tries, which
-    needs the middle to be found. The table above says where that ends: between 15
-    and 20 degrees.
   - **Speed.** The solver is the natural next one for the graphics card after the
     2D one.
   - A mask in place of a box, and saving the set-up with
@@ -1447,8 +1451,8 @@ as a backlog with everything in it.
   one set of ten. Nothing comes with its answers to say how far to trust them. One
   thing not tried: smaller copies of the photographs, for large movements.
 
-  For volumes the case is different, since there the start is what limits us (*Volumetric
-  DVC*, the table); a search over turns comes before a network, being simpler.
+  Nor is there now a case for one that makes the first guess in volumes: the search over
+  turns finds what it would be for (*Volumetric DVC*, the table).
 
 ## Test and tooling debt
 
