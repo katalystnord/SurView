@@ -19,6 +19,63 @@ the measured field, the stated answer and the difference between them side by
 side on one shared colour scale.
 
 
+## Restructuring the engine: a proposal, not decided (2026-12-26)
+
+Measured on the OpenCorr fork at `c4fa742`, one thread of a Ryzen 9 5900X with other work
+running, so ratios within one run are worth more than times.
+
+**What is there.** Of 8,300 lines of code in `src/*.cpp`, 1,770 are repeats of others (six lines
+or more alike); in `oc_icgn.cpp` it is 61 per cent, in `oc_iclm.cpp` 55. ICGN is written out
+five times and IC-LM twice, for the order, two or three directions, and a centre between pixels. A
+fix to one has to be made in all: masking was.
+
+**Two faults it hides.**
+
+- The bicubic interpolation keeps a table of 104 bytes for each pixel, 26 times the image
+  itself. `new4D()` counts it in 32 bits, which wraps above 11,585 x 11,585 pixels (`new3D()` and
+  `new2D()` were mended before, this one was missed). Pyvale's paper reports OpenCorr crashing on
+  32,000 x 32,000; this is a likely reason, not tested on such an image.
+- Each sample goes through a virtual call and three pointers, which keeps the compiler from
+  taking several at a time.
+
+**What a flatter one gives**, tried outside the engine on the OHT CFRP pair, 4,658 points,
+radius 16: the interpolation weights worked out for each sample straight from the image, no
+table. The same 4,612 points solved, 1.6e-5 px apart (rms), 3.9e-4 at worst. About twice as
+fast as it stands (75 us a point against 147), about 2.3 times with AVX2 where the computer has it
+(64). The prototype leaves out masks and the refusal of ill-conditioned points.
+
+**The steps, each a commit of its own that must give the old answers:**
+
+1. Keep the answers of every solver on the published pairs and the test images, to compare with.
+2. Drop the interpolation table. Mends the wrap, frees the memory, touches no solver.
+3. One ICGN body for the five, with the order and the number of directions as parameters; then
+   IC-LM as the same body with damping. The classes callers use keep their names.
+4. The flat loops in that one body, AVX2 chosen when the program runs.
+5. The same for volumes, where there is most to gain: a point takes 3 ms. Not tried yet.
+6. Then the volume solver on the card, on the memory layout the card needs anyway.
+
+**What it costs.** Upstream is being rewritten, and after step 3 its changes to those two files
+can no longer be merged, only read and done again by hand. Steps 1 and 2 cost nothing of that kind.
+Answers will differ in the last digits, so the comparison is to a tolerance, 1e-3 px.
+
+**Not proposed:** splitting the library, a new public interface, or a new name.
+
+### Others, as of December 2026
+
+Read, not run.
+
+- **pyALDVC 1.4.1** (BSD-3-Clause, github.com/zachtong/pyALDVC): the first open volume program
+  as complete as ours. Augmented Lagrangian, an error and confidence interval for each node, series
+  that can be resumed, masks for each scan, DICOM, NIfTI, NRRD and microscope files. States 5
+  minutes on 24 cores for 1024 x 1024 x 306 and 79,200 nodes, 34 s on an RTX 5090. We lack
+  its file formats, its masks for scans and its use of the card.
+- **RAFT-DVC** (arXiv 2609.01876): a network for volumes, errors like a tuned classical one,
+  better on coarse texture and large movement. Only the abstract read; no license seen.
+- **Pyvale** (arXiv 2601.12941, MIT): photographs only; a pair of a thousand megapixels in 48 s on
+  64 threads.
+- **DVC Challenge 2.0** (Experimental Mechanics, 2026, 10.1007/s11340-026-01385-0): an open set
+  of volumes to compare programs on. The obvious next test of ours; its license is not looked up yet.
+
 ## What we lack, against the rest of the field
 
 Measured against pyALDIC, iCorrVision-2D, Ncorr, and the commercial tools
