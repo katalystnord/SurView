@@ -109,6 +109,8 @@ private slots:
         QCOMPARE(volume.record().most, 11408.0);
         QCOMPARE(volume.record().files.at(1), dir.filePath(QStringLiteral("s_2.tif")));
         QCOMPARE(volume.record().sha256.size(), 64);
+        QCOMPARE(volume.record().name, QStringLiteral("s_1.tif to s_12.tif"));
+        QCOMPARE(Volume::read({files.at(0), files.at(1)}, nullptr).record().z, 2);     // the fewest there can be
     }
 
     void one_file_of_many_pages_is_the_same_volume()
@@ -125,6 +127,7 @@ private slots:
         QVERIFY(cv::imwritemulti(path.toStdString(), pages));
         const Volume volume = Volume::read({path}, nullptr);
         QCOMPARE(volume.record().z, 3);
+        QCOMPARE(volume.record().name, QStringLiteral("v.tif"));
         QCOMPARE(volume.at(7, 3, 2), 2307.f);
         QCOMPARE(volume.record().valueType, QStringLiteral("16-bit"));
         QFile file(path);
@@ -144,13 +147,17 @@ private slots:
         const QString a = write("a1.tif", cv::Mat(5, 9, CV_8U, cv::Scalar(3)));
         const QString b = write("a2.tif", cv::Mat(5, 8, CV_8U, cv::Scalar(3)));
         const QString deep = write("a3.tif", cv::Mat(5, 9, CV_16U, cv::Scalar(3)));
+        cv::Mat hole(5, 9, CV_32F, cv::Scalar(3));
+        const QString whole = write("a5.tif", hole);
+        hole.at<float>(4, 8) = std::nanf("");
+        const QString holed = write("a6.tif", hole);
         const QString text = dir.filePath("a4.tif");
         QFile file(text);
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write("not a picture");
         file.close();
         const std::pair<QStringList, QString> cases[] = {
-            {{}, "No file"}, {{a}, "one slice only"}, {{a, b}, "same size"}, {{a, deep}, "same size"},
+            {{}, "No file"}, {{a}, "one slice only"}, {{a, b}, "same size"}, {{whole, holed}, "not numbers"}, {{a, deep}, "same size"},
             {{a, text}, "could not be read"}, {{text}, "could not be read"}, {{dir.filePath("gone.tif")}, "not there"}};
         for (const auto &[files, expected] : cases) {
             QString why;

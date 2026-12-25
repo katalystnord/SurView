@@ -129,14 +129,17 @@ void TestCodeMarkers::the_scale_is_the_printed_side_over_the_mean_side_read()
     CodeMarker oblong = square(5, 100, 100, 40);
     oblong.corner[2] = {140, 130};
     oblong.corner[3] = {100, 130};
-    const CodeMarkers read = these({square(2, 10, 10, 20), oblong});
+    const CodeMarkers read = these({oblong, square(2, 10, 10, 20)});
     const MarkerScale scale = markerScale(read, RegionOfInterest(), 5.5);
+    // the unequal one alone: its own shortest and longest
+    QCOMPARE(markerScale(these({oblong}), RegionOfInterest(), 5.5).leastSide, 30.0);
+    QCOMPARE(markerScale(these({oblong}), RegionOfInterest(), 5.5).mostSide, 40.0);
     QCOMPARE(scale.used.size(), 2);
     QCOMPARE(scale.meanSide, 27.5);   // 4 x 20, 2 x 40, 2 x 30
     QCOMPARE(scale.leastSide, 20.0);
     QCOMPARE(scale.mostSide, 40.0);
     QCOMPARE(mmPerPixel(scale), 0.2);
-    for (const double none : {0.0, -3.0, std::nan("")}) {
+    for (const double none : {0.0, -3.0, std::nan(""), HUGE_VAL}) {
         QVERIFY(!markerScale(read, RegionOfInterest(), none).isValid());
         QCOMPARE(mmPerPixel(markerScale(read, RegionOfInterest(), none)), 0.0);
         QVERIFY(scaleStatement(markerScale(read, RegionOfInterest(), none)).isEmpty());
