@@ -303,7 +303,7 @@ void VolumeWindow::ask(bool reference)
 {
     const QStringList files = QFileDialog::getOpenFileNames(
         this, reference ? tr("Open Reference Volume") : tr("Open Second Volume"), {},
-        tr("Volumes and slices (*.tif *.tiff *.png *.bmp *.bin)"));
+        tr("Volumes and slices (*.tif *.tiff *.png *.bmp *.emd *.bin)"));
     if (!files.isEmpty())
         open(files, reference);
 }
@@ -327,11 +327,16 @@ void VolumeWindow::open(const QStringList &files, bool reference)
             return;
         }
         dropResult();
+        const double carried = m_reference.record().voxelMm;
         (reference ? m_reference : m_target) = *volume;
         const VolumeRecord &r = volume->record();
         emit said(tr("Opened %1 as the %2 volume: %3, %4, SHA-256 %5.")
                       .arg(r.name, reference ? tr("reference") : tr("second"), r.describe(), r.valueType, r.sha256));
         if (reference) {
+            // What the file says. ⚑ A side read from the file before is not this one's, and
+            // a wrong scale cannot be seen in a result; one typed by hand stays.
+            if (r.voxelMm > 0 || (carried > 0 && std::abs(m_voxel->value() - carried) < 1e-6))
+                m_voxel->setValue(r.voxelMm);
             setBox({});
             m_place = {r.x / 2, r.y / 2, r.z / 2};
         }
@@ -556,7 +561,7 @@ void VolumeWindow::showMap()
     const std::array<double, 3> taken = m_leaveOut->isChecked() ? m_average : std::array<double, 3>{};
     double least = INFINITY, most = -INFINITY;
     for (const VolumePoint &point : std::as_const(m_result.points)) {
-        const double value = volumeValue(point, info.channel, taken);
+        const double value = volumeValue(point, info.channel, taken, m_result.reference.voxelShape);
         if (std::isfinite(value)) {
             least = std::min(least, value);
             most = std::max(most, value);
@@ -613,7 +618,8 @@ void VolumeWindow::readOut()
             } else {
                 lines << tr("Moved %1, %2, %3 voxels").arg(p->u, 0, 'f', 3).arg(p->v, 0, 'f', 3).arg(p->w, 0, 'f', 3);
                 if (const double mm = m_voxel->value(); mm > 0) {
-                    lines << tr("which is %1, %2, %3 mm").arg(p->u * mm, 0, 'g', 4).arg(p->v * mm, 0, 'g', 4).arg(p->w * mm, 0, 'g', 4);
+                    lines << tr("which is %1, %2, %3 mm").arg(p->u * mm, 0, 'g', 4).arg(p->v * mm * m_result.reference.voxelShape[1], 0, 'g', 4)
+                                 .arg(p->w * mm * m_result.reference.voxelShape[2], 0, 'g', 4);
                 }
                 if (p->noise >= 0)
                     lines << tr("Noise floor %1 voxels").arg(p->noise, 0, 'g', 2);

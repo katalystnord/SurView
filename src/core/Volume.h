@@ -28,8 +28,13 @@ struct VolumeRecord
     int x = 0, y = 0, z = 0;
     QString valueType;      // as stored
     double least = 0.0, most = 0.0;
+    // How large a voxel is along x, 0 where the file does not say, and its sides along
+    // x, y and z against that. Most scans have cubes, and most files say nothing.
+    double voxelMm = 0.0;
+    std::array<double, 3> voxelShape{1, 1, 1};
 
     bool isValid() const { return x > 0 && y > 0 && z > 0; }
+    bool cubes() const;
     // "400 x 300 x 250 voxels, x along a row, y down, z by slice"
     QString describe() const;
 };
@@ -46,13 +51,14 @@ public:
     opencorr::Image3D &image() const { return *m_image; }
 
     // The file's own values, unchanged; float in memory. One file is a TIFF with a
-    // page for each slice, or the engine's .bin; several are one slice each, and
+    // page for each slice, an .emd from tomviz, or the engine's .bin; several are one slice each, and
     // are put in the order of the numbers in their names. Not valid, with `why`
     // saying so, when anything is missing, unreadable or of another size.
     static Volume read(const QStringList &paths, QString *why);
     // For volumes made here.
     static Volume of(int x, int y, int z, const QString &name);
     void set(int x, int y, int z, float value);
+    void setVoxel(double millimeters, std::array<double, 3> shape);
 
 private:
     void adopt(std::shared_ptr<opencorr::Image3D> image);

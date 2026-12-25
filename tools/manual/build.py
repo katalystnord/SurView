@@ -2750,9 +2750,22 @@ part5_body = """
   <p>
     Choose <strong>Measure Inside a Specimen</strong> in the Analysis menu.
     Open the reference volume, then the second one. A volume is either one TIFF
-    file with a page for each slice, or all its slice files chosen at once;
+    file with a page for each slice, or all its slice files chosen at once, or
+    an <code>.emd</code> file saved from tomviz;
     slice files are put in the order of the numbers in their names. The two
     scans may differ in size, but not in how large a voxel is.
+  </p>
+  <p>
+    An <code>.emd</code> file also says how large a voxel is, and SurView fills in
+    the voxel's side from it. If the file has several quantities, the one tomviz
+    was showing is read. If tomviz was never told the unit, the file does not know the
+    size either, and SurView leaves it for you to enter. A tilt series is refused:
+    those are the pictures a volume is made from.
+  </p>
+  <p>
+    If the slices lie farther apart than the voxels in them, the voxels are not cubes.
+    SurView then draws the slices in their true proportions, and strain is that of
+    the material. Movement along each axis is still in voxels of that axis.
   </p>
   <p>
     <strong>Look at all three slices before measuring.</strong> x runs along a
@@ -2825,9 +2838,9 @@ part5_body = """
   <p>
     <strong>Save Result</strong> writes a <code>.vtu</code> file for ParaView, with
     every map at every point, not a number where nothing was measured, and both
-    scans named by their SHA-256. Lengths are in voxels. If you enter the
-    voxel's side, it is written beside them, and the readout gives millimeters
-    too.
+    scans named by their SHA-256. Lengths are in voxels. If the voxel's side is
+    given, by you or by the scan's own file, it is written beside them, and the
+    readout gives millimeters too. It is the side along x.
   </p>
 
   <h1 id="separate-marks">21. Following separate marks</h1>

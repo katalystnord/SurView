@@ -105,6 +105,8 @@ add_library(surview_core STATIC
     core/DisplacementArrows.h
     core/ViewFit.cpp
     core/ViewFit.h
+    core/EmdFile.cpp
+    core/EmdFile.h
     core/Volume.cpp
     core/Volume.h
     core/VolumeCorrelation.cpp

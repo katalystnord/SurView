@@ -33,6 +33,7 @@ find_package(VTK REQUIRED COMPONENTS
     ImagingCore           # vtkImageMapToColors (field scalars -> displayed colour)
     RenderingAnnotation   # vtkScalarBarActor (the field's colour scale)
     IOImage               # vtkImageReader2Factory (TIFF/PNG/JPEG speckle images)
+    hdf5                  # the .emd volumes tomviz saves, through the HDF5 VTK carries
     IOXML                 # vtkXMLUnstructuredGridWriter (.vtu field export)
     GUISupportQt          # QVTKOpenGLNativeWidget (VTK inside a Qt widget)
     # Charting for the plot panel. VTK's own, not Qt Charts: Qt Charts is

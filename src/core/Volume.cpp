@@ -1,5 +1,6 @@
 #include "core/Volume.h"
 
+#include "core/EmdFile.h"
 #include "core/Sequence.h"
 
 #include "oc_image.h"
@@ -39,8 +40,32 @@ std::string native(const QString &path)
 
 QString VolumeRecord::describe() const
 {
-    return QObject::tr("%1 x %2 x %3 voxels: x along a row, y down the rows, z from slice to slice")
-        .arg(x).arg(y).arg(z);
+    QString said = QObject::tr("%1 x %2 x %3 voxels: x along a row, y down the rows, z from slice to slice")
+                       .arg(x).arg(y).arg(z);
+    const auto side = [&](int d) { return QString::number(voxelMm * voxelShape[size_t(d)], 'g', 6); };
+    if (voxelMm > 0 && cubes())
+        said += QObject::tr("; each %1 mm a side").arg(side(0));
+    else if (voxelMm > 0)
+        said += QObject::tr("; each %1 x %2 x %3 mm").arg(side(0), side(1), side(2));
+    else if (files.size() == 1 && isEmdPath(files.first()))
+        said += QObject::tr("; the file does not say how large a voxel is");
+    if (voxelMm <= 0 && !cubes())
+        said += QObject::tr(", only that its sides are as 1 to %1 to %2").arg(voxelShape[1], 0, 'g', 4).arg(voxelShape[2], 0, 'g', 4);
+    return said;
+}
+
+bool VolumeRecord::cubes() const
+{
+    // the lengths come from single precision
+    return std::abs(voxelShape[1] - 1) < 1e-4 && std::abs(voxelShape[2] - 1) < 1e-4;
+}
+
+void Volume::setVoxel(double millimeters, std::array<double, 3> shape)
+{
+    m_record.voxelMm = millimeters;
+    m_record.voxelShape = shape;
+    if (m_record.cubes())
+        m_record.voxelShape = {1, 1, 1};
 }
 
 void Volume::adopt(std::shared_ptr<opencorr::Image3D> image)
@@ -96,8 +121,27 @@ Volume Volume::read(const QStringList &paths, QString *why)
 
     Volume volume;
     VolumeRecord &record = volume.m_record;
+    QString quantity;
+    if (files.size() > 1 && std::any_of(files.begin(), files.end(), isEmdPath))
+        return refuse(QObject::tr("An .emd file holds a whole volume, so choose them one at a time."));
     try {
-        if (files.size() == 1) {
+        if (isEmdPath(files.first())) {
+            EmdVolume held;
+            const QString trouble = readEmdVolume(files.first(), &held,
+                [&] { volume.adopt(kept(new opencorr::Image3D(held.x, held.y, held.z))); },
+                [&](int x, const float *plane) {
+                    for (int y = 0; y < held.y; y++)
+                        for (int z = 0; z < held.z; z++)
+                            volume.set(x, y, z, plane[size_t(y) * size_t(held.z) + size_t(z)]);
+                });
+            if (!trouble.isEmpty())
+                return refuse(trouble);
+            volume.setVoxel(held.step[0] * held.millimeters,
+                            {1, held.step[1] / held.step[0], held.step[2] / held.step[0]});
+            record.valueType = (held.isFloat ? QObject::tr("%1-bit float")
+                                : held.isSigned ? QObject::tr("%1-bit signed") : QObject::tr("%1-bit")).arg(held.bits);
+            quantity = held.quantity;
+        } else if (files.size() == 1) {
             volume.adopt(kept(new opencorr::Image3D(native(files.first()))));
             const bool plain = files.first().endsWith(QStringLiteral(".bin"), Qt::CaseInsensitive);
             record.valueType = typeName(plain ? CV_32F : opencorr::readStored(native(files.first())).depth());
@@ -142,6 +186,8 @@ Volume Volume::read(const QStringList &paths, QString *why)
     record.name = files.size() == 1 ? QFileInfo(files.first()).fileName()
                                     : QObject::tr("%1 to %2").arg(QFileInfo(files.first()).fileName(),
                                                                   QFileInfo(files.last()).fileName());
+    if (!quantity.isEmpty())
+        record.name += QStringLiteral(" (%1)").arg(quantity);
     QCryptographicHash hash(QCryptographicHash::Sha256);
     for (const QString &path : files) {
         QFile file(path);

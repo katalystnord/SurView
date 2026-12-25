@@ -1251,10 +1251,26 @@ as a backlog with everything in it.
   the only one where "3D" is the whole truth rather than a convention.
 
   **Built 2026-12-24**: *Analysis > Measure Inside a Specimen*, manual chapter 20.
-  Volumes from a TIFF of many pages, a file for each slice, or the engine's `.bin`;
+  Volumes from a TIFF of many pages, a file for each slice, tomviz's `.emd` with its
+  voxel size (2026-12-25), or the engine's `.bin`;
   a box; the whole shift found first; second tries from the neighbors; strain in
   six components; a noise floor; three linked slices with the map over them; `.vtu`.
   On the engine's own foam scans it gives the published answer to six decimals.
+
+  **Against the DVC Challenge 2.0's simulated beads** (2026-12-25; amounts from the
+  paper, a cube of 31 voxels unless stated; error rms per direction, in voxels):
+
+  | applied | points found | error | strain error |
+  |---|---|---|---|
+  | stretch 5 / 10 / 15 % | 363, 363, 330 of 363 | 0.003 to 0.004 | under 0.00004 |
+  | stretch 30 %, cube of 49 | 162 of 243 | 0.003 | 0.00002 |
+  | turn 5 / 10 degrees | 363, 351 of 363 | 0.003 | 0.00003 |
+  | turn 15 degrees | 7 of 363; with a cube of 49, 333 | 0.002 | 0.00001 |
+  | turn 20 and 25 degrees, cube of 49 | none | | |
+
+  A simulated fiber network (voxels 0.325 x 0.325 x 0.75 um): 1346 of 1944 points at
+  5 % shear, none at 30 %. So what is found is right, and what limits us is the
+  start: a turn or a shear too large for a first guess that knows only shifts.
 
   Not there, in rough order of use:
 
@@ -1265,10 +1281,11 @@ as a backlog with everything in it.
   - **More than two scans in one run**, and force and time on them.
   - **A turned specimen, found first as such.** The shift is found on the whole
     volume; a turn is reached from the middle outward by the second tries, which
-    needs the middle to be found.
+    needs the middle to be found. The table above says where that ends: between 15
+    and 20 degrees.
   - **Speed.** The solver is the natural next one for the graphics card after the
     2D one.
-  - A mask in place of a box, voxels that are not cubes, and saving the set-up with
+  - A mask in place of a box, and saving the set-up with
     a project.
 
 - **Multi-view 3D from ONE camera, for slow or static tests.** David's, and the

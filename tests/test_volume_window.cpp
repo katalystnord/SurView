@@ -204,6 +204,33 @@ private slots:
         QVERIFY(says(w, "Could not write"));
     }
 
+    void a_volume_from_tomviz_brings_its_voxel_size_and_keeps_its_proportions()
+    {
+        VolumeWindow w;
+        w.resize(1100, 800);
+        w.show();
+        labelled<QDoubleSpinBox>(w, "Voxel side")->setValue(0.5);
+        w.openReference({QStringLiteral(SURVIEW_TEST_FIXTURES "/volume_flat_um.emd")});
+        QVERIFY(idle(w));
+        QCOMPARE(labelled<QDoubleSpinBox>(w, "Voxel side")->value(), 0.003);
+        QVERIFY(says(w, "volume_flat_um.emd (Density)"));
+        QVERIFY(says(w, "0.003 x 0.003 x 0.0075 mm"));
+        QVERIFY(says(w, "along x"));
+        // 6 slices 2.5 times as thick as the 5 rows are high: 15 to 5
+        SliceView *side = slice(w, "z to the right, y down");
+        const QPointF across = side->toWidget(5, 4) - side->toWidget(0, 0);
+        QVERIFY2(std::abs(across.x() / across.y() - 5 * 2.5 / 4) < 1e-6,
+                 qPrintable(QString::number(across.x() / across.y())));
+        // that size was the file's, so it goes with the file; one typed by hand stays
+        w.openReference(m_before);
+        QVERIFY(idle(w));
+        QCOMPARE(labelled<QDoubleSpinBox>(w, "Voxel side")->value(), 0.0);
+        labelled<QDoubleSpinBox>(w, "Voxel side")->setValue(0.5);
+        w.openReference(m_before);
+        QVERIFY(idle(w));
+        QCOMPARE(labelled<QDoubleSpinBox>(w, "Voxel side")->value(), 0.5);
+    }
+
     void the_map_lies_on_the_reference_only_and_goes_with_its_volumes()
     {
         VolumeWindow w;

@@ -76,7 +76,7 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
                              volumeValue(p, VolumeChannel::W)};
         movement->InsertNextTuple(u);
         for (const auto &[array, channel] : maps)
-            array->InsertNextTuple1(volumeValue(p, channel));
+            array->InsertNextTuple1(volumeValue(p, channel, {}, result.reference.voxelShape));
         solved->InsertNextValue(p.solved);
         recovered->InsertNextValue(p.recovered);
     }
@@ -123,6 +123,8 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
     number<vtkIntArray>(grid, "volume_size_voxels", {result.reference.x, result.reference.y, result.reference.z});
     if (provenance.voxelMm > 0)
         number<vtkFloatArray>(grid, "mm_per_voxel", {float(provenance.voxelMm)});
+    if (const auto &shape = result.reference.voxelShape; !result.reference.cubes())
+        number<vtkFloatArray>(grid, "voxel_shape", {float(shape[0]), float(shape[1]), float(shape[2])});
     if (s.strain) {
         state(grid, "strain_measure", s.strainMeasure == StrainMeasure::GreenLagrange
                                           ? QStringLiteral("green_lagrange") : QStringLiteral("cauchy"));

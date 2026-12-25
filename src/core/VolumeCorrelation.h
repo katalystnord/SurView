@@ -15,7 +15,8 @@
 // cubes of a scan, so movement and strain are of the material's interior.
 //
 // Everything is in voxels of the reference volume, x, y and z as in core/Volume.h.
-// A voxel is taken to be a cube, as a CT reconstruction's is.
+// ⚑ Where a voxel is not a cube, strain is still the material's own: places and
+// movements are put on one scale, the voxel's side along x, before it is fitted.
 
 // Both ends are inside. Not valid: the whole volume.
 struct VolumeBox
@@ -130,5 +131,7 @@ struct VolumeChannelInfo
 QVector<VolumeChannelInfo> volumeChannels(const VolumeResult &result);
 // Not a number where nothing was measured. `movement` is taken from u, v and w when
 // the whole specimen's own shift is to be left out of them.
-double volumeValue(const VolumePoint &point, VolumeChannel channel, const std::array<double, 3> &movement = {});
+// `shape` is the voxel's, for how far a point went whichever way.
+double volumeValue(const VolumePoint &point, VolumeChannel channel, const std::array<double, 3> &movement = {},
+                   const std::array<double, 3> &shape = {1, 1, 1});
 std::array<double, 3> averageMovement(const VolumeResult &result);

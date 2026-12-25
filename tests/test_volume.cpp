@@ -7,7 +7,10 @@
 // points outside the radius; the linear form for the other; two shears swapped; no
 // least correlation; the noise floor from all three gradients; a cell's corners out
 // of order; strain arrays in a file of a run without strain; a failed write not
-// noticed.
+// noticed. For .emd files and voxels that are not cubes (2026-12-25): [n_m] taken for
+// nanometers; a tilt series let through; the quantity shown ignored; one plane read for
+// all; two axes swapped; places, or movements, left in voxels before strain; two voxel
+// sizes not remarked on. Not checked: axes of one file in different units.
 #include "core/VolumeCorrelation.h"
 #include "core/VolumeExport.h"
 #include "volume_scans.h"
@@ -28,6 +31,11 @@
 #include <opencv2/imgcodecs.hpp>
 
 namespace {
+
+QString fixture(const char *name)
+{
+    return QStringLiteral(SURVIEW_TEST_FIXTURES "/") + QString::fromLatin1(name);
+}
 
 constexpr std::array<int, 3> kSize{72, 66, 60};    // no two sides alike
 
@@ -164,6 +172,139 @@ private slots:
             QVERIFY(!Volume::read(files, &why).isValid());
             QVERIFY2(why.contains(expected), qPrintable(why));
         }
+    }
+
+    void a_volume_from_tomviz_keeps_its_axes_and_its_voxel_size()
+    {
+        QString why;
+        const Volume volume = Volume::read({fixture("volume_mm.emd")}, &why);
+        QVERIFY2(volume.isValid(), qPrintable(why));
+        const VolumeRecord &r = volume.record();
+        QCOMPARE(r.x, 4);
+        QCOMPARE(r.y, 5);
+        QCOMPARE(r.z, 6);
+        // the value says where it is: hundreds for x, tens for y, ones for z
+        QCOMPARE(volume.at(3, 1, 2), 312.f);
+        QCOMPARE(volume.at(0, 4, 5), 45.f);
+        QCOMPARE(r.most, 345.0);
+        QCOMPARE(r.valueType, QStringLiteral("32-bit float"));
+        QVERIFY(std::abs(r.voxelMm - 0.02) < 1e-8);
+        QVERIFY(r.cubes());
+        QCOMPARE(r.sha256.size(), 64);
+        QVERIFY2(r.describe().contains(QStringLiteral("0.02 mm")), qPrintable(r.describe()));
+    }
+
+    void voxels_that_are_not_cubes_are_read_as_such()
+    {
+        const Volume volume = Volume::read({fixture("volume_flat_um.emd")}, nullptr);
+        const VolumeRecord &r = volume.record();
+        QCOMPARE(volume.at(3, 1, 2), 312.f);
+        QCOMPARE(r.valueType, QStringLiteral("16-bit"));
+        QVERIFY(std::abs(r.voxelMm - 0.003) < 1e-9);
+        QCOMPARE(r.voxelShape[1], 1.0);
+        QCOMPARE(r.voxelShape[2], 2.5);
+        QVERIFY(!r.cubes());
+        QVERIFY2(r.describe().contains(QStringLiteral("0.003 x 0.003 x 0.0075 mm")), qPrintable(r.describe()));
+    }
+
+    // ⚑ tomviz writes [n_m] where nobody told it the unit. Taken for nanometers it is
+    // a scale that is wrong by any amount and looks like one that was given.
+    void a_unit_tomviz_did_not_know_gives_no_size()
+    {
+        const Volume volume = Volume::read({fixture("volume_no_units.emd")}, nullptr);
+        QCOMPARE(volume.at(3, 1, 2), 156.f);      // half, to fit in 8 bits
+        QCOMPARE(volume.record().voxelMm, 0.0);
+        QVERIFY(volume.record().cubes());
+        QVERIFY2(volume.record().describe().contains(QStringLiteral("does not say how large")),
+                 qPrintable(volume.record().describe()));
+    }
+
+    void of_several_quantities_the_one_tomviz_was_showing_is_read()
+    {
+        const Volume volume = Volume::read({fixture("volume_two_scalars.emd")}, nullptr);
+        QCOMPARE(volume.at(3, 1, 2), 312.f);
+        QCOMPARE(volume.record().valueType, QStringLiteral("64-bit float"));
+        QVERIFY(volume.record().name.contains(QStringLiteral("Filtered")));
+    }
+
+    void a_tilt_series_is_not_taken_for_a_volume()
+    {
+        QString why;
+        QVERIFY(!Volume::read({fixture("volume_tilt_series.emd")}, &why).isValid());
+        QVERIFY2(why.contains(QStringLiteral("tilt series")), qPrintable(why));
+        QVERIFY(why.contains(QStringLiteral("econstruct")));
+    }
+
+    void an_emd_file_that_is_damaged_or_holds_no_volume_is_refused_in_words()
+    {
+        QTemporaryDir dir;
+        QFile whole(fixture("volume_mm.emd"));
+        QVERIFY(whole.open(QIODevice::ReadOnly));
+        const QByteArray bytes = whole.readAll();
+        const auto write = [&](const char *name, const QByteArray &content) {
+            const QString path = dir.filePath(QString::fromLatin1(name));
+            QFile file(path);
+            if (file.open(QIODevice::WriteOnly))
+                file.write(content);
+            return path;
+        };
+        QString why;
+        for (const QString &path : {write("short.emd", bytes.left(bytes.size() / 2)), write("text.emd", "no such thing")}) {
+            why.clear();
+            QVERIFY(!Volume::read({path}, &why).isValid());
+            QVERIFY2(why.contains(QStringLiteral("could not be read")), qPrintable(why));
+        }
+        QVERIFY(!Volume::read({fixture("volume_mm.emd"), fixture("volume_no_units.emd")}, &why).isValid());
+        QVERIFY2(why.contains(QStringLiteral("one at a time")), qPrintable(why));
+    }
+
+    // Turned about y and stretched along z, in a scan whose slices lie twice as far
+    // apart as its rows. Counted in voxels, the turn alone reads as strain.
+    void strain_in_voxels_that_are_not_cubes_is_the_materials_own()
+    {
+        const SimulatedMaterial material;
+        const double turn = 0.05, stretch = 1.01, flat = 2.0;
+        const std::array<int, 3> size{72, 60, 60};
+        const auto place = [&](Place p) { return Place{p[0], p[1], p[2] * flat}; };
+        // the scan of the unmoved specimen samples it at x, y, 2z
+        Volume before = scan(material, size, place);
+        Volume after = scan(material, size, [&](Place p) {
+            const double x = p[0] - 36, z = p[2] * flat - 60;
+            return Place{36 + std::cos(turn) * x - std::sin(turn) * z, p[1],
+                         60 + (std::sin(turn) * x + std::cos(turn) * z) / stretch};
+        });
+        before.setVoxel(0.01, {1, 1, flat});
+        after.setVoxel(0.01, {1, 1, flat});
+        VolumeSettings s = settings();
+        s.strainRadius = 30;
+        const VolumeResult r = measureVolume(before, after, s);
+        QVERIFY2(r.strainFitted > 50, qPrintable(volumeReport(r)));
+        double most = 0;
+        for (const VolumePoint &p : r.points) {
+            if (!p.strainFitted)
+                continue;
+            const double stated[6] = {0, 0, 0.5 * (stretch * stretch - 1), 0, 0, 0};
+            for (int i = 0; i < 6; i++)
+                most = std::max(most, std::abs(p.strain[size_t(i)] - stated[i]));
+        }
+        QVERIFY2(most < 0.002, qPrintable(QString::number(most)));
+        QVERIFY(volumeReport(r).contains(QStringLiteral("not cubes")));
+        // a movement of one voxel along z is as far as two along x
+        VolumePoint one;
+        one.solved = true;
+        one.w = 1;
+        QCOMPARE(volumeValue(one, VolumeChannel::Movement, {}, {1, 1, flat}), flat);
+    }
+
+    void two_scans_whose_files_give_other_voxel_sizes_are_said_to_read_as_strain()
+    {
+        const SimulatedMaterial material;
+        Volume before = scan(material, kSize), after = scan(material, kSize);
+        before.setVoxel(0.0100, {1, 1, 1});
+        after.setVoxel(0.0101, {1, 1, 1});
+        QVERIFY(volumeReport(measureVolume(before, after, settings())).contains(QStringLiteral("other sizes")));
+        after.setVoxel(0.0100, {1, 1, 1});
+        QVERIFY(!volumeReport(measureVolume(before, after, settings())).contains(QStringLiteral("other sizes")));
     }
 
     void a_stretch_a_turn_and_a_shift_are_read_back_with_their_strain()
@@ -449,6 +590,19 @@ private slots:
         plain->Update();
         QVERIFY(!plain->GetOutput()->GetPointData()->GetArray("strain_exx"));
         QVERIFY(!plain->GetOutput()->GetFieldData()->GetArray("mm_per_voxel"));
+        QVERIFY(!plain->GetOutput()->GetFieldData()->GetArray("voxel_shape"));
+
+        r.reference.voxelShape = {1, 1, 2.5};
+        QCOMPARE(writeVolumeResult(path, r, {}), QString());
+        vtkNew<vtkXMLUnstructuredGridReader> flat;
+        flat->SetFileName(path.toLocal8Bit().constData());
+        flat->Update();
+        vtkDataArray *shape = flat->GetOutput()->GetFieldData()->GetArray("voxel_shape");
+        QVERIFY(shape && shape->GetNumberOfTuples() * shape->GetNumberOfComponents() == 3);
+        QCOMPARE(shape->GetVariantValue(2).ToDouble(), 2.5);
+        const VolumePoint &p = r.points.at(at);
+        QVERIFY(std::abs(flat->GetOutput()->GetPointData()->GetArray("displacement_magnitude")->GetComponent(at, 0)
+                         - std::hypot(p.u, p.v, 2.5 * p.w)) < 1e-4);
         QVERIFY(writeVolumeResult(dir.filePath("no/such/folder.vtu"), r, {}).contains(QStringLiteral("Could not write")));
     }
 

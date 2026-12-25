@@ -39,7 +39,7 @@ RUN git clone -q --depth 1 --branch v9.5.2 https://github.com/Kitware/VTK.git /s
         -DVTK_BUILD_TESTING=OFF -DVTK_BUILD_EXAMPLES=OFF -DVTK_WRAP_PYTHON=OFF \
         -DVTK_QT_VERSION=6 \
         -DVTK_GROUP_ENABLE_StandAlone=DONT_WANT -DVTK_GROUP_ENABLE_Rendering=DONT_WANT \
-        $(for m in CommonCore CommonDataModel RenderingCore RenderingOpenGL2 InteractionStyle \
+        $(for m in hdf5 CommonCore CommonDataModel RenderingCore RenderingOpenGL2 InteractionStyle \
               FiltersCore FiltersSources ImagingCore RenderingAnnotation IOImage IOXML \
               GUISupportQt ChartsCore ViewsContext2D RenderingContextOpenGL2 RenderingFreeType; \
               do echo -DVTK_MODULE_ENABLE_VTK_$m=YES; done) \

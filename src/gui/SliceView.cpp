@@ -82,7 +82,9 @@ QString SliceView::caption() const
 QRectF SliceView::frame() const
 {
     const QRectF room = QRectF(rect()).adjusted(4, fontMetrics().height() + 8, -4, -4);
-    const double w = m_size[size_t(m_right)], h = m_size[size_t(m_down)];
+    // drawn in the specimen's own proportions, which are not the voxels' where those are not cubes
+    const auto &shape = m_volume.record().voxelShape;
+    const double w = m_size[size_t(m_right)] * shape[size_t(m_right)], h = m_size[size_t(m_down)] * shape[size_t(m_down)];
     if (w <= 0 || h <= 0 || room.width() <= 0 || room.height() <= 0)
         return room;
     const double scale = std::min(room.width() / w, room.height() / h);
@@ -181,7 +183,8 @@ void SliceView::paintEvent(QPaintEvent *)
             for (int i = 0; i < g.count[size_t(m_right)]; i++) {
                 at[size_t(m_right)] = i;
                 at[size_t(m_down)] = j;
-                const double value = volumeValue(m_result->points.at(m_result->index(at[0], at[1], at[2])), m_channel, m_movement);
+                const double value = volumeValue(m_result->points.at(m_result->index(at[0], at[1], at[2])), m_channel, m_movement,
+                                                 m_result->reference.voxelShape);
                 // ⚑ Nothing is drawn where nothing was measured: the scan shows through.
                 if (!std::isfinite(value))
                     continue;

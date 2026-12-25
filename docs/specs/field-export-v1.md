@@ -366,7 +366,10 @@ that keep their names (`displacement`, `displacement_magnitude`, `zncc`, `solved
 `strain_exy`) there are `strain_ezz`, `strain_eyz` and `strain_ezx`. Values:
 `subset_radius_voxels`, `grid_step_voxels`, `volume_size_voxels` (three),
 `strain_measure`, `strain_shear`, `strain_fit`, `strain_fit_radius_voxels`, and
-`mm_per_voxel` where the user gave it.
+`mm_per_voxel` where the user or the scan's file gave it, along x. Where a voxel is
+not a cube there is also `voxel_shape` (three): its sides along x, y and z against
+the one along x. Places and `displacement` stay in voxels of their own direction;
+`displacement_magnitude`, `strain_fit_radius_voxels` and the strains count in the side along x.
 
 ## 7. Not in version 1
 

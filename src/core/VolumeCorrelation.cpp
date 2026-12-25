@@ -365,6 +365,11 @@ VolumeResult measureVolume(const Volume &reference, const Volume &target, const 
                     continue;
                 good.push_back(pois[i]);
                 std::fill(std::begin(good.back().strain.e), std::end(good.back().strain.e), kNaN);
+                POI3D &it = good.back();
+                it.y *= float(size.voxelShape[1]);
+                it.z *= float(size.voxelShape[2]);
+                it.deformation.v *= float(size.voxelShape[1]);
+                it.deformation.w *= float(size.voxelShape[2]);
                 which.push_back(i);
             }
             if (good.size() >= size_t(kStrainPoints)) {
@@ -483,6 +488,16 @@ QString volumeReport(const VolumeResult &result)
     if (result.settings.strain) {
         said << QObject::tr("Strain fitted at %1 points, over %2 voxels around each.")
                     .arg(locale.toString(result.strainFitted)).arg(result.settings.strainRadius, 0, 'g', 4);
+        if (!result.reference.cubes()) {
+            said << QObject::tr("The voxels are not cubes, so that radius and the movement whichever way are counted in "
+                                "the voxel's side along x.");
+        }
+        const double one = result.reference.voxelMm, other = result.target.voxelMm;
+        if (one > 0 && other > 0 && std::abs(other / one - 1) > 1e-4) {
+            said << QObject::tr("The two files give voxels of other sizes, %1 and %2 mm. That is not taken out: a strain of "
+                                "about %3 in every direction comes from it alone.")
+                        .arg(one, 0, 'g', 6).arg(other, 0, 'g', 6).arg(one / other - 1, 0, 'g', 2);
+        }
         // A scanner's magnification is never quite the same twice.
         said << QObject::tr("A scanner that magnified a little more the second time reads as the same strain in "
                             "every direction; two scans of the unloaded specimen show how much.");
@@ -517,14 +532,15 @@ QVector<VolumeChannelInfo> volumeChannels(const VolumeResult &result)
     return all;
 }
 
-double volumeValue(const VolumePoint &p, VolumeChannel channel, const std::array<double, 3> &movement)
+double volumeValue(const VolumePoint &p, VolumeChannel channel, const std::array<double, 3> &movement,
+                   const std::array<double, 3> &shape)
 {
     constexpr double none = std::numeric_limits<double>::quiet_NaN();
     if (!p.solved)
         return none;
     const double u = p.u - movement[0], v = p.v - movement[1], w = p.w - movement[2];
     switch (channel) {
-    case VolumeChannel::Movement: return std::sqrt(u * u + v * v + w * w);
+    case VolumeChannel::Movement: return std::hypot(u * shape[0], v * shape[1], w * shape[2]);
     case VolumeChannel::U: return u;
     case VolumeChannel::V: return v;
     case VolumeChannel::W: return w;

@@ -1215,6 +1215,11 @@ workspace has a third direction. Manual chapter 20.
   the same field to the last digit, a fifth faster on the foam.
 - ⚑ The map is drawn on the reference volume only, and half a step past the outermost
   points it ends.
+- **tomviz's `.emd`** (`core/EmdFile.h`, 2026-12-25, through the HDF5 VTK carries):
+  ⚑ x is its slowest index, not its fastest; ⚑ its unit `[n_m]` means "never told",
+  not nanometers; a tilt series has the same layout and is refused.
+- **Voxels that are not cubes**: places and movements are put on one scale, the side
+  along x, before strain is fitted. Counted in voxels, a turn alone reads as strain.
 
 ### Following separate marks (2026-12-24)
 
