@@ -25,6 +25,8 @@ class ValidVoxelMask3D;
 // `valid`: only over the voxels it keeps. Of a cube cut down by it, fewer blocks are left to
 // disagree, and fewer than 14 say nothing.
 //
+// `second` may be the spline of a part of the second volume, whose first voxel is `from`.
+//
 // -1 where the cube does not lie in the first volume with a voxel to spare, or holds nothing.
 double volumeError(const Volume &first, opencorr::TricubicBspline &second, const opencorr::POI3D &poi, int radius,
-                   const opencorr::ValidVoxelMask3D *valid = nullptr);
+                   const opencorr::ValidVoxelMask3D *valid = nullptr, std::array<int, 3> from = {0, 0, 0});

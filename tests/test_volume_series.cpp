@@ -353,7 +353,8 @@ private slots:
         QVERIFY2(expected > 0.85 * along && expected < 1.25 * along, qPrintable(said));
 
         // a cube needs a voxel to spare on every side
-        opencorr::TricubicBspline spline(second.image());
+        const auto whole = second.floats();
+        opencorr::TricubicBspline spline(*whole);
         spline.prepare();
         for (int d = 0; d < 3; d++) {
             for (const auto &[at, inside] : {std::pair{13, true}, {12, false}, {kSize[size_t(d)] - 14, true}, {kSize[size_t(d)] - 13, false}}) {

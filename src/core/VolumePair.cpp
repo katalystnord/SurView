@@ -2,7 +2,7 @@
 
 #include "core/Recovery.h"
 #include "core/TurnSearch.h"
-#include "core/VolumeError.h"
+#include "core/VolumeBlocks.h"
 
 #include <QObject>
 
@@ -85,7 +85,6 @@ bool measured(const POI3D &poi, double least)
 
 namespace {
 
-constexpr size_t kPointsAtOnce = 512;
 constexpr int kTurnSeeds = 4;
 
 // Each voxel the mean of a cube of `by`.
@@ -132,7 +131,8 @@ std::array<int, 3> wholeShift(const Volume &reference, const Volume &target, con
             return {};
     }
     FFTCC3D search(radius[0], radius[1], radius[2], threads);
-    search.setImages(a.image(), b.image());
+    const auto one = a.floats(), other = b.floats();
+    search.setImages(*one, *other);
     std::unique_ptr<ValidVoxelMask3D> valid;
     if (material.isValid()) {
         const int nx = r.x / by, ny = r.y / by, nz = r.z / by;
@@ -215,11 +215,11 @@ std::optional<size_t> nextSeed(const Volume &reference, const std::vector<POI3D>
 
 // Measures the point from its start, then the points beside it from where it went, and
 // so on. False, and nothing changed, where the points right beside it do not agree.
-template <typename InPieces, typename Solve>
+template <typename Solve>
 bool spreadFrom(size_t seed, const TurnedStart &start, std::vector<POI3D> &pois, const std::vector<char> &there,
                 const VolumeGrid &grid, int radius,
                 double reliable, std::vector<char> &recovered, const std::vector<char> &contradicted,
-                const InPieces &inPieces, const Solve &solve)
+                const Solve &solve)
 {
     const auto from = [](const POI3D &at, const POI3D &near) {
         POI3D fresh(at.x, at.y, at.z);
@@ -282,7 +282,7 @@ bool spreadFrom(size_t seed, const TurnedStart &start, std::vector<POI3D> &pois,
         for (size_t n = 0; n < which.size(); n++)
             todo.push_back(from(pois[which[n]], best[n]));
         guesses = todo;
-        inPieces(todo, QObject::tr("following the turned specimen from neighbor to neighbor"), solve);
+        solve(todo);
         std::vector<std::pair<size_t, POI3D>> next;
         for (size_t n = 0; n < which.size(); n++)
             if (good(todo[n]) && expected(todo[n], guesses[n]))
@@ -438,30 +438,12 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
     found.shift = wholeShift(first, second, grid, pair.material, threads);
     const ValidVoxelMask3D *const valid = pair.material.valid.get();
 
-    FFTCC3D search(radius, radius, radius, threads);
-    search.setImages(first.image(), second.image());
-    search.setValidVoxels(valid);
-    search.prepare();
-    std::optional<ICGN3D1> held;
-    held.emplace(radius, radius, radius, 0.001f, 20, threads);
-    ICGN3D1 &solver = *held;
-    solver.setImages(first.image(), second.image());
-    solver.setValidVoxels(valid);
+    VolumeSolver solver(first, second, valid, radius, threads, volumeBudget(settings));
+    found.inBlocks = solver.inBlocks();
     if (!stopped()) {
         say(0, 0, QObject::tr("preparing the volumes"));
         solver.prepare();
     }
-
-    // `todo` a piece at a time, so there is progress to show and a stop is heard
-    const auto inPieces = [&](std::vector<POI3D> &todo, const QString &stage, const auto &compute) {
-        for (size_t start = 0; start < todo.size() && !stopped(); start += kPointsAtOnce) {
-            say(qint64(start), qint64(todo.size()), stage);
-            const size_t end = std::min(todo.size(), start + kPointsAtOnce);
-            std::vector<POI3D> piece(todo.begin() + long(start), todo.begin() + long(end));
-            compute(piece);
-            std::copy(piece.begin(), piece.end(), todo.begin() + long(start));
-        }
-    };
 
     // What a stopped run did not reach was not measured, whatever stands in it.
     std::vector<size_t> all;
@@ -473,18 +455,18 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
     std::vector<POI3D> once;
     for (size_t i : all)
         once.push_back(pois[i]);
-    inPieces(once, QObject::tr("measuring"), [&](std::vector<POI3D> &piece) {
-        for (POI3D &poi : piece) {
-            poi.clear();
-            poi.deformation.u = float(found.shift[0]);
-            poi.deformation.v = float(found.shift[1]);
-            poi.deformation.w = float(found.shift[2]);
-        }
-        search.compute(piece);
-        solver.compute(piece);
-    });
+    for (POI3D &poi : once) {
+        poi.clear();
+        poi.deformation.u = float(found.shift[0]);
+        poi.deformation.v = float(found.shift[1]);
+        poi.deformation.w = float(found.shift[2]);
+        // for a run that is stopped before it gets there
+        poi.result.iteration = 0;
+    }
+    solver.compute(once, true, QObject::tr("measuring"), progress, stop);
     for (size_t n = 0; n < all.size(); n++)
-        pois[all[n]] = once[n];
+        if (once[n].result.iteration > 0 || once[n].result.zncc < 0)
+            pois[all[n]] = once[n];
 
     std::vector<char> &recovered = found.recovered, &contradicted = found.contradicted;
     recovered.assign(pois.size(), 0);
@@ -516,8 +498,7 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
             again.back().clear();
             again.back().deformation = *pair.starts[i];
         }
-        inPieces(again, QObject::tr("trying again from where the scan before left them"),
-                 [&](std::vector<POI3D> &piece) { solver.compute(piece); });
+        solver.compute(again, false, QObject::tr("trying again from where the scan before left them"), progress, stop);
         for (size_t n = 0; n < which.size(); n++)
             keepBetter(which[n], again[n]);
     }
@@ -562,11 +543,8 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
             RegionFit3D fit(near.searchRadius, near.minNeighbours, threads);
             fit.setNeighbor(sure);
             fit.prepare();
-            inPieces(again, QObject::tr("trying failed points again, round %1").arg(round + 1),
-                     [&](std::vector<POI3D> &piece) {
-                         fit.compute(piece);
-                         solver.compute(piece);
-                     });
+            fit.compute(again);
+            solver.compute(again, false, QObject::tr("trying failed points again, round %1").arg(round + 1), progress, stop);
             int better = 0;
             std::fill(news.begin(), news.end(), 0);
             for (size_t i = 0; i < again.size(); i++) {
@@ -605,8 +583,11 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
                                           threads, stop);
             if (!start)
                 continue;
-            if (spreadFrom(*seed, *start, pois, there, grid, radius, policy.reliableZncc, recovered, contradicted, inPieces,
-                           [&](std::vector<POI3D> &piece) { solver.compute(piece); })) {
+            if (spreadFrom(*seed, *start, pois, there, grid, radius, policy.reliableZncc, recovered, contradicted,
+                           [&](std::vector<POI3D> &some) {
+                               solver.compute(some, false, QObject::tr("following the turned specimen from neighbor to neighbor"),
+                                              progress, stop);
+                           })) {
                 found.turned = true;
                 std::fill(news.begin(), news.end(), 1);
                 tryAgain();
@@ -618,18 +599,9 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
     if (!stopped())
         contradicted = againstNeighbors(pois, grid, radius, settings.leastCorrelation);
 
-    // The solver keeps its spline of the second volume to itself; this one takes its place,
-    // so no more memory is needed than before.
-    held.reset();
-    found.errors.assign(pois.size(), -1.f);
-    if (!stopped()) {
-        say(0, 0, QObject::tr("working out how far off each point may be"));
-        TricubicBspline moved(second.image());
-        moved.prepare();
-#pragma omp parallel for schedule(dynamic) num_threads(threads)
-        for (size_t i = 0; i < pois.size(); i++)
-            if (there[i] && !stopped() && measured(pois[i], settings.leastCorrelation))
-                found.errors[i] = float(volumeError(first, moved, pois[i], radius, valid));
-    }
+    std::vector<char> wanted(pois.size(), 0);
+    for (size_t i = 0; i < pois.size(); i++)
+        wanted[i] = there[i] && !stopped() && measured(pois[i], settings.leastCorrelation);
+    found.errors = solver.errors(pois, wanted, progress, stop);
     return found;
 }

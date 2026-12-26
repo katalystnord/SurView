@@ -55,6 +55,9 @@ struct VolumeSettings
     StrainMeasure strainMeasure = StrainMeasure::GreenLagrange;
 
     int threads = 0;    // 0: as many as the computer has
+    // Bytes to work within, beside the volumes themselves; 0: some of what is free now. A
+    // pair that needs more is measured block by block (VolumeBlocks.h). Not kept in a project.
+    qint64 memory = 0;
 };
 
 struct VolumePoint
@@ -113,6 +116,7 @@ struct VolumeResult
     // it is turned on average. 0 where that was not needed, or found nothing.
     double turnDegrees = 0;
     double seconds = 0;
+    bool inBlocks = false;      // for want of memory; the answer is the same
 
     int index(int i, int j, int k) const { return (k * grid.count[1] + j) * grid.count[0] + i; }
 };

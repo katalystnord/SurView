@@ -6,14 +6,26 @@
 #include "oc_image.h"
 
 #include <QCryptographicHash>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QObject>
+#include <QStandardPaths>
+#include <QStorageInfo>
+#include <QTemporaryFile>
 
 #include <opencv2/imgcodecs.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
+
+#if defined(Q_OS_WIN)
+#define NOMINMAX
+#include <windows.h>
+#elif !defined(Q_OS_LINUX)
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -68,32 +80,86 @@ void Volume::setVoxel(double millimeters, std::array<double, 3> shape)
         m_record.voxelShape = {1, 1, 1};
 }
 
-void Volume::adopt(std::shared_ptr<opencorr::Image3D> image)
+static qint64 s_memoryLeft = 0;
+
+void setMemoryLeftForTesting(qint64 bytes) { s_memoryLeft = bytes; }
+
+qint64 memoryLeft()
 {
-    m_image = std::move(image);
-    m_values = **m_image->vol_mat;
-    m_record.x = m_image->dim_x;
-    m_record.y = m_image->dim_y;
-    m_record.z = m_image->dim_z;
+    if (s_memoryLeft > 0)
+        return s_memoryLeft;
+#if defined(Q_OS_WIN)
+    MEMORYSTATUSEX status;
+    status.dwLength = sizeof(status);
+    return GlobalMemoryStatusEx(&status) ? qint64(status.ullAvailPhys) : 0;
+#elif defined(Q_OS_LINUX)
+    QFile info(QStringLiteral("/proc/meminfo"));
+    if (!info.open(QIODevice::ReadOnly))
+        return 0;
+    for (const QByteArray &line : info.readAll().split('\n'))
+        if (line.startsWith("MemAvailable:"))
+            return line.simplified().split(' ').value(1).toLongLong() * 1024;
+    return 0;
+#else
+    // half of what the computer has: what is free is not told in one call
+    const long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGE_SIZE);
+    return pages > 0 && size > 0 ? qint64(pages) * size / 2 : 0;
+#endif
 }
 
-namespace {
-
-std::shared_ptr<opencorr::Image3D> kept(opencorr::Image3D *image)
+void Volume::make(int x, int y, int z, Kind kind)
 {
-    // The engine's class does not free its voxels itself.
-    return {image, [](opencorr::Image3D *it) {
-                it->release();
-                delete it;
-            }};
+    m_record.x = x;
+    m_record.y = y;
+    m_record.z = z;
+    m_kind = kind;
+    m_record.bytesEach = kind == Kind::F32 ? 4 : kind == Kind::U16 || kind == Kind::S16 ? 2 : 1;
+    const qint64 bytes = qint64(x) * y * z * m_record.bytesEach;
+    // ⚑ On disk, and not in the folder for temporary files: that is itself in memory on
+    // many a Linux. The system reads what is asked for and forgets it when it must.
+    const qint64 left = memoryLeft();
+    if (left > 0 && bytes > left / 4) {
+        const QString folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+        auto file = QDir().mkpath(folder) ? std::make_shared<QTemporaryFile>(folder + QStringLiteral("/volume-XXXXXX")) : nullptr;
+        if (file && file->open() && QStorageInfo(folder).bytesAvailable() > bytes + bytes / 10 && file->resize(bytes)) {
+            if (uchar *mapped = file->map(0, bytes)) {
+                m_values = mapped;
+                m_kept = std::move(file);
+                m_onDisk = true;
+                return;
+            }
+        }
+    }
+    std::shared_ptr<uint8_t[]> memory(new uint8_t[size_t(bytes)]());
+    m_values = memory.get();
+    m_kept = std::shared_ptr<void>(memory, memory.get());
 }
 
-} // namespace
+void Volume::take(int z, const void *mat)
+{
+    const cv::Mat &from = *static_cast<const cv::Mat *>(mat);
+    const int depth = m_kind == Kind::U8 ? CV_8U : m_kind == Kind::S8 ? CV_8S : m_kind == Kind::U16 ? CV_16U
+                      : m_kind == Kind::S16 ? CV_16S : CV_32F;
+    const size_t slice = size_t(m_record.x) * size_t(m_record.y) * size_t(m_record.bytesEach);
+    cv::Mat into(m_record.y, m_record.x, depth, static_cast<uint8_t *>(m_values) + size_t(z) * slice);
+    from.convertTo(into, depth);
+}
+
+std::shared_ptr<opencorr::Image3D> Volume::floats(std::array<int, 3> from, std::array<int, 3> size) const
+{
+    auto image = std::make_shared<opencorr::Image3D>(size[0], size[1], size[2]);
+#pragma omp parallel for
+    for (int z = 0; z < size[2]; z++)
+        for (int y = 0; y < size[1]; y++)
+            for (int x = 0; x < size[0]; x++)
+                image->vol_mat[z][y][x] = at(from[0] + x, from[1] + y, from[2] + z);
+    return image;
+}
 
 Volume Volume::of(int x, int y, int z, const QString &name)
 {
     Volume volume;
-    volume.adopt(kept(new opencorr::Image3D(x, y, z)));
+    volume.make(x, y, z, Kind::F32);
     volume.m_record.name = name;
     volume.m_record.valueType = typeName(CV_32F);
     return volume;
@@ -101,7 +167,14 @@ Volume Volume::of(int x, int y, int z, const QString &name)
 
 void Volume::set(int x, int y, int z, float value)
 {
-    m_values[(size_t(z) * size_t(m_record.y) + size_t(y)) * size_t(m_record.x) + size_t(x)] = value;
+    const size_t i = (size_t(z) * size_t(m_record.y) + size_t(y)) * size_t(m_record.x) + size_t(x);
+    switch (m_kind) {
+    case Kind::U8: static_cast<uint8_t *>(m_values)[i] = uint8_t(value); return;
+    case Kind::S8: static_cast<int8_t *>(m_values)[i] = int8_t(value); return;
+    case Kind::U16: static_cast<uint16_t *>(m_values)[i] = uint16_t(value); return;
+    case Kind::S16: static_cast<int16_t *>(m_values)[i] = int16_t(value); return;
+    case Kind::F32: static_cast<float *>(m_values)[i] = value; return;
+    }
 }
 
 QVector<QStringList> Volume::intoScans(const QStringList &paths, QString *why)
@@ -153,32 +226,89 @@ Volume Volume::read(const QStringList &paths, QString *why)
     QString quantity;
     if (files.size() > 1 && std::any_of(files.begin(), files.end(), isEmdPath))
         return refuse(QObject::tr("An .emd file holds a whole volume, so choose them one at a time."));
+    const auto kindOf = [](int depth) {
+        return depth == CV_8U ? Kind::U8 : depth == CV_8S ? Kind::S8 : depth == CV_16U ? Kind::U16 : depth == CV_16S ? Kind::S16 : Kind::F32;
+    };
     try {
         if (isEmdPath(files.first())) {
             EmdVolume held;
-            const QString trouble = readEmdVolume(files.first(), &held,
-                [&] { volume.adopt(kept(new opencorr::Image3D(held.x, held.y, held.z))); },
-                [&](int x, const float *plane) {
+            // x is the slowest in the file and the fastest here, so some planes at a time: one
+            // by one, a volume kept on disk would be gone through once for each.
+            constexpr int kPlanes = 32;
+            std::vector<float> planes;
+            size_t each = 0;
+            int first = 0, have = 0;
+            const auto store = [&] {
+#pragma omp parallel for
+                for (int z = 0; z < held.z; z++)
                     for (int y = 0; y < held.y; y++)
-                        for (int z = 0; z < held.z; z++)
-                            volume.set(x, y, z, plane[size_t(y) * size_t(held.z) + size_t(z)]);
+                        for (int i = 0; i < have; i++)
+                            volume.set(first + i, y, z, planes[size_t(i) * each + size_t(y) * size_t(held.z) + size_t(z)]);
+                first += have;
+                have = 0;
+            };
+            const QString trouble = readEmdVolume(files.first(), &held,
+                [&] {
+                    volume.make(held.x, held.y, held.z, held.isFloat || held.bits > 16 ? Kind::F32
+                                : held.bits > 8 ? (held.isSigned ? Kind::S16 : Kind::U16) : (held.isSigned ? Kind::S8 : Kind::U8));
+                    each = size_t(held.y) * size_t(held.z);
+                    planes.resize(each * kPlanes);
+                },
+                [&](int, const float *plane) {
+                    std::copy(plane, plane + each, planes.begin() + qint64(size_t(have) * each));
+                    if (++have == kPlanes)
+                        store();
                 });
             if (!trouble.isEmpty())
                 return refuse(trouble);
+            store();
             volume.setVoxel(held.step[0] * held.millimeters,
                             {1, held.step[1] / held.step[0], held.step[2] / held.step[0]});
             record.valueType = (held.isFloat ? QObject::tr("%1-bit float")
                                 : held.isSigned ? QObject::tr("%1-bit signed") : QObject::tr("%1-bit")).arg(held.bits);
             quantity = held.quantity;
+        } else if (files.size() == 1 && files.first().endsWith(QStringLiteral(".bin"), Qt::CaseInsensitive)) {
+            QFile file(files.first());
+            qint32 size[3] = {};
+            if (!file.open(QIODevice::ReadOnly) || file.read(reinterpret_cast<char *>(size), sizeof(size)) != sizeof(size)
+                || size[0] < 1 || size[1] < 1 || size[2] < 1
+                || (file.size() - qint64(sizeof(size))) / 4 / size[0] / size[1] < size[2])
+                return refuse(QObject::tr("%1 could not be read as a volume: it does not hold the voxels it says it does.")
+                                  .arg(QFileInfo(files.first()).fileName()));
+            volume.make(size[0], size[1], size[2], Kind::F32);
+            const qint64 slice = qint64(size[0]) * size[1] * 4;
+            for (int z = 0; z < size[2]; z++)
+                if (file.read(static_cast<char *>(volume.m_values) + z * slice, slice) != slice)
+                    return refuse(QObject::tr("%1 could not be read.").arg(QFileInfo(files.first()).fileName()));
+            record.valueType = typeName(CV_32F);
         } else if (files.size() == 1) {
-            volume.adopt(kept(new opencorr::Image3D(native(files.first()))));
-            const bool plain = files.first().endsWith(QStringLiteral(".bin"), Qt::CaseInsensitive);
-            record.valueType = typeName(plain ? CV_32F : opencorr::readStored(native(files.first())).depth());
+            const std::string path = native(files.first());
+            const int pages = int(cv::imcount(path));
+            // some at a time, so that the file is never in memory twice
+            constexpr int kPages = 32;
+            for (int z = 0; z < pages; z += kPages) {
+                std::vector<cv::Mat> some;
+                const int count = std::min(kPages, pages - z);
+                if (!cv::imreadmulti(path, some, z, count, cv::IMREAD_GRAYSCALE | cv::IMREAD_ANYDEPTH) || int(some.size()) != count)
+                    return refuse(QObject::tr("%1 could not be read as a volume.").arg(QFileInfo(files.first()).fileName()));
+                if (z == 0) {
+                    volume.make(some[0].cols, some[0].rows, pages, kindOf(some[0].depth()));
+                    record.valueType = typeName(some[0].depth());
+                }
+                for (int i = 0; i < count; i++) {
+                    if (some[size_t(i)].size() != cv::Size(volume.m_record.x, volume.m_record.y) || kindOf(some[size_t(i)].depth()) != volume.m_kind)
+                        return refuse(QObject::tr("The pages of %1 differ in size or kind, so they are not slices of one volume.")
+                                          .arg(QFileInfo(files.first()).fileName()));
+                    volume.take(z + i, &some[size_t(i)]);
+                }
+            }
+            if (pages < 1)
+                return refuse(QObject::tr("%1 could not be read as a volume.").arg(QFileInfo(files.first()).fileName()));
         } else {
             const cv::Mat first = opencorr::readStored(native(files.first()));
             if (first.empty())
                 return refuse(QObject::tr("%1 could not be read.").arg(QFileInfo(files.first()).fileName()));
-            volume.adopt(kept(new opencorr::Image3D(first.cols, first.rows, int(files.size()))));
+            volume.make(first.cols, first.rows, int(files.size()), kindOf(first.depth()));
             for (int z = 0; z < files.size(); z++) {
                 const QString name = QFileInfo(files.at(z)).fileName();
                 cv::Mat slice = opencorr::readStored(native(files.at(z)));
@@ -190,8 +320,7 @@ Volume Volume::read(const QStringList &paths, QString *why)
                 }
                 if (slice.channels() != 1)
                     return refuse(QObject::tr("%1 is in color. A slice holds one gray value for each voxel.").arg(name));
-                cv::Mat into(slice.rows, slice.cols, CV_32F, volume.m_image->vol_mat[z][0]);
-                slice.convertTo(into, CV_32F);
+                volume.take(z, &slice);
             }
             record.valueType = typeName(first.depth());
         }
@@ -226,15 +355,22 @@ Volume Volume::read(const QStringList &paths, QString *why)
     }
     record.sha256 = QString::fromLatin1(hash.result().toHex());
 
-    const size_t count = size_t(record.x) * size_t(record.y) * size_t(record.z);
-    float least = volume.m_values[0];
+    float least = volume.at(0, 0, 0);
     float most = least;
-    for (size_t i = 0; i < count; i++) {
-        if (!std::isfinite(volume.m_values[i]))
-            return refuse(QObject::tr("%1 holds values that are not numbers.").arg(record.name));
-        least = std::min(least, volume.m_values[i]);
-        most = std::max(most, volume.m_values[i]);
+    bool numbers = true;
+#pragma omp parallel for reduction(min : least) reduction(max : most) reduction(&& : numbers)
+    for (int z = 0; z < record.z; z++) {
+        for (int y = 0; y < record.y; y++) {
+            for (int x = 0; x < record.x; x++) {
+                const float v = volume.at(x, y, z);
+                numbers = numbers && std::isfinite(v);
+                least = std::min(least, v);
+                most = std::max(most, v);
+            }
+        }
     }
+    if (!numbers)
+        return refuse(QObject::tr("%1 holds values that are not numbers.").arg(record.name));
     record.least = least;
     record.most = most;
     return volume;

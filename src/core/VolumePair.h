@@ -36,6 +36,7 @@ struct VolumePairResult
     std::vector<float> errors;              // volumeError(); -1 where there is none
     std::array<int, 3> shift{};
     bool turned = false;
+    bool inBlocks = false;
 };
 
 // Throws what the engine throws.

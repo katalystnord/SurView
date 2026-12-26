@@ -240,9 +240,10 @@ std::optional<TurnedStart> findTurned(const Volume &reference, const Volume &tar
     }
     if (tries.empty())
         return {};
+    const auto cube = here.floats(), moved = there.floats();
     for (int cubeRadius : {std::max(4, radius / 2), radius}) {
         ICGN3D1 solver(cubeRadius, cubeRadius, cubeRadius, 0.001f, 30, threads);
-        solver.setImages(here.image(), there.image());
+        solver.setImages(*cube, *moved);
         solver.prepare();
         solver.compute(tries);
     }

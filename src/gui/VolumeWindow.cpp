@@ -1,5 +1,6 @@
 #include "gui/VolumeWindow.h"
 
+#include "core/VolumeBlocks.h"
 #include "core/VolumeExport.h"
 #include "gui/FieldColours.h"
 #include "gui/NoteLabel.h"
@@ -1009,6 +1010,8 @@ void VolumeWindow::describe()
                 const qint64 shown = m_material ? 2 * qint64(m_material->inside.size()) : 0;
                 plan << tr("It takes about %1 of memory.").arg(gigabytes(shown + (m_scans.size() > 1 ? volumeSeriesMemory(r, s)
                                                                                  : volumeMemory(r, m_scans.first().record, s))));
+                if (volumeWhole(r, m_scans.first().record) > volumeBudget(s))
+                    plan << tr("That is as much as is free, so it is measured block by block. The answer is the same.");
             }
             if (s.strain && s.strainRadius <= 1.5 * s.step)
                 plan << tr("The strain radius reaches too few neighbors to fit strain; make it two grid steps or more.");

@@ -627,7 +627,14 @@ private slots:
         VolumeRecord a, b;
         a.x = 10; a.y = 20; a.z = 30;
         b.x = 7; b.y = 11; b.z = 13;
-        QCOMPARE(volumeMemory(a, b), qint64(4) * (4 * 6000 + 2 * 1001));
+        // the volumes in the file's own bits, and in floats with a spline of the second
+        QCOMPARE(volumeMemory(a, b), qint64(4 * 6000 + 4 * 1001 + 4 * 6000 + 8 * 1001));
+        a.bytesEach = 1;
+        b.bytesEach = 2;
+        QCOMPARE(volumeMemory(a, b), qint64(6000 + 2 * 1001 + 4 * 6000 + 8 * 1001));
+        VolumeSettings little;
+        little.memory = 5000;
+        QCOMPARE(volumeMemory(a, b, little), qint64(6000 + 2 * 1001 + 5000));
     }
 
     void strain_is_fitted_only_where_enough_points_are_near()

@@ -1,0 +1,65 @@
+#pragma once
+
+#include "core/VolumeCorrelation.h"
+
+#include "opencorr.h"
+
+#include <atomic>
+#include <memory>
+#include <vector>
+
+// The engine's solver for one pair of volumes, whole where there is memory for it and
+// otherwise block by block. The engine wants both volumes in floats and a spline of the
+// second beside them, 12 bytes for a voxel, and a scan of 2000 voxels a side is 8 billion.
+//
+// A block is however many of the points asked for fit, with everything around them that
+// their cubes can reach in either volume: the points are halved, along the direction in
+// which they or where they went lie farthest apart, until each half fits.
+//
+// ⚑ The answer is the same to the solver's own rounding. What a cube sees of the volumes
+// is the same voxels, and the spline, which sums over 7 voxels to each side, is given them.
+class VolumeSolver
+{
+public:
+    // `memory`: bytes to stay within, volumes and what they are kept in not counted.
+    // One cube and its surroundings are always taken, however little it is.
+    VolumeSolver(const Volume &first, const Volume &second, const opencorr::ValidVoxelMask3D *valid, int radius, int threads,
+                 qint64 memory);
+    ~VolumeSolver();
+
+    bool inBlocks() const { return m_blocks; }
+    // Works out what does not depend on the points; compute() would otherwise.
+    void prepare();
+    // From the movement each point has; `search` first looks around it by correlation.
+    void compute(std::vector<opencorr::POI3D> &points, bool search, const QString &stage, const VolumeProgress &progress,
+                 const std::atomic<bool> *stop);
+    // volumeError() for the points wanted; -1 for the others
+    std::vector<float> errors(const std::vector<opencorr::POI3D> &points, const std::vector<char> &wanted,
+                              const VolumeProgress &progress, const std::atomic<bool> *stop);
+
+private:
+    struct Box
+    {
+        std::array<int, 3> from{}, size{};
+        qint64 voxels() const { return qint64(size[0]) * size[1] * size[2]; }
+    };
+    struct Block
+    {
+        std::vector<size_t> which;
+        Box first, second;
+    };
+    std::vector<Block> split(const std::vector<opencorr::POI3D> &points, std::vector<size_t> which) const;
+
+    const Volume &m_first, &m_second;
+    const opencorr::ValidVoxelMask3D *m_valid;
+    int m_radius, m_threads;
+    qint64 m_memory;
+    bool m_blocks;
+    std::shared_ptr<opencorr::Image3D> m_whole[2];
+    std::unique_ptr<opencorr::FFTCC3D> m_search;
+    std::unique_ptr<opencorr::ICGN3D1> m_solver;
+};
+
+// What a pair of volumes of these sizes takes whole, and what a run stays within.
+qint64 volumeWhole(const VolumeRecord &first, const VolumeRecord &second);
+qint64 volumeBudget(const VolumeSettings &settings);

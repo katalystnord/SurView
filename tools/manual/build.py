@@ -2780,7 +2780,10 @@ part5_body = """
   <div class="status-note">
     Tried on simulated scans, whose answer is known exactly, and on real scans
     of an aluminum foam that come with the engine, where it gives the engine's
-    published answer.
+    published answer. On seven sets of the DVC Challenge 2.0, published by the National
+    Institute of Standards and Technology, its spread is as small as the published
+    one or smaller; on one of them, a concrete with little contrast, it left out three
+    points in ten.
   </div>
 
   <h2>What to give it</h2>
@@ -2828,6 +2831,11 @@ part5_body = """
     exactly what is not the specimen. Time grows with the number of points and with the
     cube's volume: twice the radius is eight times the work, and half the grid step
     is eight times the points.
+  </p>
+  <p>
+    A scan may be larger than the computer's memory. SurView then keeps it on disk while it is
+    open and measures it block by block, and the window says so. The answer is the
+    same.
   </p>
 
   <h2>Saying what the specimen is</h2>
@@ -2929,7 +2937,8 @@ part5_body = """
     it stated 0.139 voxels where the points were 0.136 off. If it is three times the
     floor or more, the report says so. It is still too small, by up to a half, where the
     structure is nearly as large as the cube, and it knows nothing of the scanner's
-    geometry.</li>
+    geometry: the same foam, scanned again after it was moved by 1 mm, came out up to
+    0.17 voxels off where 0.04 was stated.</li>
     <li><strong>Strain</strong> is fitted over the points within the strain
     radius, as in Chapter 2, and given in all six directions, shear as tensor
     components. Its own expected error comes from those of the points it was fitted to, and

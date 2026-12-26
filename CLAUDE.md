@@ -1247,6 +1247,9 @@ workspace has a third direction. Manual chapter 20.
   (`core/VolumeMaterial.h`, 2026-12-26). By gray values or another program's volume; cubes use
   only its voxels, 2 clear of the edge. In a series it is carried to the scan stepped from
   (`carriedMaterial()`). Anything chosen anew takes the line in the slices away until it is found.
+- **A scan is kept in its file's own bits, and a pair too large for memory goes block by block**
+  (`core/VolumeBlocks.h`, 2026-12-26), each block with all its cubes can reach. ⚑ Ask a `Volume`
+  for `floats()` of a part, never of the whole: that is what does not fit.
 - **Voxels that are not cubes**: places and movements are put on one scale, the side
   along x, before strain is fitted. Counted in voxels, a turn alone reads as strain.
 

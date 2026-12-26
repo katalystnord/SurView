@@ -21,7 +21,7 @@ using Slopes = Eigen::Matrix<double, kUnknowns, kUnknowns>;
 } // namespace
 
 double volumeError(const Volume &first, TricubicBspline &second, const POI3D &poi, int radius,
-                   const ValidVoxelMask3D *valid)
+                   const ValidVoxelMask3D *valid, std::array<int, 3> from)
 {
     const VolumeRecord &size = first.record();
     const int at[3] = {int(poi.x), int(poi.y), int(poi.z)}, side[3] = {size.x, size.y, size.z};
@@ -42,9 +42,9 @@ double volumeError(const Volume &first, TricubicBspline &second, const POI3D &po
                 const int x = at[0] - radius + a, y = at[1] - radius + b, z = at[2] - radius + c;
                 // a point followed here stands between voxels, and its slopes count from there
                 const float dx = float(x) - poi.x, dy = float(y) - poi.y, dz = float(z) - poi.z;
-                Point3D there(float(x) + m.u + m.ux * dx + m.uy * dy + m.uz * dz,
-                              float(y) + m.v + m.vx * dx + m.vy * dy + m.vz * dz,
-                              float(z) + m.w + m.wx * dx + m.wy * dy + m.wz * dz);
+                Point3D there(float(x - from[0]) + m.u + m.ux * dx + m.uy * dy + m.uz * dz,
+                              float(y - from[1]) + m.v + m.vx * dx + m.vy * dy + m.vz * dz,
+                              float(z - from[2]) + m.w + m.wx * dx + m.wy * dy + m.wz * dz);
                 if (valid && !valid->isValid(x, y, z)) {
                     was[i] = is[i] = here[i] = 0.f;
                     continue;

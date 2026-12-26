@@ -1,7 +1,12 @@
 // Measures one scan against another, with nothing on screen, and writes a line for each
 // point. For benchmarks and for looking into a run.
 //
-//   surview_measure_volume reference.tif target.tif out.csv [radius] [step] [strain radius]
+//   surview_measure_volume reference.tif target.tif out.csv [radius] [step] [strain radius] [pores]
+//
+// SURVIEW_MEMORY, in megabytes, is what the run works within beside the volumes themselves.
+//
+// With `pores`, only the specimen is measured: from the gray value suggested up, gaps of so
+// many voxels filled.
 
 #include "core/VolumeCorrelation.h"
 
@@ -14,7 +19,7 @@ int main(int argc, char **argv)
     QCoreApplication app(argc, argv);
     const QStringList given = app.arguments();
     if (given.size() < 4) {
-        std::fprintf(stderr, "surview_measure_volume reference target out.csv [radius] [step] [strain radius]\n");
+        std::fprintf(stderr, "surview_measure_volume reference target out.csv [radius] [step] [strain radius] [pores]\n");
         return 2;
     }
     QString why;
@@ -31,6 +36,13 @@ int main(int argc, char **argv)
         settings.step = given[5].toInt();
     if (given.size() > 6)
         settings.strainRadius = given[6].toDouble();
+    settings.memory = qEnvironmentVariableIntValue("SURVIEW_MEMORY") * qint64(1000000);
+    if (given.size() > 7) {
+        settings.material.rule = VolumeMaterial::Rule::GrayValues;
+        settings.material.least = suggestedGrayLimit(reference);
+        settings.material.most = reference.record().most;
+        settings.material.pores = given[7].toInt();
+    }
     const VolumeResult result = measureVolume(reference, target, settings);
     std::fprintf(stderr, "%s\n%s\n", qPrintable(result.failure), qPrintable(volumeReport(result)));
     if (!result.failure.isEmpty())
@@ -38,11 +50,12 @@ int main(int argc, char **argv)
     std::FILE *out = std::fopen(qPrintable(given[3]), "w");
     if (!out)
         return 1;
-    std::fprintf(out, "x,y,z,solved,u,v,w,zncc,noise,error,recovered,strain_fitted,exx,eyy,ezz,exy,eyz,ezx,strain_error\n");
+    std::fprintf(out, "x,y,z,solved,u,v,w,zncc,noise,error,recovered,strain_fitted,exx,eyy,ezz,exy,eyz,ezx,strain_error,outside,share\n");
     for (const VolumePoint &p : result.points)
-        std::fprintf(out, "%g,%g,%g,%d,%.6g,%.6g,%.6g,%.5g,%.4g,%.4g,%d,%d,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%.4g\n", double(p.x),
+        std::fprintf(out, "%g,%g,%g,%d,%.6g,%.6g,%.6g,%.5g,%.4g,%.4g,%d,%d,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%.4g,%d,%.3f\n", double(p.x),
                      double(p.y), double(p.z), p.solved, double(p.u), double(p.v), double(p.w), double(p.zncc), double(p.noise),
                      double(p.error), p.recovered, p.strainFitted, double(p.strain[0]), double(p.strain[1]), double(p.strain[2]),
-                     double(p.strain[3]), double(p.strain[4]), double(p.strain[5]), double(p.strainError));
+                     double(p.strain[3]), double(p.strain[4]), double(p.strain[5]), double(p.strainError),
+                     p.outside, double(p.share));
     return std::fclose(out) == 0 ? 0 : 1;
 }

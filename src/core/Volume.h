@@ -28,6 +28,7 @@ struct VolumeRecord
     QString sha256;         // over the files' bytes, in that order
     int x = 0, y = 0, z = 0;
     QString valueType;      // as stored
+    int bytesEach = 4;      // that a voxel takes in memory: 1, 2 or 4
     double least = 0.0, most = 0.0;
     // How large a voxel is along x, 0 where the file does not say, and its sides along
     // x, y and z against that. Most scans have cubes, and most files say nothing.
@@ -45,13 +46,27 @@ class Volume
 public:
     const VolumeRecord &record() const { return m_record; }
     bool isValid() const { return m_record.isValid(); }
+    // Whether its voxels are in a file on disk rather than in memory.
+    bool onDisk() const { return m_onDisk; }
     float at(int x, int y, int z) const
     {
-        return m_values[(size_t(z) * size_t(m_record.y) + size_t(y)) * size_t(m_record.x) + size_t(x)];
+        const size_t i = (size_t(z) * size_t(m_record.y) + size_t(y)) * size_t(m_record.x) + size_t(x);
+        switch (m_kind) {
+        case Kind::U8: return static_cast<const uint8_t *>(m_values)[i];
+        case Kind::S8: return static_cast<const int8_t *>(m_values)[i];
+        case Kind::U16: return static_cast<const uint16_t *>(m_values)[i];
+        case Kind::S16: return static_cast<const int16_t *>(m_values)[i];
+        case Kind::F32: break;
+        }
+        return static_cast<const float *>(m_values)[i];
     }
-    opencorr::Image3D &image() const { return *m_image; }
+    // A part of it as the engine wants it: a copy in floats, x to y to z from `from`.
+    std::shared_ptr<opencorr::Image3D> floats(std::array<int, 3> from, std::array<int, 3> size) const;
+    std::shared_ptr<opencorr::Image3D> floats() const { return floats({0, 0, 0}, {m_record.x, m_record.y, m_record.z}); }
 
-    // The file's own values, unchanged; float in memory. One file is a TIFF with a
+    // The file's own values, unchanged, and kept in as many bytes as the file has.
+    // A volume that would take much of the memory left is kept in a file on disk that is
+    // gone when it is. One file is a TIFF with a
     // page for each slice, an .emd from tomviz, or the engine's .bin; several are one slice each, and
     // are put in the order of the numbers in their names. Not valid, with `why`
     // saying so, when anything is missing, unreadable or of another size.
@@ -60,15 +75,25 @@ public:
     // names: files that hold a volume each are a scan each, slices are one scan together.
     // Empty, with `why`, where some are the one and some the other.
     static QVector<QStringList> intoScans(const QStringList &paths, QString *why);
-    // For volumes made here.
+    // For volumes made here, in floats.
     static Volume of(int x, int y, int z, const QString &name);
     void set(int x, int y, int z, float value);
     void setVoxel(double millimeters, std::array<double, 3> shape);
 
 private:
-    void adopt(std::shared_ptr<opencorr::Image3D> image);
+    enum class Kind { U8, S8, U16, S16, F32 };
+    void make(int x, int y, int z, Kind kind);
+    // `values` as cv::Mat's type says, into slice z
+    void take(int z, const void *mat);
 
     VolumeRecord m_record;
-    std::shared_ptr<opencorr::Image3D> m_image;
-    float *m_values = nullptr;
+    Kind m_kind = Kind::F32;
+    std::shared_ptr<void> m_kept;       // memory, or the file it is mapped from
+    void *m_values = nullptr;
+    bool m_onDisk = false;
 };
+
+// Memory that programs can still be given, in bytes. 0 where the system does not say.
+qint64 memoryLeft();
+// What memoryLeft() says from now on; 0 asks the system again.
+void setMemoryLeftForTesting(qint64 bytes);

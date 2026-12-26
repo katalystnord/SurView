@@ -60,7 +60,7 @@ qint64 volumeSeriesMemory(const VolumeRecord &reference, const VolumeSettings &s
     // the one a point is followed from stands beside the first and the last
     // and what in it is the specimen
     return volumeMemory(reference, reference, settings)
-           + (settings.throughScans ? (settings.material.isChosen() ? 6 : 4) * qint64(reference.x) * reference.y * reference.z : 0);
+           + (settings.throughScans ? (reference.bytesEach + (settings.material.isChosen() ? 2 : 0)) * qint64(reference.x) * reference.y * reference.z : 0);
 }
 
 QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, const VolumeLoad &load,
@@ -233,6 +233,7 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
             // Held against each other once more, now that they came by different ways.
             found.contradicted = againstNeighbors(found.pois, grid, radius, settings.leastCorrelation);
             found.turned = turned;
+            result.inBlocks = found.inBlocks;
             finishVolume(result, reference, found, steps, noise, material, stop);
 
             Known now{scan, found.pois, std::vector<char>(points, 0), steps, noise, found.errors};

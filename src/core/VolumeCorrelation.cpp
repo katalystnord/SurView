@@ -3,6 +3,7 @@
 #include "core/PoiGrid.h"
 #include "core/StrainError.h"
 #include "core/TurnSearch.h"
+#include "core/VolumeBlocks.h"
 #include "core/VolumePair.h"
 
 #include <QElapsedTimer>
@@ -68,9 +69,10 @@ qint64 volumeMemory(const VolumeRecord &reference, const VolumeRecord &target, c
 {
     const qint64 r = qint64(reference.x) * reference.y * reference.z;
     const qint64 t = qint64(target.x) * target.y * target.z;
-    // the volumes, three gradients of one and the spline of the other, as floats
-    // and two bytes that say whether a voxel is the specimen
-    return 4 * (r + t + 3 * r + t) + (settings.material.isChosen() ? 2 * r : 0);
+    // the volumes as they are kept, both in floats with the spline of one, or as much of
+    // that as a run is given, and two bytes that say whether a voxel is the specimen
+    return reference.bytesEach * r + target.bytesEach * t + std::min(volumeWhole(reference, target), volumeBudget(settings))
+           + (settings.material.isChosen() ? 2 * r : 0);
 }
 
 double volumeNoise(const Volume &reference, int x, int y, int z, int radius, double zncc, const ValidVoxelMask3D *valid)
@@ -307,6 +309,7 @@ VolumeResult measureVolume(const Volume &reference, const Volume &target, const 
             return result;
         result.materialShare = material.isValid() ? material.share() : 1.0;
         VolumePairResult found = solvePair(reference, target, pair, result.grid, settings, progress, stop);
+        result.inBlocks = found.inBlocks;
         if (progress && settings.strain && !(stop && stop->load()))
             progress(0, 0, QObject::tr("fitting strain"));
         finishVolume(result, reference, found, {}, {}, material, stop);
@@ -359,6 +362,8 @@ QString volumeReport(const VolumeResult &result)
         said << (result.inSeries ? QObject::tr("%1 of them on a second try, starting from their neighbors or from where the scan before left them.")
                                  : QObject::tr("%1 of them on a second try, starting from their neighbors."))
                     .arg(locale.toString(result.recovered));
+    if (result.inBlocks)
+        said << QObject::tr("It was measured block by block, for want of memory; that changes nothing in the answer.");
     if (result.stepped)
         said << QObject::tr("%1 could not be followed from the first scan any more, so they were followed from a later one where "
                             "they had been found, and the movements added; the errors of both are in them.")

@@ -113,6 +113,8 @@ add_library(surview_core STATIC
     core/EmdFile.h
     core/Volume.cpp
     core/Volume.h
+    core/VolumeBlocks.cpp
+    core/VolumeBlocks.h
     core/VolumeCorrelation.cpp
     core/VolumeCorrelation.h
     core/VolumeMaterial.cpp

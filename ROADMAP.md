@@ -72,7 +72,8 @@ Read, not run.
 - **Pyvale** (arXiv 2601.12941, MIT): photographs only; a pair of a thousand megapixels in 48 s on
   64 threads.
 - **DVC Challenge 2.0** (Experimental Mechanics, 2026, 10.1007/s11340-026-01385-0): an open set
-  of volumes to compare programs on. The obvious next test of ours; its license is not looked up yet.
+  of volumes to compare programs on, free to use if NIST is named as the source. Ours is
+  measured on it under *Volumetric DVC* below.
 
 ## What we lack, against the rest of the field
 
@@ -1335,6 +1336,32 @@ as a backlog with everything in it.
   5 % shear, none at 30 %, with any cube tried: its fibers rearrange, and no turned cube
   stands out. That needs the steps in between.
 
+  **Against the DVC Challenge 2.0's published noise floors** (2026-12-26). The data set comes
+  with what its authors' own program (local DVC in MATLAB) reached. Same box, same cube;
+  spread in voxels along its y, x and z; `tools/measure/surview_measure_volume.cpp`:
+
+  | set | cube | theirs | ours |
+  |---|---|---|---|
+  | foam, two real scans of it standing still | 16 | 0.029, 0.031, 0.027 | 0.025, 0.030, 0.027 |
+  | concrete 1, 5 % noise added | 64 | 0.021, 0.021, 0.018 | 0.005, 0.004, 0.007 |
+  | concrete 2, the same | 64 | 0.057, 0.030, 0.063 | 0.018, 0.054, 0.018; 140 of 490 not found |
+  | beads (Patel), the same | 40 | 0.0045, 0.0046, 0.0048 | 0.0037, 0.0039, 0.0040 |
+  | beads (Yang), the same | 30 | 0.0022, 0.0022, 0.0020 | 0.0019, 0.0020, 0.0020 |
+  | birch 2, the same | 60 | 0.0003, 0.0008, 0.0003 | 0.0002, 0.0004, 0.0002 |
+  | fiber network, the same | 24 | 0.0085, 0.0080, 0.0052 | 0.0075, 0.0068, 0.0039 |
+
+  Ours is of more points, the noise is drawn anew, and a cube of ours is one voxel wider, so
+  small differences mean nothing. On the real foam the expected error stated was 0.031 where the points were
+  0.029 off a plain shift, turn and stretch, along the worst direction; the noise floor said 0.008. Scanned
+  again after a move of 1 mm (78.5 voxels by the voxel's stated size) it reads 78.05 and 78.09, and
+  the points are 0.11 to 0.17 off a plain movement: the scanner's own geometry, which no
+  error of ours sees (0.037 stated).
+
+  Data: Z. Tong, Y. Zhang, A. K. Landauer, J. Yang, *DVC Challenge 2.0 - Benchmark volumetric
+  image datasets and analysis tools for Digital Volume Correlation (DVC)*, National Institute of
+  Standards and Technology, 2026, doi 10.18434/mds2-4129. Noise added and boxes cut out by us,
+  2026-12-26. Nothing of it is kept here.
+
   **A series of scans, built 2026-12-25** (`core/VolumeSeries.h`): each scan against the
   first where that works, and otherwise through as few scans in between as will do, marked;
   curves against time and force; the list kept in the project. The beads turned in steps
@@ -1366,10 +1393,15 @@ as a backlog with everything in it.
 
   - **DICOM**, which is what many scanners write. It would be a new dependency; a
     scan saved as TIFF does meanwhile.
-  - **Volumes larger than memory.** 24 bytes for each voxel of a pair of equal
-    scans while it measures: 24 GB for 1000 cubed.
   - **Speed.** The solver is the natural next one for the graphics card after the
     2D one.
+
+  **Volumes larger than memory, built 2026-12-26** (`core/VolumeBlocks.h`). A scan is kept in
+  its file's own bits, on disk where it would take a quarter of what is free, and a pair that does
+  not fit is measured block by block. Two simulated scans of 1000 cubed in 16 bits: 5.3 GB where the
+  whole takes 16, 15,000 points in 18 s. The answer is the same to 0.000002 voxels on
+  simulated scans and to 0.0007 on the challenge's foam, where 0.41 GB did what took 1.56.
+  Finding the specimen by gray values still works on the whole volume, at 3 bytes a voxel.
 
   **The specimen instead of a box, built 2026-12-26** (`core/VolumeMaterial.h`, the engine's
   `ValidVoxelMask3D`): by gray values, or by a volume from another program. Air matters as
