@@ -1,0 +1,70 @@
+# 3D from one camera: design
+
+Written 2026-12-26. For tests that stand still while they are photographed: creep under a weight
+above all. One camera is carried to eight or ten places around the specimen and takes a
+photograph from each; that set is one **state**. Hours or months later the next state is
+taken the same way. The places need not be the same ones.
+
+## What the user does
+
+1. Stands a calibration board from PatternFab beside the specimen, fixed to the frame and not to the
+   specimen. It gives the scale, and what everything is measured against.
+2. Sets focus and zoom once and leaves them alone. Photographs from places spread around the
+   specimen, with the board and the speckle both in every picture, and ends each
+   state with the first place once more.
+3. Puts each state in a folder, opens the folders, marks the region on one photograph of the
+   first state, and measures.
+
+There is no calibration to do first: the board, seen from every place, calibrates the camera.
+
+## How it is measured
+
+1. The board is found in every photograph (`CameraCalibrator`, as for two cameras).
+2. **Where the camera stood** for every photograph, and its lens, in one solution over all
+   states (`core/ViewNetwork.h`): from the board's dots, and from points of the specimen, whose
+   places are solved for with them. The dots give the frame and the scale; the specimen's points
+   tie the photographs of a state together where the specimen is.
+3. The region is drawn on the **reference photograph**, one of the first state. Its points are found in
+   every other photograph of every state from there, never from another in between, so
+   nothing adds up. The guess comes from where the cameras stand (`core/StereoMatch.h` does this
+   for a pair).
+4. Each point is placed from every photograph of its state that shows it. Movement is the difference
+   between two states of the same point of the material, along the specimen's axes; strain is that of
+   the surface, as with two cameras. The result is a `CorrelationResult` with `space` filled in,
+   so maps, curves, the 3D window and both files need nothing new.
+
+## Rules
+
+- ⚑ **States are never laid over each other on the specimen.** That takes up the very movement
+  that is asked for, and leaves a clean, plausible field of nothing. Only the board ties them.
+- ⚑ **A board that was moved between states cannot be told from a specimen that moved**, with one
+  board. Said on screen. With a second one, or a code marker beside it, the distance and the
+  turn between the two are compared from state to state, and a difference is named.
+- ⚑ **That the specimen stood still is checked, not assumed.** The first place is photographed again at the
+  end of a state: what moved between the two against the board happened while photographing, and
+  is reported beside the movement measured.
+- ⚑ **The camera must be the same, with the same focus, in all states.** One solution holds them to
+  it, and a state photographed with another focus shows as an error of its own.
+- A point needs three photographs. Two place it, and nothing then tells a wrong match: along the
+  epipolar line it costs nothing.
+- A photograph whose points fit badly is named and not removed, as when calibrating.
+- What a point may be off by holds the matching and where the cameras stood. The board's own
+  size is not in it: that is the check length's.
+
+## Order of work
+
+1. **Done 2026-12-26.** `core/ViewNetwork.h`: places of the camera, and of a point from many photographs, on
+   made-up numbers with a known answer.
+2. Points found in every photograph of a state, on simulated photographs (`tests/stereo_photos.h` with more
+   cameras and a board in the picture).
+3. States, movement and strain; the checks above.
+4. The project: folders of states, and the screen. Files and the manual with it.
+5. A curved specimen seen from all round, where no photograph shows every point: several reference
+   photographs, joined through the points they share. After the rest works.
+
+## Left open for David
+
+- Whether the specimen's points may take part in finding the camera's places. They do for now: on made-up numbers
+  points are then a quarter less wrong, and they can never carry one state onto another, since every state has points of its own.
+- Whether folders are the right way to say which photographs belong together. The alternative is the time
+  each was taken.
