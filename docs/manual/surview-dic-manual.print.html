@@ -100,7 +100,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     github.com/katalystnord/SurView
   </div>
 </div>
-<div class="contents"><h2>Contents</h2><div class="part">Part I. What DIC measures</div><ol><li><span class="pg">4</span><a href="#the-idea">1. Two photographs and a question</a></li><li><span class="pg">7</span><a href="#displacement-and-strain">2. Displacement is measured, strain is fitted</a></li><li><span class="pg">10</span><a href="#absence-not-zero">3. A rejected point is not a zero</a></li><li><span class="pg">12</span><a href="#coordinate-frame">4. One coordinate frame</a></li></ol><div class="part">Part II. Running a measurement</div><ol><li><span class="pg">14</span><a href="#region-and-holes">5. The region, and what a hole means</a></li><li><span class="pg">18</span><a href="#sequences">6. Sequences: order matters, reference matters</a></li><li><span class="pg">19</span><a href="#reference-updating">7. When the reference goes stale</a></li><li><span class="pg">21</span><a href="#recovery">8. Points that fail, and the pass that repairs them</a></li></ol><div class="part">Part III. How much to trust it</div><ol><li><span class="pg">24</span><a href="#two-questions">9. Two questions, never one score</a></li><li><span class="pg">28</span><a href="#reading-critically">10. Reading a field critically</a></li><li><span class="pg">30</span><a href="#known-answer">11. Checking against a known answer</a></li></ol><div class="part">Part IV. Beyond one field</div><ol><li><span class="pg">32</span><a href="#sequence-as-curve">12. Reading a sequence as a curve</a></li><li><span class="pg">35</span><a href="#leaving-the-application">13. The field leaving the application</a></li><li><span class="pg">39</span><a href="#separate-sessions">14. A reference and a target from separate sessions</a></li></ol><div class="part">Part V. Practice</div><ol><li><span class="pg">44</span><a href="#speckling">15. Speckling a specimen</a></li><li><span class="pg">46</span><a href="#subset-and-step">16. Choosing subset radius and grid step</a></li><li><span class="pg">48</span><a href="#lighting-and-imaging">17. Lighting and imaging</a></li><li><span class="pg">50</span><a href="#calibrating-two-cameras">18. Calibrating two cameras</a></li><li><span class="pg">53</span><a href="#measuring-with-two-cameras">19. Measuring with two cameras</a></li><li><span class="pg">57</span><a href="#inside-a-specimen">20. Measuring inside a specimen</a></li><li><span class="pg">60</span><a href="#separate-marks">21. Following separate marks</a></li></ol><div class="part">Reference</div><ol><li><span class="pg">3</span><a href="#glossary">Glossary</a></li><li><span class="pg">3</span><a href="#on-screen">Where to find it on screen</a></li><li><span class="pg">3</span><a href="#not-yet">What is not in this manual yet</a></li></ol></div>
+<div class="contents"><h2>Contents</h2><div class="part">Part I. What DIC measures</div><ol><li><span class="pg">4</span><a href="#the-idea">1. Two photographs and a question</a></li><li><span class="pg">7</span><a href="#displacement-and-strain">2. Displacement is measured, strain is fitted</a></li><li><span class="pg">10</span><a href="#absence-not-zero">3. A rejected point is not a zero</a></li><li><span class="pg">12</span><a href="#coordinate-frame">4. One coordinate frame</a></li></ol><div class="part">Part II. Running a measurement</div><ol><li><span class="pg">14</span><a href="#region-and-holes">5. The region, and what a hole means</a></li><li><span class="pg">18</span><a href="#sequences">6. Sequences: order matters, reference matters</a></li><li><span class="pg">19</span><a href="#reference-updating">7. When the reference goes stale</a></li><li><span class="pg">21</span><a href="#recovery">8. Points that fail, and the pass that repairs them</a></li></ol><div class="part">Part III. How much to trust it</div><ol><li><span class="pg">24</span><a href="#two-questions">9. Two questions, never one score</a></li><li><span class="pg">28</span><a href="#reading-critically">10. Reading a field critically</a></li><li><span class="pg">30</span><a href="#known-answer">11. Checking against a known answer</a></li></ol><div class="part">Part IV. Beyond one field</div><ol><li><span class="pg">32</span><a href="#sequence-as-curve">12. Reading a sequence as a curve</a></li><li><span class="pg">35</span><a href="#leaving-the-application">13. The field leaving the application</a></li><li><span class="pg">39</span><a href="#separate-sessions">14. A reference and a target from separate sessions</a></li></ol><div class="part">Part V. Practice</div><ol><li><span class="pg">44</span><a href="#speckling">15. Speckling a specimen</a></li><li><span class="pg">46</span><a href="#subset-and-step">16. Choosing subset radius and grid step</a></li><li><span class="pg">48</span><a href="#lighting-and-imaging">17. Lighting and imaging</a></li><li><span class="pg">50</span><a href="#calibrating-two-cameras">18. Calibrating two cameras</a></li><li><span class="pg">53</span><a href="#measuring-with-two-cameras">19. Measuring with two cameras</a></li><li><span class="pg">57</span><a href="#inside-a-specimen">20. Measuring inside a specimen</a></li><li><span class="pg">61</span><a href="#separate-marks">21. Following separate marks</a></li></ol><div class="part">Reference</div><ol><li><span class="pg">3</span><a href="#glossary">Glossary</a></li><li><span class="pg">3</span><a href="#on-screen">Where to find it on screen</a></li><li><span class="pg">3</span><a href="#not-yet">What is not in this manual yet</a></li></ol></div>
 
 <div class="part-body">
   <p class="kicker">Part I &middot; What DIC measures</p>
@@ -2495,9 +2495,41 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   <p>
     Draw a box around the specimen to leave out the air around it.
     <strong>Draw the Box</strong> sets two directions at a time; drag over one
-    slice, then over another. Time grows with the number of points and with the
+    slice, then over another. It need not be tight: the next section says how to leave out
+    exactly what is not the specimen. Time grows with the number of points and with the
     cube's volume: twice the radius is eight times the work, and half the grid step
     is eight times the points.
+  </p>
+
+  <h2>Saying what the specimen is</h2>
+  <p>
+    A cube at the specimen's surface holds some air too, and beside a holder it holds
+    some of the holder. The air is the same everywhere and the holder does not move
+    with the specimen, so both pull at the answer. In a simulated scan, points beside air
+    were wrong by 1.8 voxels, and three in four of those beside a holder were lost. With
+    the air and the holder left out none was lost, and all were right to about a
+    twentieth of a voxel.
+  </p>
+  <p>
+    <strong>Specimen is</strong> offers three ways:
+  </p>
+  <ul>
+    <li><strong>Everything in the box</strong> leaves nothing out.</li>
+    <li><strong>What has its gray values</strong> takes the voxels between two gray
+    values. SurView suggests the first pair: air below, everything else in. If a metal
+    holder is brighter than the specimen, lower the upper one. Gaps up to the width you
+    give are filled, and so is every hollow the specimen encloses; a foam needs that
+    width to be more than its pores. Loose specks are dropped.</li>
+    <li><strong>What another volume marks</strong> takes a volume of the same size from
+    another program, tomviz for instance: 0 where there is no specimen, anything else
+    where there is.</li>
+  </ul>
+  <p>
+    The slices show at once what was found: a line along its edge, and the rest darkened.
+    <strong>Go through all of them before measuring.</strong> Points are then placed
+    in the specimen only, and each cube uses only the voxels that belong to it and
+    lie 2 voxels or more from its edge. A cube with less than a quarter left is not
+    measured. A point at the edge has less to go by, and its expected error says so.
   </p>
 
   <h2>What it does</h2>

@@ -7,6 +7,7 @@
 #include <QWidget>
 
 #include <functional>
+#include <memory>
 
 // One slice through a volume, straight across one of its axes, with the measured
 // map over it and lines where the other two slices cut it.
@@ -32,6 +33,8 @@ public:
     void setDrawingBox(bool drawing);
     // The cube a point is followed as, drawn round the place; 0 for none.
     void setCube(int radius);
+    // Where the specimen ends: a line along its edge, and the rest darkened. Null: none.
+    void setMaterial(std::shared_ptr<const MaterialMask> material);
 
     int through() const { return 3 - m_right - m_down; }
     QString caption() const;
@@ -68,6 +71,8 @@ private:
     Colors m_colors;
     QImage m_slice;         // empty until painted
     int m_cube = 0;
+    std::shared_ptr<const MaterialMask> m_material;
+    QImage m_outside;       // empty until painted
     bool m_drawing = false, m_dragging = false;
     std::array<int, 3> m_from{}, m_to{};
 };

@@ -64,15 +64,16 @@ VolumeGrid volumeGrid(int x, int y, int z, const VolumeSettings &settings)
     return grid;
 }
 
-qint64 volumeMemory(const VolumeRecord &reference, const VolumeRecord &target)
+qint64 volumeMemory(const VolumeRecord &reference, const VolumeRecord &target, const VolumeSettings &settings)
 {
     const qint64 r = qint64(reference.x) * reference.y * reference.z;
     const qint64 t = qint64(target.x) * target.y * target.z;
     // the volumes, three gradients of one and the spline of the other, as floats
-    return 4 * (r + t + 3 * r + t);
+    // and two bytes that say whether a voxel is the specimen
+    return 4 * (r + t + 3 * r + t) + (settings.material.isChosen() ? 2 * r : 0);
 }
 
-double volumeNoise(const Volume &reference, int x, int y, int z, int radius, double zncc)
+double volumeNoise(const Volume &reference, int x, int y, int z, int radius, double zncc, const ValidVoxelMask3D *valid)
 {
     if (!(zncc > 0.0) || zncc > 1.0 + 1e-6)
         return -1.0;
@@ -80,7 +81,7 @@ double volumeNoise(const Volume &reference, int x, int y, int z, int radius, dou
     if (x - radius < 1 || y - radius < 1 || z - radius < 1 || x + radius > r.x - 2 || y + radius > r.y - 2
         || z + radius > r.z - 2)
         return -1.0;
-    double sum = 0, squares = 0, gx = 0, gy = 0, gz = 0;
+    double sum = 0, squares = 0, gx = 0, gy = 0, gz = 0, count = 0;
     const auto half = [&](float after, float before) {
         const double d = 0.5 * (double(after) - before);
         return d * d;
@@ -88,7 +89,10 @@ double volumeNoise(const Volume &reference, int x, int y, int z, int radius, dou
     for (int k = z - radius; k <= z + radius; k++) {
         for (int j = y - radius; j <= y + radius; j++) {
             for (int i = x - radius; i <= x + radius; i++) {
+                if (valid && !valid->isValid(i, j, k))
+                    continue;
                 const double v = reference.at(i, j, k);
+                count++;
                 sum += v;
                 squares += v * v;
                 gx += half(reference.at(i + 1, j, k), reference.at(i - 1, j, k));
@@ -97,7 +101,8 @@ double volumeNoise(const Volume &reference, int x, int y, int z, int radius, dou
             }
         }
     }
-    const double count = std::pow(2.0 * radius + 1.0, 3);
+    if (count == 0)
+        return -1.0;
     const double variance = std::max(0.0, squares / count - (sum / count) * (sum / count));
     const double weakest = std::min({gx, gy, gz});
     if (!(weakest > 0.0) || !(variance > 0.0))
@@ -153,7 +158,7 @@ static void stateStrainErrors(VolumeResult &result)
 }
 
 void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResult &found, const std::vector<int> &steps,
-                  const std::vector<float> &noise, const std::atomic<bool> *stop)
+                  const std::vector<float> &noise, const MaterialMask &material, const std::atomic<bool> *stop)
 {
     const VolumeSettings &settings = result.settings;
     const VolumeRecord &size = reference.record();
@@ -230,6 +235,11 @@ void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResul
         point.zncc = poi.result.zncc;
         point.solved = kept(size_t(i));
         point.contradicted = found.contradicted[size_t(i)];
+        if (material.isValid()) {
+            const int at[3] = {int(poi.x), int(poi.y), int(poi.z)};
+            point.outside = !material.at(at[0], at[1], at[2]);
+            point.share = float(material.valid->validCount(at[0], at[1], at[2], radius, radius, radius) / std::pow(2.0 * radius + 1.0, 3));
+        }
         if (!point.solved)
             continue;
         point.u = poi.deformation.u;
@@ -237,7 +247,8 @@ void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResul
         point.w = poi.deformation.w;
         point.recovered = found.recovered[size_t(i)];
         point.steps = steps.empty() ? 0 : steps[size_t(i)];
-        point.noise = noise.empty() ? float(volumeNoise(reference, int(poi.x), int(poi.y), int(poi.z), radius, poi.result.zncc))
+        point.noise = noise.empty() ? float(volumeNoise(reference, int(poi.x), int(poi.y), int(poi.z), radius, poi.result.zncc,
+                                                              material.valid.get()))
                                     : noise[size_t(i)];
         point.error = found.errors[size_t(i)];
         point.strainFitted = poi.strain_reach > 0.f;
@@ -250,6 +261,7 @@ void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResul
         stateStrainErrors(result);
     for (const VolumePoint &point : std::as_const(result.points)) {
         result.solved += point.solved;
+        result.outside += point.outside;
         result.recovered += point.recovered;
         result.stepped += point.steps > 0;
         result.contradicted += point.contradicted;
@@ -286,10 +298,18 @@ VolumeResult measureVolume(const Volume &reference, const Volume &target, const 
     const int threads = settings.threads > 0 ? settings.threads : omp_get_max_threads();
     const int radius = settings.subsetRadius;
     try {
-        VolumePairResult found = solvePair(reference, target, onGrid(result.grid), result.grid, settings, progress, stop);
+        if (settings.material.isChosen())
+            say(0, 0, QObject::tr("finding the specimen in the first scan"));
+        const MaterialMask material = findMaterial(reference, settings.material);
+        VolumePair pair = onGrid(grid);
+        result.failure = keepToMaterial(pair, material);
+        if (!result.failure.isEmpty())
+            return result;
+        result.materialShare = material.isValid() ? material.share() : 1.0;
+        VolumePairResult found = solvePair(reference, target, pair, result.grid, settings, progress, stop);
         if (progress && settings.strain && !(stop && stop->load()))
             progress(0, 0, QObject::tr("fitting strain"));
-        finishVolume(result, reference, found, {}, {}, stop);
+        finishVolume(result, reference, found, {}, {}, material, stop);
     } catch (const std::bad_alloc &) {
         result.failure = QObject::tr("There is not enough memory for volumes of this size.");
         return result;
@@ -327,9 +347,14 @@ QString volumeReport(const VolumeResult &result)
     QStringList said;
     if (result.cancelled)
         said << QObject::tr("Stopped before the end.");
-    said << QObject::tr("%1 of %2 points measured, in %3 s.")
-                .arg(locale.toString(result.solved), locale.toString(result.grid.points()))
+    said << (result.settings.material.isChosen()
+                 ? QObject::tr("%1 of the %2 points in the specimen measured, in %3 s.") : QObject::tr("%1 of %2 points measured, in %3 s."))
+                .arg(locale.toString(result.solved), locale.toString(result.tried()))
                 .arg(result.seconds, 0, 'f', 1);
+    if (result.settings.material.isChosen()) {
+        said << result.settings.material.describe()
+             << QObject::tr("That is %1 % of the volume.").arg(100 * result.materialShare, 0, 'g', 3);
+    }
     if (result.recovered)
         said << (result.inSeries ? QObject::tr("%1 of them on a second try, starting from their neighbors or from where the scan before left them.")
                                  : QObject::tr("%1 of them on a second try, starting from their neighbors."))
@@ -351,9 +376,11 @@ QString volumeReport(const VolumeResult &result)
                             "structure to follow.").arg(kMostDegrees);
         return said.join(QLatin1Char(' '));
     }
-    if (!result.cancelled && result.solved < 0.75 * double(result.grid.points())) {
-        said << QObject::tr("Where many are not found, their cubes often hold too little structure, or lie outside the "
-                            "specimen: try a larger subset radius, or a box around the specimen.");
+    if (!result.cancelled && result.solved < 0.75 * double(result.tried())) {
+        said << (result.settings.material.isChosen()
+                     ? QObject::tr("Where many are not found, their cubes often hold too little structure: try a larger subset radius.")
+                     : QObject::tr("Where many are not found, their cubes often hold too little structure, or lie outside the "
+                                   "specimen: try a larger subset radius, or say what the specimen is."));
     }
     const auto mean = averageMovement(result);
     said << QObject::tr("On average the specimen moved %1, %2 and %3 voxels along x, y and z.")

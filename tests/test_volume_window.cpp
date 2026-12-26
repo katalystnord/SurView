@@ -8,6 +8,10 @@
 // measured all the same; a color scale for each scan; the result of another scan than the
 // chosen; times taken as seconds; results kept when a scan is taken out; a run stopped at
 // once that says nothing; whole volumes and slices mixed, or all taken for one scan.
+// The specimen (2026-12-26): no gray value suggested; a marking file that will not do let
+// through; what was chosen kept for another volume, lost with a session or not given to a run;
+// points outside it called lost, or counted; no line in the slices, or another slice's; air
+// between the specimen and the end of the scan taken for a gap.
 
 #include "gui/NoteLabel.h"
 #include "gui/SliceView.h"
@@ -446,6 +450,103 @@ private slots:
         openBoth(*closing);
         button(*closing, "Measure")->click();
         delete closing;
+    }
+
+    void what_is_not_the_specimen_is_shown_and_left_out()
+    {
+        // the same material as a column, 15 to 56 along x, with nothing around or below it
+        const auto column = [](Place p) { return p[0] >= 15 && p[0] <= 56 && p[2] <= kSize[2] - 4; };
+        const auto made = [&](const QString &name, double by) {
+            const Volume v = scan({}, kSize, [&](Place p) { return Place{p[0] - by, p[1], p[2]}; });
+            QStringList files;
+            for (int z = 0; z < kSize[2]; z++) {
+                cv::Mat slice(kSize[1], kSize[0], CV_16U, cv::Scalar(0));
+                for (int y = 0; y < kSize[1]; y++)
+                    for (int x = 0; x < kSize[0]; x++)
+                        if (column({x - by, double(y), double(z)}))
+                            slice.at<ushort>(y, x) = ushort(20000 + std::clamp(10.0 * v.at(x, y, z), 0.0, 40000.0));
+                files << m_dir.filePath(QStringLiteral("%1_%2.tif").arg(name).arg(z + 1));
+                cv::imwrite(files.last().toStdString(), slice);
+            }
+            return files;
+        };
+        VolumeWindow w;
+        const auto found = [&] { return QTest::qWaitFor([&] { return !w.isFinding(); }, 60000); };
+        w.show();
+        w.openReference(made("c", 0));
+        QVERIFY(idle(w));
+        w.addScans(made("d", 2));
+        QVERIFY(idle(w));
+        labelled<QSpinBox>(w, "Subset radius")->setValue(8);
+        labelled<QSpinBox>(w, "Grid step")->setValue(7);
+        QVERIFY(says(w, "Say what the specimen is, and they are left out"));
+        QVERIFY(!button(w, "Open Marking Volume")->isVisible());
+
+        auto *is = labelled<QComboBox>(w, "Specimen is");
+        const auto pixel = [&](int x) {
+            SliceView *view = slice(w, "x to the right, y down");
+            const QPointF at = view->toWidget(x, 9);
+            return view->grab().toImage().pixelColor(at.toPoint());
+        };
+        for (auto *box : w.findChildren<QComboBox *>())
+            if (box->currentText() == QStringLiteral("Reference volume") || box->currentText() == QStringLiteral("Scan chosen in the list"))
+                box->setCurrentIndex(0);
+        is->setCurrentIndex(1);
+        QVERIFY(says(w, "Finding the specimen") && !button(w, "Measure")->isEnabled());
+        QVERIFY(found());
+        QVERIFY(says(w, "55.1 % of the volume, inside the line in the slices"));
+        QVERIFY(says(w, "points in the specimen, each followed"));
+        QVERIFY(button(w, "Measure")->isEnabled());
+        // the line stands on the column's first voxel, and nowhere else
+        const QColor line = pixel(15);
+        QVERIFY2(line.green() > line.red() + 80, qPrintable(line.name()));
+        QVERIFY(std::abs(pixel(25).green() - pixel(25).red()) < 20);
+        w.goTo({30, 30, kSize[2] - 1});
+        QVERIFY(pixel(15).green() < 20);
+        is->setCurrentIndex(0);
+        w.goTo({30, 30, 20});
+        QVERIFY(pixel(15).green() - pixel(15).red() < 20);
+        is->setCurrentIndex(1);
+        QVERIFY(found());
+
+        button(w, "Measure")->click();
+        QVERIFY(idle(w));
+        QVERIFY(w.result().outside > 0 && w.result().solved == w.result().tried());
+        QVERIFY(says(w, "points in the specimen measured"));
+        QCOMPARE(w.findChild<QTableWidget *>()->item(1, 3)->text(),
+                 QStringLiteral("%1 of %2").arg(w.result().solved).arg(w.result().tried()));
+        w.goTo({9, 30, 27});
+        QVERIFY(says(w, "Not in the specimen, so nothing was measured"));
+        w.goTo({18, 30, 27});
+        QVERIFY(says(w, "% of its cube is the specimen"));
+
+        // kept with a project, and gone with the volume it belongs to
+        const VolumeSession kept = w.session();
+        QVERIFY(kept.settings.material.rule == VolumeMaterial::Rule::GrayValues && kept.settings.material.most > kept.settings.material.least);
+        VolumeWindow again;
+        again.show();
+        again.setSession(kept);
+        QVERIFY(idle(again));
+        QVERIFY(QTest::qWaitFor([&] { return !again.isFinding(); }, 60000));
+        QVERIFY(says(again, "55.1 % of the volume"));
+        QCOMPARE(again.settings().material.least, kept.settings.material.least);
+
+        // another program's volume of another size says why it will not do
+        w.setMaterialFile({m_before.first()});
+        QVERIFY(found());
+        QVERIFY(says(w, "one slice only") && !button(w, "Measure")->isEnabled());
+        w.setMaterialFile(m_before);
+        QVERIFY(found());
+        QVERIFY(says(w, "99.9 % of the volume") && button(w, "Measure")->isEnabled());
+
+        QSignalSpy said(&w, &VolumeWindow::said);
+        w.openReference(m_before);
+        QVERIFY(idle(w));
+        QVERIFY(!w.settings().material.isChosen());
+        bool told = false;
+        for (const auto &call : said)
+            told = told || call.first().toString().contains(QStringLiteral("Everything counts as the specimen again"));
+        QVERIFY(told);
     }
 };
 

@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace {
 
@@ -117,7 +118,7 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     auto *setup = new QGroupBox(tr("2. What to measure"));
     auto *setupColumn = new QVBoxLayout(setup);
     m_choices = new QWidget;
-    auto *form = new QFormLayout(m_choices);
+    auto *form = m_form = new QFormLayout(m_choices);
     form->setContentsMargins(0, 0, 0, 0);
     const auto spin = [&](int from, int to, int value) {
         auto *box = new QSpinBox;
@@ -194,7 +195,45 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     boxes->addWidget(m_whole);
     boxes->addStretch(1);
     form->addRow(boxes);
+    m_rule = new QComboBox;
+    m_rule->addItem(tr("Everything in the box"), int(VolumeMaterial::Rule::Everything));
+    m_rule->addItem(tr("What has its gray values"), int(VolumeMaterial::Rule::GrayValues));
+    m_rule->addItem(tr("What another volume marks"), int(VolumeMaterial::Rule::File));
+    m_rule->setFocusPolicy(Qt::StrongFocus);
+    form->addRow(tr("Specimen is"), m_rule);
+    m_grayRow = new QWidget;
+    auto *grays = new QHBoxLayout(m_grayRow);
+    grays->setContentsMargins(0, 0, 0, 0);
+    const auto gray = [&](const QString &tip) {
+        auto *value = new QDoubleSpinBox;
+        value->setRange(-1e30, 1e30);
+        value->setKeyboardTracking(false);
+        value->setFocusPolicy(Qt::StrongFocus);
+        value->setMinimumWidth(70);
+        value->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        value->setToolTip(tip);
+        connect(value, &QDoubleSpinBox::valueChanged, this, &VolumeWindow::materialChanged);
+        return value;
+    };
+    m_grayFrom = gray(tr("Air is darker than this. Click in a slice to read a voxel's gray value."));
+    m_grayTo = gray(tr("A metal holder is often brighter than this."));
+    grays->addWidget(m_grayFrom, 1);
+    grays->addWidget(new QLabel(tr("to")));
+    grays->addWidget(m_grayTo, 1);
+    form->addRow(tr("Gray values from"), m_grayRow);
+    m_pores = spin(0, 200, start.material.pores);
+    m_pores->setSuffix(tr(" voxels wide"));
+    m_pores->setToolTip(tr("Pores and gaps up to this belong to the specimen. Make it wider than the pores of a foam."));
+    connect(m_pores, &QSpinBox::valueChanged, this, &VolumeWindow::materialChanged);
+    form->addRow(tr("With gaps up to"), m_pores);
+    m_materialOpen = new QPushButton(tr("Open Marking Volume…"));
+    m_materialOpen->setToolTip(tr("From another program, of the same size as the reference: 0 where there is no specimen."));
+    connect(m_materialOpen, &QPushButton::clicked, this, &VolumeWindow::chooseMaterialFile);
+    form->addRow(m_materialOpen);
+    connect(m_rule, &QComboBox::currentIndexChanged, this, &VolumeWindow::materialChanged);
+    m_materialNote = new NoteLabel;
     setupColumn->addWidget(m_choices);
+    setupColumn->addWidget(m_materialNote);
     m_plan = new NoteLabel;
     setupColumn->addWidget(m_plan);
     column->addWidget(setup);
@@ -326,8 +365,13 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     m_soon->setInterval(200);
     connect(m_soon, &QTimer::timeout, this, &VolumeWindow::curvesChanged);
 
+    m_findSoon = new QTimer(this);
+    m_findSoon->setSingleShot(true);
+    m_findSoon->setInterval(300);
+    connect(m_findSoon, &QTimer::timeout, this, &VolumeWindow::findTheMaterial);
+
     fillScans();
-    describe();
+    materialChanged();
     showMap();
     updateButtons();
 }
@@ -338,6 +382,142 @@ VolumeWindow::~VolumeWindow()
     m_stop = true;
     if (m_worker)
         m_worker->wait();
+    if (m_finder)
+        m_finder->wait();
+}
+
+bool VolumeWindow::isFinding() const { return m_finder || m_findSoon->isActive(); }
+
+VolumeMaterial VolumeWindow::material() const
+{
+    VolumeMaterial m;
+    m.rule = VolumeMaterial::Rule(m_rule->currentData().toInt());
+    m.least = std::min(m_grayFrom->value(), m_grayTo->value());
+    m.most = std::max(m_grayFrom->value(), m_grayTo->value());
+    m.pores = m_pores->value();
+    m.file = m_materialFile;
+    return m;
+}
+
+void VolumeWindow::setMaterial(const VolumeMaterial &material)
+{
+    const bool filling = std::exchange(m_filling, true);
+    m_rule->setCurrentIndex(std::max(0, m_rule->findData(int(material.rule))));
+    m_grayFrom->setRange(-1e30, 1e30);
+    m_grayTo->setRange(-1e30, 1e30);
+    m_grayFrom->setValue(material.least);
+    m_grayTo->setValue(material.most);
+    m_pores->setValue(material.pores);
+    m_materialFile = material.file;
+    m_filling = filling;
+    materialChanged();
+}
+
+void VolumeWindow::chooseMaterialFile()
+{
+    const QStringList files = QFileDialog::getOpenFileNames(this, tr("Open Marking Volume"), {},
+                                                            tr("Volumes and slices (*.tif *.tiff *.png *.bmp *.emd *.bin)"));
+    if (!files.isEmpty())
+        setMaterialFile(files);
+}
+
+void VolumeWindow::setMaterialFile(const QStringList &files)
+{
+    VolumeMaterial m = material();
+    m.rule = VolumeMaterial::Rule::File;
+    m.file = {};
+    m.file.files = files;
+    m.file.name = QFileInfo(files.first()).fileName();
+    setMaterial(m);
+}
+
+void VolumeWindow::materialChanged()
+{
+    if (m_filling)
+        return;
+    const auto rule = VolumeMaterial::Rule(m_rule->currentData().toInt());
+    m_form->setRowVisible(m_grayRow, rule == VolumeMaterial::Rule::GrayValues);
+    m_form->setRowVisible(m_pores, rule == VolumeMaterial::Rule::GrayValues);
+    m_form->setRowVisible(m_materialOpen, rule == VolumeMaterial::Rule::File);
+    // ⚑ The line in the slices goes with the choice it was drawn for: describe() takes it away.
+    m_materialAsked++;
+    m_material.reset();
+    m_materialTrouble.clear();
+    const bool ask = m_reference.isValid() && rule != VolumeMaterial::Rule::Everything
+                     && !(rule == VolumeMaterial::Rule::File && m_materialFile.files.isEmpty());
+    if (ask)
+        m_findSoon->start();
+    else
+        m_findSoon->stop();
+    m_materialNote->setText(rule == VolumeMaterial::Rule::Everything
+                                ? tr("Air and a holder pull at the cubes that reach into them. Say what the specimen is, and they are "
+                                     "left out.")
+                            : ask ? tr("Finding the specimen…")
+                            : m_reference.isValid() ? tr("Open the volume that marks the specimen.") : QString());
+    describe();
+}
+
+void VolumeWindow::findTheMaterial()
+{
+    if (m_finder) {
+        m_findSoon->start();        // one at a time; the last one asked for counts
+        return;
+    }
+    struct Found
+    {
+        VolumeMaterial material;
+        std::shared_ptr<MaterialMask> mask = std::make_shared<MaterialMask>();
+    };
+    auto found = std::make_shared<Found>();
+    found->material = material();
+    m_finder = QThread::create([found, reference = m_reference] {
+        VolumeMaterial &m = found->material;
+        try {
+            if (m.rule == VolumeMaterial::Rule::GrayValues && !(m.most > m.least)) {
+                m.least = suggestedGrayLimit(reference);
+                m.most = reference.record().most;
+            }
+            if (m.rule == VolumeMaterial::Rule::File && m.file.sha256.isEmpty()) {
+                const Volume file = Volume::read(m.file.files, &found->mask->trouble);
+                if (!file.isValid())
+                    return;
+                m.file = file.record();
+            }
+            *found->mask = findMaterial(reference, m);
+        } catch (const std::bad_alloc &) {
+            found->mask->trouble = tr("There is not enough memory to find the specimen in a volume of this size.");
+        }
+    });
+    m_finder->setParent(this);
+    connect(m_finder, &QThread::finished, this, [this, found, asked = m_materialAsked] {
+        m_finder->deleteLater();
+        m_finder = nullptr;
+        if (asked == m_materialAsked) {
+            const VolumeRecord &r = m_reference.record();
+            m_filling = true;
+            const int decimals = r.most - r.least >= 50 ? 1 : 5;
+            for (QDoubleSpinBox *value : {m_grayFrom, m_grayTo}) {
+                value->setDecimals(decimals);
+                value->setSingleStep((r.most - r.least) / 200);
+            }
+            m_grayFrom->setValue(found->material.least);
+            m_grayTo->setValue(found->material.most);
+            m_filling = false;
+            m_materialFile = found->material.file;
+            m_materialTrouble = found->mask->trouble;
+            if (found->mask->isValid()) {
+                m_material = found->mask;
+                m_materialNote->setText(tr("%1 % of the volume, inside the line in the slices. Points are placed there only, and what "
+                                           "is darkened is left out of their cubes.").arg(100 * m_material->share(), 0, 'g', 3));
+            } else {
+                m_materialNote->setText(m_materialTrouble);
+            }
+            describe();
+        }
+        emit finished();
+    });
+    updateButtons();
+    m_finder->start();
 }
 
 VolumeSettings VolumeWindow::settings() const
@@ -355,6 +535,7 @@ VolumeSettings VolumeWindow::settings() const
         s.box.from[d] = std::min(m_from[d]->value(), m_to[d]->value());
         s.box.to[d] = std::max(m_from[d]->value(), m_to[d]->value());
     }
+    s.material = material();
     return s;
 }
 
@@ -397,6 +578,12 @@ void VolumeWindow::openReference(const QStringList &files)
         if (r.voxelMm > 0 || (carried > 0 && std::abs(m_voxel->value() - carried) < 1e-6))
             m_voxel->setValue(r.voxelMm);
         setBox({});
+        // gray values are one scan's own, and a marking volume fits one size
+        if (material().isChosen())
+            emit said(tr("Everything counts as the specimen again: what was chosen belonged to the volume before."));
+        VolumeMaterial fresh;
+        fresh.pores = m_pores->value();
+        setMaterial(fresh);
         m_place = {r.x / 2, r.y / 2, r.z / 2};
         {
             const QSignalBlocker quiet(m_shown);
@@ -504,6 +691,7 @@ void VolumeWindow::setSession(const VolumeSession &session)
         const QSignalBlocker quiet(m_shown);
         m_shown->setCurrentIndex(0);
     }
+    setMaterial(s.material);
     fillScans();
     setBox({});
     showVolumes();
@@ -522,6 +710,7 @@ void VolumeWindow::setSession(const VolumeSession &session)
         m_reference = *volume;
         const VolumeRecord &r = volume->record();
         setBox(box);
+        materialChanged();
         m_place = {r.x / 2, r.y / 2, r.z / 2};
         showVolumes();
     });
@@ -602,7 +791,7 @@ void VolumeWindow::fillScans()
         const QString found = row == 0 ? QString()
                               : row > m_results.size() ? QString()
                               : !result.failure.isEmpty() ? tr("none, see below")
-                              : tr("%1 of %2").arg(QLocale().toString(result.solved), QLocale().toString(result.grid.points()));
+                              : tr("%1 of %2").arg(QLocale().toString(result.solved), QLocale().toString(result.tried()));
         const QString texts[4] = {row > 0 ? record.name : record.isValid() ? tr("Reference: %1").arg(record.name) : tr("No reference yet"),
                                   scan.seconds ? QLocale().toString(*scan.seconds / timeUnit(), 'g', 9) : QString(),
                                   scan.newtons ? QLocale().toString(*scan.newtons, 'g', 9) : QString(), found};
@@ -800,12 +989,27 @@ void VolumeWindow::describe()
         const VolumeGrid grid = volumeGrid(r.x, r.y, r.z, s);
         possible = grid.isValid();
         if (possible) {
-            plan << tr("%1 points, %2 x %3 x %4, each followed as a cube of %5 voxels a side, the white square in the slices.")
-                        .arg(QLocale().toString(grid.points())).arg(grid.count[0]).arg(grid.count[1]).arg(grid.count[2])
-                        .arg(2 * s.subsetRadius + 1);
-            if (!m_scans.isEmpty())
-                plan << tr("It takes about %1 of memory.").arg(gigabytes(m_scans.size() > 1 ? volumeSeriesMemory(r, s)
-                                                                                           : volumeMemory(r, m_scans.first().record)));
+            const int side = 2 * s.subsetRadius + 1;
+            if (m_material) {
+                qint64 in = 0;
+                for (int k = 0; k < grid.count[2]; k++)
+                    for (int j = 0; j < grid.count[1]; j++)
+                        for (int i = 0; i < grid.count[0]; i++)
+                            in += m_material->at(grid.first[0] + i * grid.step, grid.first[1] + j * grid.step, grid.first[2] + k * grid.step);
+                possible = in > 0;
+                plan << tr("%1 points in the specimen, each followed as a cube of %2 voxels a side, the white square in the slices.")
+                            .arg(QLocale().toString(in)).arg(side);
+            } else {
+                plan << tr("%1 points, %2 x %3 x %4, each followed as a cube of %5 voxels a side, the white square in the slices.")
+                            .arg(QLocale().toString(grid.points())).arg(grid.count[0]).arg(grid.count[1]).arg(grid.count[2]).arg(side);
+                possible = !s.material.isChosen();
+            }
+            if (!m_scans.isEmpty()) {
+                // what the slices show of the specimen is kept beside the run's own
+                const qint64 shown = m_material ? 2 * qint64(m_material->inside.size()) : 0;
+                plan << tr("It takes about %1 of memory.").arg(gigabytes(shown + (m_scans.size() > 1 ? volumeSeriesMemory(r, s)
+                                                                                 : volumeMemory(r, m_scans.first().record, s))));
+            }
             if (s.strain && s.strainRadius <= 1.5 * s.step)
                 plan << tr("The strain radius reaches too few neighbors to fit strain; make it two grid steps or more.");
         } else {
@@ -821,6 +1025,7 @@ void VolumeWindow::describe()
         const bool there = m_reference.isValid() && m_shown->currentIndex() == 0;
         view->setBox(there ? s.box : VolumeBox{});
         view->setCube(there ? s.subsetRadius : 0);
+        view->setMaterial(there ? m_material : nullptr);
     }
     m_measure->setProperty("possible", possible);
     updateButtons();
@@ -964,7 +1169,9 @@ void VolumeWindow::readOut()
             lines << tr("No point was placed here.");
         } else {
             lines << tr("Nearest point: %1, %2, %3").arg(p->x).arg(p->y).arg(p->z);
-            if (p->contradicted) {
+            if (p->outside) {
+                lines << tr("Not in the specimen, so nothing was measured.");
+            } else if (p->contradicted) {
                 lines << tr("Not measured: it was found far from where its neighbors went.");
             } else if (!p->solved) {
                 lines << tr("Not measured: this cube was not found again well enough.");
@@ -978,6 +1185,8 @@ void VolumeWindow::readOut()
                     lines << tr("Noise floor %1 voxels").arg(p->noise, 0, 'g', 2);
                 if (p->error >= 0)
                     lines << tr("Expected error %1 voxels").arg(p->error, 0, 'g', 2);
+                if (p->share < 0.995f)
+                    lines << tr("%1 % of its cube is the specimen").arg(100 * p->share, 0, 'f', 0);
                 if (p->steps > 0)
                     lines << tr("Followed through %1 scans in between").arg(p->steps);
                 lines << tr("Correlation %1%2").arg(p->zncc, 0, 'f', 3).arg(p->recovered ? tr(", on a second try") : QString());

@@ -14,6 +14,7 @@ class NoteLabel;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QFormLayout;
 class QLabel;
 class QProgressBar;
 class QPushButton;
@@ -55,6 +56,9 @@ public:
     void save(const QString &path);
 
     bool isBusy() const { return m_worker != nullptr; }
+    // Finding what the specimen is, which leaves the window usable but for a run.
+    bool isFinding() const;
+    void setMaterialFile(const QStringList &files);
     const VolumeResult &result() const { return m_result; }     // of the chosen scan
     const QVector<VolumeResult> &results() const { return m_results; }
     const QVector<VolumeScan> &scans() const { return m_scans; }
@@ -90,6 +94,11 @@ private:
     QString report() const;
     bool anythingFound() const;
     void describe();        // what is open, and what a run would be
+    void chooseMaterialFile();
+    void materialChanged();     // shows what is chosen, and finds it a moment later
+    void findTheMaterial();
+    void setMaterial(const VolumeMaterial &material);
+    VolumeMaterial material() const;
     void showVolumes();
     void showMap();
     void readOut();
@@ -106,6 +115,12 @@ private:
     std::array<int, 3> m_place{};
     QThread *m_worker = nullptr;
     QTimer *m_soon = nullptr;
+    QThread *m_finder = nullptr;
+    QTimer *m_findSoon = nullptr;
+    int m_materialAsked = 0;                // a finding older than this says nothing any more
+    std::shared_ptr<const MaterialMask> m_material;     // of the reference, as chosen now
+    QString m_materialTrouble;
+    VolumeRecord m_materialFile;
     std::atomic<bool> m_stop{false};
     bool m_filling = false;
     QString m_lastChannel;
@@ -122,6 +137,13 @@ private:
     QComboBox *m_strainForm = nullptr;
     std::array<QSpinBox *, 3> m_from{}, m_to{};
     QPushButton *m_drawBox = nullptr, *m_whole = nullptr;
+    QComboBox *m_rule = nullptr;
+    QWidget *m_grayRow = nullptr;
+    QDoubleSpinBox *m_grayFrom = nullptr, *m_grayTo = nullptr;
+    QSpinBox *m_pores = nullptr;
+    QPushButton *m_materialOpen = nullptr;
+    NoteLabel *m_materialNote = nullptr;
+    QFormLayout *m_form = nullptr;
     QDoubleSpinBox *m_voxel = nullptr;
     NoteLabel *m_plan = nullptr;
     QPushButton *m_measure = nullptr, *m_stopButton = nullptr, *m_save = nullptr;

@@ -24,6 +24,8 @@ struct VolumePair
     // Empty, or one for each point.
     std::vector<std::optional<opencorr::DeformationVector3D>> starts;
     bool turns = true;      // whether to look for it turned, where most is lost
+    // What of the first volume is the specimen; everything where it is not valid.
+    MaterialMask material;
 };
 
 struct VolumePairResult
@@ -54,9 +56,21 @@ std::vector<char> againstNeighbors(const std::vector<opencorr::POI3D> &pois, con
 // The grid's own places, each there.
 VolumePair onGrid(const VolumeGrid &grid);
 
+// Leaves out the points that are not in the specimen. Why nothing can be measured, if so.
+QString keepToMaterial(VolumePair &pair, const MaterialMask &material);
+
+// The specimen in a later scan: each voxel there asks the point found nearest where it came
+// from. A voxel with none within a cube's reach is not the specimen, as far as is known.
+//
+// ⚑ Asked of the first scan's specimen and not found anew, or a specimen that opened a
+// crack, or came to touch its holder, would be another one from scan to scan.
+MaterialMask carriedMaterial(const VolumeRecord &size, const MaterialMask &material,
+                             const std::vector<opencorr::POI3D> &places, const std::vector<opencorr::POI3D> &pois,
+                             const std::vector<char> &found, const VolumeSettings &settings);
+
 // What a run states, from what was found for each point of the grid: strain is fitted
 // here, on the movements given, at the places they are given for. `steps` and `noise`
 // may be empty: then every point was measured directly, and the noise is worked out.
 void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResult &found,
-                  const std::vector<int> &steps, const std::vector<float> &noise,
+                  const std::vector<int> &steps, const std::vector<float> &noise, const MaterialMask &material,
                   const std::atomic<bool> *stop);

@@ -20,7 +20,8 @@ using Slopes = Eigen::Matrix<double, kUnknowns, kUnknowns>;
 
 } // namespace
 
-double volumeError(const Volume &first, TricubicBspline &second, const POI3D &poi, int radius)
+double volumeError(const Volume &first, TricubicBspline &second, const POI3D &poi, int radius,
+                   const ValidVoxelMask3D *valid)
 {
     const VolumeRecord &size = first.record();
     const int at[3] = {int(poi.x), int(poi.y), int(poi.z)}, side[3] = {size.x, size.y, size.z};
@@ -32,7 +33,7 @@ double volumeError(const Volume &first, TricubicBspline &second, const POI3D &po
 
     const int n = 2 * radius + 1;
     const Eigen::Index count = Eigen::Index(n) * n * n;
-    Eigen::VectorXf was(count), is(count);
+    Eigen::VectorXf was(count), is(count), here = Eigen::VectorXf::Ones(count);
     Eigen::Index i = 0;
     const DeformationVector3D &m = poi.deformation;
     for (int c = 0; c < n; c++) {
@@ -44,6 +45,10 @@ double volumeError(const Volume &first, TricubicBspline &second, const POI3D &po
                 Point3D there(float(x) + m.u + m.ux * dx + m.uy * dy + m.uz * dz,
                               float(y) + m.v + m.vx * dx + m.vy * dy + m.vz * dz,
                               float(z) + m.w + m.wx * dx + m.wy * dy + m.wz * dz);
+                if (valid && !valid->isValid(x, y, z)) {
+                    was[i] = is[i] = here[i] = 0.f;
+                    continue;
+                }
                 was[i] = first.at(x, y, z);
                 is[i] = second.compute(there);
                 if (is[i] == TricubicBspline::OUT_OF_BOUNDS)
@@ -51,8 +56,11 @@ double volumeError(const Volume &first, TricubicBspline &second, const POI3D &po
             }
         }
     }
-    was.array() -= was.mean();
-    is.array() -= is.mean();
+    const float counted = here.sum();
+    if (!(counted > 0.f))
+        return -1.0;
+    was -= here * (was.sum() / counted);
+    is -= here * (is.sum() / counted);
     const float wasSpread = was.norm(), isSpread = is.norm();
     if (!(wasSpread > 0.f) || !(isSpread > 0.f))
         return -1.0;
@@ -62,6 +70,7 @@ double volumeError(const Volume &first, TricubicBspline &second, const POI3D &po
 
     Slopes slopes = Slopes::Zero();
     std::vector<Pull, Eigen::aligned_allocator<Pull>> pulls(size_t(kBlocks * kBlocks * kBlocks), Pull::Zero());
+    std::vector<float> held(pulls.size(), 0.f);
     Eigen::Matrix<float, kUnknowns, Eigen::Dynamic> row(kUnknowns, n);
     i = 0;
     for (int c = 0; c < n; c++) {
@@ -77,12 +86,15 @@ double volumeError(const Volume &first, TricubicBspline &second, const POI3D &po
                                        (float(z) - poi.z) / float(radius)};
                 for (int d = 0; d < 3; d++)
                     for (int k = 0; k < 4; k++)
-                        row(4 * d + k, a) = g[d] * from[k];
+                        row(4 * d + k, a) = here[i + a] * g[d] * from[k];
             }
             slopes.noalias() += (row * row.transpose()).cast<double>();
             const int block = (c * kBlocks / n * kBlocks + b * kBlocks / n) * kBlocks;
-            for (int a = 0; a < n; a++)
-                pulls[size_t(block + a * kBlocks / n)] += (row.col(a) * left[i + a]).cast<double>();
+            for (int a = 0; a < n; a++) {
+                const size_t which = size_t(block + a * kBlocks / n);
+                pulls[which] += (row.col(a) * left[i + a]).cast<double>();
+                held[which] += here[i + a];
+            }
         }
     }
     const Eigen::LDLT<Slopes> solved(slopes);
@@ -95,7 +107,9 @@ double volumeError(const Volume &first, TricubicBspline &second, const POI3D &po
             squares[d] += off[4 * d] * off[4 * d];
     }
     // The answer was fitted to these same blocks, which hides that many of their pulls.
-    const double blocks = double(pulls.size());
+    const double blocks = double(std::count_if(held.begin(), held.end(), [](float h) { return h > 0.f; }));
+    if (blocks < kUnknowns + 2)
+        return -1.0;
     const double most = std::max({squares[0], squares[1], squares[2]}) * blocks / (blocks - kUnknowns);
     return std::isfinite(most) ? std::sqrt(most) : -1.0;
 }

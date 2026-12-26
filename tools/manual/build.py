@@ -2824,9 +2824,41 @@ part5_body = """
   <p>
     Draw a box around the specimen to leave out the air around it.
     <strong>Draw the Box</strong> sets two directions at a time; drag over one
-    slice, then over another. Time grows with the number of points and with the
+    slice, then over another. It need not be tight: the next section says how to leave out
+    exactly what is not the specimen. Time grows with the number of points and with the
     cube's volume: twice the radius is eight times the work, and half the grid step
     is eight times the points.
+  </p>
+
+  <h2>Saying what the specimen is</h2>
+  <p>
+    A cube at the specimen's surface holds some air too, and beside a holder it holds
+    some of the holder. The air is the same everywhere and the holder does not move
+    with the specimen, so both pull at the answer. In a simulated scan, points beside air
+    were wrong by 1.8 voxels, and three in four of those beside a holder were lost. With
+    the air and the holder left out none was lost, and all were right to about a
+    twentieth of a voxel.
+  </p>
+  <p>
+    <strong>Specimen is</strong> offers three ways:
+  </p>
+  <ul>
+    <li><strong>Everything in the box</strong> leaves nothing out.</li>
+    <li><strong>What has its gray values</strong> takes the voxels between two gray
+    values. SurView suggests the first pair: air below, everything else in. If a metal
+    holder is brighter than the specimen, lower the upper one. Gaps up to the width you
+    give are filled, and so is every hollow the specimen encloses; a foam needs that
+    width to be more than its pores. Loose specks are dropped.</li>
+    <li><strong>What another volume marks</strong> takes a volume of the same size from
+    another program, tomviz for instance: 0 where there is no specimen, anything else
+    where there is.</li>
+  </ul>
+  <p>
+    The slices show at once what was found: a line along its edge, and the rest darkened.
+    <strong>Go through all of them before measuring.</strong> Points are then placed
+    in the specimen only, and each cube uses only the voxels that belong to it and
+    lie 2 voxels or more from its edge. A cube with less than a quarter left is not
+    measured. A point at the edge has less to go by, and its expected error says so.
   </p>
 
   <h2>What it does</h2>

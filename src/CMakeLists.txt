@@ -115,6 +115,8 @@ add_library(surview_core STATIC
     core/Volume.h
     core/VolumeCorrelation.cpp
     core/VolumeCorrelation.h
+    core/VolumeMaterial.cpp
+    core/VolumeMaterial.h
     core/VolumePair.cpp
     core/VolumePair.h
     core/VolumeSeries.cpp

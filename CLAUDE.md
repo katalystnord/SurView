@@ -1243,6 +1243,10 @@ workspace has a third direction. Manual chapter 20.
 - ⚑ **The noise floor takes what is left for noise of single voxels**; where the material
   itself changed it is 4 to 22 times too small. The **expected error** (`core/VolumeError.h`)
   comes from how far 27 blocks of the cube disagree, and is right for both.
+- ⚑ **What is not the specimen pulls at every cube that reaches it, air as much as a holder**
+  (`core/VolumeMaterial.h`, 2026-12-26). By gray values or another program's volume; cubes use
+  only its voxels, 2 clear of the edge. In a series it is carried to the scan stepped from
+  (`carriedMaterial()`). Anything chosen anew takes the line in the slices away until it is found.
 - **Voxels that are not cubes**: places and movements are put on one scale, the side
   along x, before strain is fitted. Counted in voxels, a turn alone reads as strain.
 

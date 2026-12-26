@@ -383,6 +383,12 @@ the one along x. Places and `displacement` stay in voxels of their own direction
 from how far the parts of a cube disagree. `displacement_noise_floor` counts noise alone.
 `strain_expected_error` is that of the least certain of the six strains.
 
+Where the user said what the specimen is, the file has `specimen` (the sentence of the
+report), `specimen_rule` = `gray_values` or `file`, and `specimen_gray_values` (two) with
+`specimen_gaps_voxels`, or `specimen_file` with `specimen_file_sha256`; and the point arrays
+`in_specimen` (0: outside it, so never tried) and `cube_share`, the part of the point's cube
+that was used.
+
 One scan of a series also has `scan_number` (from 1), the point array `scans_between` (how
 many other scans a point was followed through; 0 is measured against the reference itself),
 and, where the user gave them, `frame_time_s`, `frame_force_N` and `reference_force_N` with

@@ -27,7 +27,7 @@ void SliceView::setVolume(const Volume &volume)
     m_size = {r.x, r.y, r.z};
     for (size_t d = 0; d < 3; d++)
         m_place[d] = std::clamp(m_place[d], 0, std::max(0, m_size[d] - 1));
-    m_slice = {};
+    m_slice = m_outside = {};
     update();
 }
 
@@ -36,7 +36,7 @@ void SliceView::setPlace(std::array<int, 3> place)
     for (size_t d = 0; d < 3; d++)
         place[d] = std::clamp(place[d], 0, std::max(0, m_size[d] - 1));
     if (place[size_t(through())] != m_place[size_t(through())])
-        m_slice = {};
+        m_slice = m_outside = {};
     m_place = place;
     update();
 }
@@ -67,6 +67,13 @@ void SliceView::setDrawingBox(bool drawing)
 void SliceView::setCube(int radius)
 {
     m_cube = radius;
+    update();
+}
+
+void SliceView::setMaterial(std::shared_ptr<const MaterialMask> material)
+{
+    m_material = std::move(material);
+    m_outside = {};
     update();
 }
 
@@ -172,6 +179,25 @@ void SliceView::paintEvent(QPaintEvent *)
         }
     }
     painter.drawImage(f, m_slice);
+    if (m_material && m_material->x == m_size[0] && m_material->y == m_size[1] && m_material->z == m_size[2]) {
+        if (m_outside.isNull()) {
+            m_outside = QImage(m_slice.size(), QImage::Format_ARGB32_Premultiplied);
+            const auto in = [&](int i, int j) {
+                std::array<int, 3> v = m_place;
+                v[size_t(m_right)] = std::clamp(i, 0, m_slice.width() - 1);
+                v[size_t(m_down)] = std::clamp(j, 0, m_slice.height() - 1);
+                return m_material->at(v[0], v[1], v[2]);
+            };
+            for (int j = 0; j < m_outside.height(); j++) {
+                QRgb *row = reinterpret_cast<QRgb *>(m_outside.scanLine(j));
+                for (int i = 0; i < m_outside.width(); i++) {
+                    const bool edge = in(i, j) && !(in(i - 1, j) && in(i + 1, j) && in(i, j - 1) && in(i, j + 1));
+                    row[i] = edge ? qRgba(0x35, 0xd0, 0xc0, 0xff) : in(i, j) ? 0u : qRgba(0, 0, 0, 0x90);
+                }
+            }
+        }
+        painter.drawImage(f, m_outside);
+    }
 
     if (const int k = layer(); k >= 0 && m_colors) {
         const VolumeGrid &g = m_result->grid;

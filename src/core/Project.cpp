@@ -46,7 +46,8 @@ constexpr const char *kMagic = "SurView DIC project";
 // 7 since 2026-12-24, and only for one camera with separate sessions on ground
 // and CorrelationSettings::tiltAutomatic: a version 5 SurView would measure a
 // tilted camera's pictures as if it had not tilted.
-constexpr int kVersion = 7;
+constexpr int kVersion = 8;         // a scan's specimen marked
+constexpr int kVersionTilt = 7;
 constexpr int kVersionTwoCameras = 6;
 constexpr int kVersionOneCamera = 5;
 
@@ -169,10 +170,11 @@ QString saveProject(const QString &path, const Project &project)
     QJsonObject root;
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
-    root[QStringLiteral("version")] = !oneCamera ? kVersionTwoCameras
+    root[QStringLiteral("version")] = project.volumes.settings.material.isChosen() ? kVersion
+        : !oneCamera ? kVersionTwoCameras
         : project.settings.separateSessions && project.settings.tiltAutomatic
                 && !project.settings.perspective && project.roi.hasGround()
-            ? kVersion
+            ? kVersionTilt
             : kVersionOneCamera;
 
     if (!project.referencePath.isEmpty())
@@ -328,6 +330,12 @@ QString saveProject(const QString &path, const Project &project)
         if (s.box.isValid()) {
             volumes[QStringLiteral("box")] = QJsonArray{s.box.from[0], s.box.from[1], s.box.from[2],
                                                         s.box.to[0], s.box.to[1], s.box.to[2]};
+        }
+        if (const VolumeMaterial &m = s.material; m.isChosen()) {
+            QJsonObject material{{QStringLiteral("grayValues"), QJsonArray{m.least, m.most}}, {QStringLiteral("gaps"), m.pores}};
+            if (m.rule == VolumeMaterial::Rule::File)
+                material[QStringLiteral("file")] = scanEntry(base, {m.file, {}, {}});
+            volumes[QStringLiteral("specimen")] = material;
         }
         if (project.volumes.voxelMm > 0)
             volumes[QStringLiteral("voxelMm")] = project.volumes.voxelMm;
@@ -577,6 +585,18 @@ ProjectLoad loadProject(const QString &path)
             for (int d = 0; d < 3; d++) {
                 s.box.from[size_t(d)] = box.at(d).toInt();
                 s.box.to[size_t(d)] = box.at(d + 3).toInt();
+            }
+        }
+        if (const QJsonObject material = volumes[QStringLiteral("specimen")].toObject(); !material.isEmpty()) {
+            VolumeMaterial &m = s.material;
+            const QJsonArray gray = material[QStringLiteral("grayValues")].toArray();
+            m.rule = VolumeMaterial::Rule::GrayValues;
+            m.least = gray.at(0).toDouble();
+            m.most = gray.at(1).toDouble();
+            m.pores = material[QStringLiteral("gaps")].toInt(m.pores);
+            if (material.contains(QStringLiteral("file"))) {
+                m.rule = VolumeMaterial::Rule::File;
+                m.file = readScan(base, material[QStringLiteral("file")].toObject(), out.volumesAway).record;
             }
         }
         session.voxelMm = std::max(0.0, volumes[QStringLiteral("voxelMm")].toDouble());

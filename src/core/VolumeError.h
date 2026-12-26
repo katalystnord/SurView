@@ -6,6 +6,7 @@ namespace opencorr
 {
 class POI3D;
 class TricubicBspline;
+class ValidVoxelMask3D;
 }
 
 // How far off a point may be, in voxels along its worst direction, from how far the parts
@@ -21,5 +22,9 @@ class TricubicBspline;
 // ⚑ It sees what differs from block to block. Structure larger than a block pulls them all
 // alike, and there it is too small still, by up to a half as measured.
 //
+// `valid`: only over the voxels it keeps. Of a cube cut down by it, fewer blocks are left to
+// disagree, and fewer than 14 say nothing.
+//
 // -1 where the cube does not lie in the first volume with a voxel to spare, or holds nothing.
-double volumeError(const Volume &first, opencorr::TricubicBspline &second, const opencorr::POI3D &poi, int radius);
+double volumeError(const Volume &first, opencorr::TricubicBspline &second, const opencorr::POI3D &poi, int radius,
+                   const opencorr::ValidVoxelMask3D *valid = nullptr);

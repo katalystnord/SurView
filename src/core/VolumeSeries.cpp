@@ -25,9 +25,9 @@ struct Known
     std::vector<float> errors;
 };
 
-float noiseOf(const Volume &volume, const POI3D &poi, int radius)
+float noiseOf(const Volume &volume, const POI3D &poi, int radius, const MaterialMask &material)
 {
-    return float(volumeNoise(volume, int(poi.x), int(poi.y), int(poi.z), radius, poi.result.zncc));
+    return float(volumeNoise(volume, int(poi.x), int(poi.y), int(poi.z), radius, poi.result.zncc, material.valid.get()));
 }
 
 qsizetype count(const std::vector<char> &flags)
@@ -58,8 +58,9 @@ DeformationVector3D onward(const DeformationVector3D &a, const DeformationVector
 qint64 volumeSeriesMemory(const VolumeRecord &reference, const VolumeSettings &settings)
 {
     // the one a point is followed from stands beside the first and the last
-    return volumeMemory(reference, reference)
-           + (settings.throughScans ? 4 * qint64(reference.x) * reference.y * reference.z : 0);
+    // and what in it is the specimen
+    return volumeMemory(reference, reference, settings)
+           + (settings.throughScans ? (settings.material.isChosen() ? 6 : 4) * qint64(reference.x) * reference.y * reference.z : 0);
 }
 
 QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, const VolumeLoad &load,
@@ -75,6 +76,12 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
     Known anchor;       // the one lost points are followed from
     Volume anchorVolume;
     bool turned = false;
+    MaterialMask material;
+    if (settings.material.isChosen() && reference.isValid() && count_ > 0) {
+        if (progress)
+            progress(0, 0, QObject::tr("finding the specimen in the first scan"));
+        material = findMaterial(reference, settings.material);
+    }
 
     for (int scan = 0; scan < count_ && !stopped(); scan++) {
         VolumeResult result;
@@ -107,6 +114,12 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
         const VolumeGrid &grid = result.grid;
         try {
             VolumePair pair = onGrid(grid);
+            result.failure = keepToMaterial(pair, material);
+            if (!result.failure.isEmpty()) {
+                finish();
+                continue;
+            }
+            result.materialShare = material.isValid() ? material.share() : 1.0;
             const size_t points = pair.places.size();
             if (last.scan >= 0) {
                 pair.starts.resize(points);
@@ -126,7 +139,7 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
 #pragma omp parallel for schedule(dynamic, 64)
             for (size_t i = 0; i < points; i++)
                 if (kept(i))
-                    noise[i] = noiseOf(reference, found.pois[i], radius);
+                    noise[i] = noiseOf(reference, found.pois[i], radius, material);
             turned = turned || found.turned;
 
             // Follows what the first scan no longer finds surely from another scan. How
@@ -161,13 +174,14 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
                 if (asked == 0)
                     return qsizetype(0);
                 // a handful of lost points is not a specimen that turned
+                on.material = carriedMaterial(size, material, pair.places, from.pois, from.found, settings);
                 on.turns = 2 * asked > count(last.found);
                 const VolumePairResult next = solvePair(volume, target, on, grid, settings, say, stop);
                 qsizetype better = 0;
                 for (size_t i = 0; i < points; i++) {
                     if (!on.there[i] || next.contradicted[i] || !measured(next.pois[i], settings.leastCorrelation))
                         continue;
-                    const float here = noiseOf(volume, next.pois[i], radius);
+                    const float here = noiseOf(volume, next.pois[i], radius, on.material);
                     if (here < 0 || from.noise[i] < 0 || next.errors[i] < 0 || from.errors[i] < 0)
                         continue;
                     const float both = std::hypot(from.errors[i], next.errors[i]);
@@ -219,7 +233,7 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
             // Held against each other once more, now that they came by different ways.
             found.contradicted = againstNeighbors(found.pois, grid, radius, settings.leastCorrelation);
             found.turned = turned;
-            finishVolume(result, reference, found, steps, noise, stop);
+            finishVolume(result, reference, found, steps, noise, material, stop);
 
             Known now{scan, found.pois, std::vector<char>(points, 0), steps, noise, found.errors};
             for (size_t i = 0; i < points; i++)

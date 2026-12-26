@@ -89,6 +89,18 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
     grid->SetPoints(places);
     grid->GetPointData()->AddArray(solved);
     grid->GetPointData()->AddArray(recovered);
+    if (result.settings.material.isChosen()) {
+        vtkNew<vtkUnsignedCharArray> in;
+        in->SetName("in_specimen");
+        vtkNew<vtkFloatArray> share;
+        share->SetName("cube_share");
+        for (const VolumePoint &p : result.points) {
+            in->InsertNextValue(!p.outside);
+            share->InsertNextValue(p.share);
+        }
+        grid->GetPointData()->AddArray(in);
+        grid->GetPointData()->AddArray(share);
+    }
     if (result.inSeries) {
         vtkNew<vtkIntArray> steps;
         steps->SetName("scans_between");
@@ -125,6 +137,22 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
           QObject::tr("ICGN, first order, on cubes of %1 voxels a side, %2 voxels apart. Not measured where the "
                       "correlation is under %3.")
               .arg(2 * s.subsetRadius + 1).arg(s.step).arg(s.leastCorrelation));
+    state(grid, "specimen", s.material.describe());
+    switch (s.material.rule) {
+    case VolumeMaterial::Rule::Everything:
+        state(grid, "specimen_rule", QStringLiteral("everything"));
+        break;
+    case VolumeMaterial::Rule::GrayValues:
+        state(grid, "specimen_rule", QStringLiteral("gray_values"));
+        number<vtkDoubleArray>(grid, "specimen_gray_values", {s.material.least, s.material.most});
+        number<vtkIntArray>(grid, "specimen_gaps_voxels", {s.material.pores});
+        break;
+    case VolumeMaterial::Rule::File:
+        state(grid, "specimen_rule", QStringLiteral("file"));
+        state(grid, "specimen_file", s.material.file.files.join(QLatin1Char('\n')));
+        state(grid, "specimen_file_sha256", s.material.file.sha256);
+        break;
+    }
     state(grid, "reliability",
           QObject::tr("displacement_noise_floor is the spread to expect from noise alone, in voxels. "
                       "displacement_expected_error is one standard deviation along the worst direction, from how "

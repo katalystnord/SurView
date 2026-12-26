@@ -11,6 +11,8 @@
 #include <limits>
 #include <unordered_map>
 
+#include <opencv2/core.hpp>
+
 using namespace opencorr;
 
 DeformationVector3D carried(const DeformationVector3D &start, float x, float y, float z)
@@ -108,7 +110,9 @@ Volume smaller(const Volume &volume, int by)
 }
 
 // How far the middle of the box moved, to the nearest voxel of the smaller copies.
-std::array<int, 3> wholeShift(const Volume &reference, const Volume &target, const VolumeGrid &grid, int threads)
+// ⚑ Of the specimen alone where it is known: a holder is often the brighter of the two.
+std::array<int, 3> wholeShift(const Volume &reference, const Volume &target, const VolumeGrid &grid,
+                              const MaterialMask &material, int threads)
 {
     const VolumeRecord &r = reference.record();
     const VolumeRecord &t = target.record();
@@ -129,6 +133,18 @@ std::array<int, 3> wholeShift(const Volume &reference, const Volume &target, con
     }
     FFTCC3D search(radius[0], radius[1], radius[2], threads);
     search.setImages(a.image(), b.image());
+    std::unique_ptr<ValidVoxelMask3D> valid;
+    if (material.isValid()) {
+        const int nx = r.x / by, ny = r.y / by, nz = r.z / by;
+        std::vector<uint8_t> inside(size_t(nx) * size_t(ny) * size_t(nz));
+        for (int z = 0; z < nz; z++)
+            for (int y = 0; y < ny; y++)
+                for (int x = 0; x < nx; x++)
+                    inside[(size_t(z) * size_t(ny) + size_t(y)) * size_t(nx) + size_t(x)] =
+                        material.at(x * by + by / 2, y * by + by / 2, z * by + by / 2);
+        valid = std::make_unique<ValidVoxelMask3D>(inside, nx, ny, nz, 0);
+        search.setValidVoxels(valid.get());
+    }
     search.prepare();
     POI3D poi(middle[0], middle[1], middle[2]);
     search.compute(&poi);
@@ -305,6 +321,104 @@ VolumePair onGrid(const VolumeGrid &grid)
     return pair;
 }
 
+QString keepToMaterial(VolumePair &pair, const MaterialMask &material)
+{
+    if (!material.isValid())
+        return material.trouble;
+    pair.material = material;
+    bool any = false;
+    for (size_t i = 0; i < pair.places.size(); i++) {
+        const POI3D &p = pair.places[i];
+        pair.there[i] = pair.there[i] && material.at(int(p.x), int(p.y), int(p.z));
+        any = any || pair.there[i];
+    }
+    return any ? QString() : QObject::tr("No point of the grid lies in the specimen. Choose a smaller grid step, or look at what "
+                                         "counts as the specimen.");
+}
+
+MaterialMask carriedMaterial(const VolumeRecord &size, const MaterialMask &material, const std::vector<POI3D> &places,
+                             const std::vector<POI3D> &pois, const std::vector<char> &found, const VolumeSettings &settings)
+{
+    if (!material.isValid())
+        return {};
+    struct Point { double at[3], place[3], back[9]; };
+    const int cell = std::max(4, settings.step);
+    const int n[3] = {size.x / cell + 1, size.y / cell + 1, size.z / cell + 1};
+    std::vector<std::vector<Point>> cells(size_t(n[0]) * size_t(n[1]) * size_t(n[2]));
+    const auto index = [&](int a, int b, int c) { return (size_t(c) * size_t(n[1]) + size_t(b)) * size_t(n[0]) + size_t(a); };
+    for (size_t i = 0; i < places.size(); i++) {
+        if (!found[i])
+            continue;
+        const auto &d = pois[i].deformation;
+        const cv::Matx33d f(1 + double(d.ux), d.uy, d.uz, d.vx, 1 + double(d.vy), d.vz, d.wx, d.wy, 1 + double(d.wz));
+        bool possible = false;
+        const cv::Matx33d back = f.inv(cv::DECOMP_LU, &possible);
+        Point p{{double(places[i].x) + double(d.u), double(places[i].y) + double(d.v), double(places[i].z) + double(d.w)},
+                {places[i].x, places[i].y, places[i].z}, {}};
+        std::copy(back.val, back.val + 9, p.back);
+        int c[3];
+        for (int k = 0; k < 3; k++) {
+            c[k] = int(std::floor(p.at[k] / cell));
+            possible = possible && c[k] >= 0 && c[k] < n[k];
+        }
+        if (possible)
+            cells[index(c[0], c[1], c[2])].push_back(p);
+    }
+    const int reach = (settings.subsetRadius + settings.step) / cell + 1;
+    std::vector<uint8_t> inside(size_t(size.x) * size_t(size.y) * size_t(size.z), 0);
+    constexpr int kBlock = 4;
+#pragma omp parallel for schedule(dynamic)
+    for (int z0 = 0; z0 < size.z; z0 += kBlock) {
+        for (int y0 = 0; y0 < size.y; y0 += kBlock) {
+            for (int x0 = 0; x0 < size.x; x0 += kBlock) {
+                const double at[3] = {x0 + 1.5, y0 + 1.5, z0 + 1.5};
+                const int c[3] = {int(at[0]) / cell, int(at[1]) / cell, int(at[2]) / cell};
+                const Point *nearest = nullptr;
+                double least = INFINITY;
+                // ring by ring; one more after the first found, whose corner may be nearer
+                for (int ring = 0, last = reach; ring <= last; ring++) {
+                    for (int k = std::max(0, c[2] - ring); k <= std::min(n[2] - 1, c[2] + ring); k++) {
+                        for (int j = std::max(0, c[1] - ring); j <= std::min(n[1] - 1, c[1] + ring); j++) {
+                            for (int i = std::max(0, c[0] - ring); i <= std::min(n[0] - 1, c[0] + ring); i++) {
+                                if (std::max({std::abs(i - c[0]), std::abs(j - c[1]), std::abs(k - c[2])}) != ring)
+                                    continue;
+                                for (const Point &p : cells[index(i, j, k)]) {
+                                    const double q = (p.at[0] - at[0]) * (p.at[0] - at[0]) + (p.at[1] - at[1]) * (p.at[1] - at[1])
+                                                     + (p.at[2] - at[2]) * (p.at[2] - at[2]);
+                                    if (q < least) {
+                                        least = q;
+                                        nearest = &p;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (nearest)
+                        last = std::min(last, ring + 1);
+                }
+                if (!nearest)
+                    continue;
+                for (int z = z0; z < std::min(size.z, z0 + kBlock); z++) {
+                    for (int y = y0; y < std::min(size.y, y0 + kBlock); y++) {
+                        for (int x = x0; x < std::min(size.x, x0 + kBlock); x++) {
+                            const double q[3] = {x - nearest->at[0], y - nearest->at[1], z - nearest->at[2]};
+                            const double *b = nearest->back;
+                            int was[3];
+                            for (int k = 0; k < 3; k++)
+                                was[k] = int(std::lround(nearest->place[k] + b[3 * k] * q[0] + b[3 * k + 1] * q[1] + b[3 * k + 2] * q[2]));
+                            // what the first scan did not show goes on as its side did
+                            inside[(size_t(z) * size_t(size.y) + size_t(y)) * size_t(size.x) + size_t(x)] =
+                                material.at(std::clamp(was[0], 0, material.x - 1), std::clamp(was[1], 0, material.y - 1),
+                                            std::clamp(was[2], 0, material.z - 1));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return materialMask(std::move(inside), size.x, size.y, size.z);
+}
+
 VolumePairResult solvePair(const Volume &first, const Volume &second, const VolumePair &pair, const VolumeGrid &grid,
                            const VolumeSettings &settings, const VolumeProgress &progress, const std::atomic<bool> *stop)
 {
@@ -321,15 +435,18 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
     found.pois = pair.places;
     std::vector<POI3D> &pois = found.pois;
     say(0, 0, QObject::tr("finding how far the specimen moved"));
-    found.shift = wholeShift(first, second, grid, threads);
+    found.shift = wholeShift(first, second, grid, pair.material, threads);
+    const ValidVoxelMask3D *const valid = pair.material.valid.get();
 
     FFTCC3D search(radius, radius, radius, threads);
     search.setImages(first.image(), second.image());
+    search.setValidVoxels(valid);
     search.prepare();
     std::optional<ICGN3D1> held;
     held.emplace(radius, radius, radius, 0.001f, 20, threads);
     ICGN3D1 &solver = *held;
     solver.setImages(first.image(), second.image());
+    solver.setValidVoxels(valid);
     if (!stopped()) {
         say(0, 0, QObject::tr("preparing the volumes"));
         solver.prepare();
@@ -512,7 +629,7 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
 #pragma omp parallel for schedule(dynamic) num_threads(threads)
         for (size_t i = 0; i < pois.size(); i++)
             if (there[i] && !stopped() && measured(pois[i], settings.leastCorrelation))
-                found.errors[i] = float(volumeError(first, moved, pois[i], radius));
+                found.errors[i] = float(volumeError(first, moved, pois[i], radius, valid));
     }
     return found;
 }

@@ -66,7 +66,7 @@ Read, not run.
   as complete as ours. Augmented Lagrangian, an error and confidence interval for each node, series
   that can be resumed, masks for each scan, DICOM, NIfTI, NRRD and microscope files. States 5
   minutes on 24 cores for 1024 x 1024 x 306 and 79,200 nodes, 34 s on an RTX 5090. We lack
-  its file formats, its masks for scans and its use of the card.
+  its file formats and its use of the card.
 - **RAFT-DVC** (arXiv 2609.01876): a network for volumes, errors like a tuned classical one,
   better on coarse texture and large movement. Only the abstract read; no license seen.
 - **Pyvale** (arXiv 2601.12941, MIT): photographs only; a pair of a thousand megapixels in 48 s on
@@ -1370,7 +1370,16 @@ as a backlog with everything in it.
     scans while it measures: 24 GB for 1000 cubed.
   - **Speed.** The solver is the natural next one for the graphics card after the
     2D one.
-  - A mask in place of a box.
+
+  **The specimen instead of a box, built 2026-12-26** (`core/VolumeMaterial.h`, the engine's
+  `ValidVoxelMask3D`): by gray values, or by a volume from another program. Air matters as
+  much as a holder. Error rms in voxels, simulated, radius 9:
+
+  | points | everything in the cube | the specimen only |
+  |---|---|---|
+  | deep inside | 0.18 | 0.016 |
+  | beside air | 1.81 | 0.037 |
+  | beside a holder that stands still | 1.95, 48 of 63 lost | 0.051, none lost |
 
 - **Multi-view 3D from ONE camera, for slow or static tests.** David's, and the
   qualifier is the whole idea: stereo needs two synchronised cameras only

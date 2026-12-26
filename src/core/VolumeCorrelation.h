@@ -2,6 +2,7 @@
 
 #include "core/StrainFit.h"
 #include "core/Volume.h"
+#include "core/VolumeMaterial.h"
 
 #include <QString>
 #include <QVector>
@@ -33,6 +34,7 @@ struct VolumeSettings
     int subsetRadius = 12;
     int step = 8;
     VolumeBox box;
+    VolumeMaterial material;     // within the box
 
     // A cube of plain noise, or of the air around a specimen, still converges on
     // something. Below this it is taken for not measured.
@@ -66,6 +68,8 @@ struct VolumePoint
     bool contradicted = false;  // found, and set aside; see VolumeResult::contradicted
     bool recovered = false;
     int steps = 0;              // how many scans between it was followed through
+    bool outside = false;       // not in the specimen, so nothing was tried
+    float share = 1;            // of its cube that is the specimen
     bool strainFitted = false;
     std::array<float, 6> strain{};  // xx yy zz xy yz zx, shear as tensor components
     float strainError = -1;     // of the least known of them (core/StrainError.h); -1 where there is none
@@ -97,7 +101,9 @@ struct VolumeResult
 
     // How far the whole specimen had moved, found first on both volumes made smaller.
     std::array<int, 3> shift{};
-    int solved = 0, recovered = 0, strainFitted = 0, stepped = 0;
+    int solved = 0, recovered = 0, strainFitted = 0, stepped = 0, outside = 0;
+    double materialShare = 1;   // of the first scan's voxels that are the specimen
+    int tried() const { return int(points.size()) - outside; }
     bool inSeries = false;      // measured as one of several scans
     // ⚑ Material that repeats itself is found again in the wrong place, and
     // correlates there. A point more than half a subset radius from where most of
@@ -118,12 +124,14 @@ VolumeResult measureVolume(const Volume &reference, const Volume &target, const 
                            const VolumeProgress &progress = {}, const std::atomic<bool> *stop = nullptr);
 
 // What the run holds in memory at its largest, both volumes included.
-qint64 volumeMemory(const VolumeRecord &reference, const VolumeRecord &target);
+qint64 volumeMemory(const VolumeRecord &reference, const VolumeRecord &target, const VolumeSettings &settings = {});
 
 // The spread in each displacement to expect of one cube, from what is left between
 // the two cubes and how strongly the reference's gray values change. It knows
 // nothing of a wrong scan geometry or of a cube that spans a crack.
-double volumeNoise(const Volume &reference, int x, int y, int z, int radius, double zncc);
+// `valid`: only over the voxels it keeps.
+double volumeNoise(const Volume &reference, int x, int y, int z, int radius, double zncc,
+                   const opencorr::ValidVoxelMask3D *valid = nullptr);
 
 // The run in a few sentences.
 QString volumeReport(const VolumeResult &result);

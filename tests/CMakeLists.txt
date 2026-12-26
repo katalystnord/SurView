@@ -73,6 +73,7 @@ set(SURVIEW_UNIT_TESTS
     test_stereo_surface
     test_volume
     test_volume_series
+    test_volume_material
     test_stereo_match
     test_stereo_measure
     test_two_cameras
@@ -190,3 +191,5 @@ vtk_module_autoinit(
 # every point as a table, so a field can be checked outside the window.
 add_executable(surview_measure ${CMAKE_SOURCE_DIR}/tools/measure/surview_measure.cpp)
 target_link_libraries(surview_measure PRIVATE surview_core)
+add_executable(surview_measure_volume ${CMAKE_SOURCE_DIR}/tools/measure/surview_measure_volume.cpp)
+target_link_libraries(surview_measure_volume PRIVATE surview_core)
