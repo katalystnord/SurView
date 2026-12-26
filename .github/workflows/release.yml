@@ -105,6 +105,12 @@ jobs:
           cd SurView
           # The version the package itself states, never the branch it was built from.
           tag="v$(sed -n 's/^project(SurView VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          # Publishing a draft makes its tag, and the tag starts this job again: what is
+          # already public is never replaced.
+          if [ "$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then
+            echo "$tag is published already; left as it is."
+            exit 0
+          fi
           notes=$(cat <<NOTES
           SurView DIC $tag, as a single-file AppImage for x86_64 Linux.
 
