@@ -6,12 +6,16 @@
 // marks kept on another reference; two marks of one name; every photograph showing
 // the first one's numbers; marks drawn where they were; a run of photographs that
 // have since changed (not caught until the case looked for its report).
+// With two cameras (2026-12-26), six more, each red: the result kept with other cameras; a
+// photograph without a partner; the right picture's marks from the left one; a mark hidden
+// on the left because the right lost it; Follow with no calibration; lengths left in px.
 
 #include "core/ImageRecord.h"
 #include "gui/MarkView.h"
 #include "gui/MarksWindow.h"
 
 #include "mark_photos.h"
+#include "stereo_mark_photos.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -245,6 +249,93 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!w.isBusy(), 30000);
         QVERIFY(w.frames().isEmpty());
         QVERIFY(!says(w, QStringLiteral("Stopped")));   // which would be of the run before
+    }
+
+    void with_two_cameras_the_marks_are_measured_in_millimeters()
+    {
+        using Drawn = StereoMarkScene::Drawn;
+        const stereo_photos::Rig rig;
+        StereoMarkScene scene;
+        for (double y : {-24.0, -8.0, 8.0, 24.0})
+            for (double x : {-13.0, 9.0})
+                scene.onSpecimen.push_back({Drawn::Dot, {x, y}});
+        scene.photograph(rig, m_dir.filePath("s0"));
+        scene.specimen.stretchY = 0.01;
+        scene.specimen.middle[2] -= 0.5;
+        scene.onSpecimen[7].goneRight = true;
+        scene.photograph(rig, m_dir.filePath("s1"));
+        const auto file = [&](const char *name) { return m_dir.filePath(QString::fromLatin1(name)); };
+
+        MarksWindow w;
+        MarkCameras cameras;
+        cameras.on = true;
+        cameras.problem = "no calibration";
+        w.setCameras(cameras);
+        w.setPhotographs(record(file("s0_l.png")), {file("s1_l.png"), file("s1_l.png")});
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        press(w, "Find Dots");
+        QCOMPARE(w.marks().size(), 8);
+        QVERIFY(says(w, "cannot measure yet: no calibration"));
+        QVERIFY(!button(w, "Follow")->isEnabled());
+
+        cameras.problem.clear();
+        cameras.calibration = rig.c;
+        cameras.reference = record(file("s0_r.png"));
+        cameras.targets = QStringList{file("s1_r.png"), QString()};     // the second has no partner
+        w.setCameras(cameras);
+        QVERIFY(says(w, "millimeters"));
+        auto *table = w.findChild<QTableWidget *>();
+        auto *view = w.findChild<MarkView *>();
+        table->clearSelection();
+        clickPicture(w, w.marks()[0].at);
+        clickPicture(w, w.marks()[6].at, Qt::ControlModifier);
+        press(w, "Measure Between Two");
+        auto *lengths = w.findChild<QListWidget *>();
+        QVERIFY(lengths->item(0)->text().endsWith("px"));
+        press(w, "Follow");
+        QTRY_COMPARE_WITH_TIMEOUT(w.frames().size(), 2, 30000);
+        QCOMPARE(w.frames()[0].found(), 7);
+        QCOMPARE(w.frames()[1].found(), 0);
+        QVERIFY(w.frames()[1].problem.contains("no photograph of the right camera"));
+        QVERIFY(says(w, "mm from the left camera"));
+        auto *shown = w.findChild<QComboBox *>();
+        shown->setCurrentIndex(1);
+        QVERIFY(table->horizontalHeaderItem(3)->text().contains("mm"));
+        const QStringList moved = table->item(3, 3)->text().split(", ");
+        QCOMPARE(moved.size(), 3);
+        QVERIFY2(std::abs(moved[2].toDouble() - 0.5) < 0.03, qPrintable(table->item(3, 3)->text()));
+        QVERIFY2(lengths->item(0)->text().contains("48.0") && lengths->item(0)->text().contains("mm, strain here 0.0"), qPrintable(lengths->item(0)->text()));
+
+        // the same marks on the right camera's photographs, where it has them
+        auto *right = [&]() -> QCheckBox * {
+            for (auto *box : w.findChildren<QCheckBox *>())
+                if (box->text() == "Right camera")
+                    return box;
+            return nullptr;
+        }();
+        QVERIFY(right && right->isVisible());
+        const int last = 7;
+        QCOMPARE(view->markNear(view->toWidget(w.frames()[0].readings[last].at)), last);
+        QTest::mouseClick(right, Qt::LeftButton, {}, {8, right->height() / 2});
+        QVERIFY(right->isChecked());
+        for (int i = 0; i < last; i++)
+            QCOMPARE(view->markNear(view->toWidget(w.frames()[0].readings[i].right)), i);
+        QCOMPARE(view->property("path").toString(), file("s1_r.png"));
+        shown->setCurrentIndex(0);
+        QCOMPARE(view->markNear(view->toWidget(w.pairs()->right[last].at)), last);
+
+        const QVector<Series> curves = w.curves();
+        QCOMPARE(curves.size(), 3 + 2 * 8);
+        QCOMPARE(curves[1].unit, QStringLiteral("mm"));
+        w.save(file("both.csv"));
+        QFile table2(file("both.csv"));
+        QVERIFY(table2.open(QIODevice::ReadOnly) && table2.readAll().contains("dz_mm"));
+
+        // one camera again: the millimeters go
+        w.setCameras({});
+        QVERIFY(w.frames().isEmpty() && !w.pairs() && !right->isVisible() && !right->isChecked());
+        QVERIFY(table->horizontalHeaderItem(3)->text().contains("px"));
     }
 
     void a_click_on_a_plain_place_says_why_nothing_was_added()

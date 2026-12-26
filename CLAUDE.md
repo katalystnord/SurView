@@ -1271,6 +1271,10 @@ forces. Marks and lengths are saved with the project. Manual chapter 21.
   a row with one dot flaked off its end fits one place along just as well.
 - **Marks that stand still take the camera out, in coordinates**: a similarity
   from two, a tilt only from six and only where it follows them twice as well.
+- **With two cameras** (`core/StereoMarks.h`, 2026-12-26): each camera's photographs are followed
+  against its own reference, and only the references are matched. ⚑ Plain dots alone fit
+  one place along just as well, at another distance: code markers and patches settle it, a tie is
+  refused, and the report states the distance for the user to check. Three still marks, not in a line.
 - ⚑ **A change to the marks takes the result off**, and a run of photographs or
   marks that have since changed is dropped (`m_generation`).
 

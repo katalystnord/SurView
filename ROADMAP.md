@@ -1481,11 +1481,14 @@ as a backlog with everything in it.
   marks that stand still taking the camera's movement out. The open question here
   was settled by measuring: outlines for dots, correlation for patches.
 
+  **With two cameras, built 2026-12-26** (`core/StereoMarks.h`), so in millimeters and toward
+  the cameras. On simulated photographs, 415 mm away at 5.7 px to the millimeter: 0.01 mm
+  along the surface and 0.03 toward the cameras. Not on real ones.
+
   Every commercial vendor sells this (Dantec Point Marker Tracking, ZEISS/GOM
   PONTOS and ARAMIS, a Correlated Solutions module). What theirs do and ours does
   not yet:
 
-  - With two cameras, so in millimeters and out of the plane.
   - A strain FIELD fitted through many marks. The engine's `Strain` finds
     neighbors by position and not on a lattice, so it would take them as they are;
     SurView's result model (`gridIndex`, `layoutField()`, the quad mesh) would not.

@@ -17,6 +17,9 @@
 // told of a new map (not caught until the case picked one).
 
 #include "core/CalibrationFile.h"
+#include "gui/MarkView.h"
+#include "gui/MarksWindow.h"
+#include "gui/PlotPanel.h"
 #include "core/Defaults.h"
 #include "core/TwoCameras.h"
 #include "gui/CollapsibleSection.h"
@@ -353,6 +356,49 @@ private slots:
         QCOMPARE(view->fieldChannel(), FieldChannel::DisplacementMagnitude);
         QVERIFY(maps(&window).contains(fieldChannelName(FieldChannel::DisplacementX)));
         QVERIFY(!maps(&window).contains(fieldChannelName(FieldChannel::Height)));
+    }
+
+    void separate_marks_of_such_a_project_are_followed_by_both_cameras()
+    {
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        fill(window);
+        action(&window, "Follow Separate Marks")->trigger();
+        auto *marks = window.findChild<MarksWindow *>();
+        QVERIFY(marks && marks->isVisible());
+        QVERIFY(showing<QLabel>(marks, "measured in millimeters"));
+        QPushButton *add = showing<QPushButton>(marks, "Add by Clicking");
+        add->click();
+        auto *view = marks->findChild<MarkView *>();
+        for (const QPointF &at : {QPointF(250, 200), QPointF(540, 220), QPointF(400, 450)}) {
+            QTest::mouseClick(view, Qt::LeftButton, {}, view->toWidget(at).toPoint());
+            QTRY_VERIFY_WITH_TIMEOUT(!marks->isBusy(), 30000);
+        }
+        QCOMPARE(marks->marks().size(), 3);
+        showing<QPushButton>(marks, "Follow")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!marks->isBusy(), 60000);
+        QCOMPARE(marks->frames().size(), 2);
+        // 2 mm nearer in each frame, on a plane that stands 0.2 radians aslant
+        for (int f = 0; f < 2; f++) {
+            for (const MarkReading &r : marks->frames().at(f).readings) {
+                QVERIFY2(r.found, qPrintable(r.why));
+                QVERIFY2(std::abs(r.movement.z - 2 * (f + 1) * std::cos(0.2)) < 0.03, qPrintable(QString::number(r.movement.z)));
+            }
+        }
+        auto *plot = window.findChild<PlotPanel *>();
+        QComboBox *curves = nullptr;
+        for (auto *box : plot->findChildren<QComboBox *>())
+            if (box->findText("Marks: M1, Movement toward the cameras") >= 0)
+                curves = box;
+        QVERIFY(curves);
+        curves->setCurrentIndex(curves->findText("Marks: M1, Movement toward the cameras"));
+        QCOMPARE(plot->currentSeries().unit, QString("mm"));
+
+        // one camera again, and it is pixels again
+        showing<QCheckBox>(&window, twoCamerasLabel())->click();
+        QVERIFY(marks->frames().isEmpty());
+        QVERIFY(!showing<QLabel>(marks, "measured in millimeters"));
     }
 
     void a_project_with_two_cameras_is_measured_the_same_after_reopening()

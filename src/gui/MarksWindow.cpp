@@ -31,6 +31,21 @@ namespace {
 enum Column { Name, Kind, Still, Moved, Columns };
 }
 
+bool MarkCameras::operator==(const MarkCameras &other) const
+{
+    const auto numbers = [](const StereoCalibration &c) {
+        QVector<double> all;
+        for (const CameraNumbers &n : {c.left, c.right})
+            all << n.fx << n.fy << n.cx << n.cy << n.k1 << n.k2 << n.p1 << n.p2 << n.k3;
+        for (int i = 0; i < 3; i++)
+            all << c.turn[i] << c.shift[i];
+        return all;
+    };
+    return on == other.on && problem == other.problem && reference.sha256 == other.reference.sha256
+           && reference.filePath == other.reference.filePath && targets == other.targets
+           && numbers(calibration) == numbers(other.calibration);
+}
+
 MarksWindow::MarksWindow(QWidget *parent) : QWidget(parent, Qt::Window)
 {
     setWindowTitle(tr("Follow Separate Marks"));
@@ -56,6 +71,7 @@ MarksWindow::MarksWindow(QWidget *parent) : QWidget(parent, Qt::Window)
     connect(m_add, &QPushButton::toggled, this, [this](bool on) {
         if (on) {
             m_shown->setCurrentIndex(0);    // marks are placed on the reference
+            m_right->setChecked(false);
             tell(tr("Click a dot, a code marker or the middle of an island on the reference photograph. "
                     "The wheel enlarges it."));
         }
@@ -193,12 +209,21 @@ MarksWindow::MarksWindow(QWidget *parent) : QWidget(parent, Qt::Window)
         fill();
     });
     top->addWidget(m_shown, 1);
+    m_right = new QCheckBox(tr("Right camera"));
+    m_right->setToolTip(tr("Shows the right camera's photograph, with each mark where it was found there"));
+    connect(m_right, &QCheckBox::toggled, this, [this](bool on) {
+        if (on)
+            m_add->setChecked(false);
+        showPhotograph();
+    });
+    top->addWidget(m_right);
     rightColumn->addLayout(top);
     m_view = new MarkView;
     connect(m_view, &MarkView::clicked, this, &MarksWindow::clicked);
     rightColumn->addWidget(m_view, 1);
     split->addWidget(right);
     split->setStretchFactor(1, 1);
+    split->setSizes({430, 750});     // three movements side by side in the list
     fill();
 }
 
@@ -236,6 +261,20 @@ void MarksWindow::setPhotographs(const ImageRecord &reference, const QStringList
     for (int i = 0; i < m_targets.size() && !m_reference.filePath.isEmpty(); i++)
         m_shown->addItem(tr("Frame %1: %2").arg(i + 1).arg(QFileInfo(m_targets.at(i)).fileName()));
     m_filling = false;
+    fill();
+    emit curvesChanged();
+}
+
+void MarksWindow::setCameras(const MarkCameras &cameras)
+{
+    if (cameras == m_cameras)
+        return;
+    m_generation++;
+    m_stop = true;
+    m_cameras = cameras;
+    if (!cameras.on)
+        m_right->setChecked(false);
+    dropResult();
     fill();
     emit curvesChanged();
 }
@@ -284,6 +323,7 @@ void MarksWindow::tell(const QString &sentence)
 void MarksWindow::dropResult()
 {
     m_frames.clear();
+    m_pairs.reset();
     m_report->clear();
 }
 
@@ -436,16 +476,31 @@ void MarksWindow::follow()
     emit curvesChanged();
     withReference([this] {
         auto frames = std::make_shared<QVector<MarkFrame>>();
-        work(tr("Following"), [this, frames, reference = *m_referencePhoto, marks = m_marks, targets = m_targets] {
+        auto pairs = std::make_shared<MarkPairs>();
+        work(m_cameras.on ? tr("Matching the two cameras") : tr("Following"),
+             [this, frames, pairs, reference = *m_referencePhoto, marks = m_marks, targets = m_targets, cameras = m_cameras] {
+            std::optional<MarkPhoto> rightReference;
+            if (cameras.on) {
+                rightReference.emplace(cameras.reference.filePath);
+                *pairs = pairMarks(reference, *rightReference, marks, cameras.calibration);
+                if (!pairs->problem.isEmpty())
+                    return;
+            }
             // Reading a photograph takes most of the time and needs no other one;
             // following needs the frame before.
             const int together = std::clamp(QThread::idealThreadCount() / 4, 1, 4);
             for (int from = 0; from < targets.size() && !m_stop; from += together) {
-                std::vector<std::future<MarkPhoto>> photos;
-                for (int i = from; i < std::min<int>(from + together, int(targets.size())); i++)
+                std::vector<std::future<MarkPhoto>> photos, rights;
+                for (int i = from; i < std::min<int>(from + together, int(targets.size())); i++) {
                     photos.push_back(std::async(std::launch::async, [path = targets.at(i)] { return MarkPhoto(path); }));
-                for (auto &photo : photos) {
-                    const MarkPhoto read = photo.get();
+                    if (cameras.on)
+                        rights.push_back(std::async(std::launch::async, [path = cameras.targets.value(i)] { return MarkPhoto(path); }));
+                }
+                for (size_t k = 0; k < photos.size(); k++) {
+                    const MarkPhoto read = photos[k].get();
+                    std::optional<MarkPhoto> right;
+                    if (cameras.on)
+                        right = rights[k].get();
                     if (m_stop)
                         continue;
                     // The last frame any mark was found in, past one that failed.
@@ -453,7 +508,13 @@ void MarksWindow::follow()
                     for (int i = int(frames->size()) - 1; i >= 0 && !before; i--)
                         if (frames->at(i).found() > 0)
                             before = &frames->at(i);
-                    const MarkFrame frame = followMarks(reference, marks, read, before);
+                    MarkFrame frame = cameras.on ? followMarks(reference, *rightReference, marks, *pairs, cameras.calibration, read, *right, before)
+                                                 : followMarks(reference, marks, read, before);
+                    if (cameras.on && right->path().isEmpty()) {
+                        frame.problem = tr("it has no photograph of the right camera");
+                        for (MarkReading &reading : frame.readings)
+                            reading.why = frame.problem;
+                    }
                     frames->append(frame);
                 }
                 QMetaObject::invokeMethod(this, [this, done = frames->size(), all = targets.size()] {
@@ -462,15 +523,22 @@ void MarksWindow::follow()
                     m_progress->setValue(int(done));
                 });
             }
-        }, [this, frames, generation = m_generation] {
+        }, [this, frames, pairs, generation = m_generation] {
             if (generation != m_generation)
                 return;     // other photographs or marks have come meanwhile
+            if (m_cameras.on)
+                m_pairs = *pairs;
+            if (!pairs->problem.isEmpty()) {
+                m_report->setText(pairs->problem);
+                fill();
+                return;
+            }
             if (frames->isEmpty()) {
                 m_report->setText(tr("Stopped before the first photograph was done."));
                 return;
             }
             m_frames = *frames;
-            QString report = marksReport(m_marks, m_frames);
+            QString report = m_pairs ? stereoMarksReport(m_marks, *m_pairs, m_frames) : marksReport(m_marks, m_frames);
             if (m_frames.size() < m_targets.size())
                 report += QLatin1Char(' ') + tr("Stopped after %1 of %2 photographs.").arg(m_frames.size()).arg(m_targets.size());
             m_report->setText(report + QLatin1Char(' ') + tr("The curves are in the main window's Plot panel."));
@@ -490,15 +558,19 @@ QVector<Series> MarksWindow::curves() const
     for (const MarkGauge &gauge : m_gauges)
         for (ExtensometerQuantity q : {ExtensometerQuantity::Strain, ExtensometerQuantity::Elongation, ExtensometerQuantity::Length})
             all.append(markGaugeSeries(m_marks, gauge, m_frames, q));
-    for (int i = 0; i < m_marks.size(); i++)
+    for (int i = 0; i < m_marks.size(); i++) {
         all.append(markMovementSeries(m_marks, i, m_frames));
+        if (m_pairs)
+            all.append(markApproachSeries(m_marks, i, m_frames));
+    }
     return all;
 }
 
 void MarksWindow::save(const QString &path)
 {
     QSaveFile file(path);
-    const QByteArray text = marksCsv(m_marks, m_frames, m_times, m_forces).toUtf8();
+    const QByteArray text = (m_pairs ? stereoMarksCsv(m_marks, *m_pairs, m_frames, m_times, m_forces)
+                                     : marksCsv(m_marks, m_frames, m_times, m_forces)).toUtf8();
     if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.size() || !file.commit()) {
         m_report->setText(tr("%1 could not be written: %2").arg(path, file.errorString()));
         return;
@@ -512,6 +584,7 @@ void MarksWindow::fill()
     m_filling = true;
     const int shown = m_shown->currentIndex() - 1;
     const MarkFrame *frame = shown >= 0 && shown < m_frames.size() ? &m_frames.at(shown) : nullptr;
+    m_table->setHorizontalHeaderItem(Moved, new QTableWidgetItem(m_cameras.on ? tr("Moved, mm: x, y, z") : tr("Moved, px")));
     m_table->setRowCount(int(m_marks.size()));
     int still = 0;
     for (int i = 0; i < m_marks.size(); i++) {
@@ -531,7 +604,11 @@ void MarksWindow::fill()
         QString moved;
         if (frame) {
             const MarkReading &r = frame->readings.at(i);
-            moved = r.found ? tr("%1, %2").arg(r.moved.x(), 0, 'f', 3).arg(r.moved.y(), 0, 'f', 3) : tr("not found: %1").arg(r.why);
+            moved = r.found && frame->twoCameras
+                        ? tr("%1, %2, %3").arg(r.movement.x, 0, 'f', 3).arg(r.movement.y, 0, 'f', 3).arg(r.movement.z, 0, 'f', 3)
+                    : r.found ? tr("%1, %2").arg(r.moved.x(), 0, 'f', 3).arg(r.moved.y(), 0, 'f', 3) : tr("not found: %1").arg(r.why);
+        } else if (m_pairs && !m_pairs->why.at(i).isEmpty()) {
+            moved = tr("not found: %1").arg(m_pairs->why.at(i));
         }
         cell(Moved)->setText(moved);
         cell(Moved)->setToolTip(moved);
@@ -541,6 +618,10 @@ void MarksWindow::fill()
         const Mark &a = m_marks.at(gauge.a), &b = m_marks.at(gauge.b);
         const double was = std::hypot(a.at.x() - b.at.x(), a.at.y() - b.at.y());
         QString line = tr("%1 to %2: %3 px").arg(a.name, b.name).arg(was, 0, 'f', 2);
+        if (m_pairs && m_pairs->why.at(gauge.a).isEmpty() && m_pairs->why.at(gauge.b).isEmpty()) {
+            const SpacePoint &p = m_pairs->place.at(gauge.a), &q = m_pairs->place.at(gauge.b);
+            line = tr("%1 to %2: %3 mm").arg(a.name, b.name).arg(std::hypot(p.x - q.x, p.y - q.y, p.z - q.z), 0, 'f', 3);
+        }
         if (frame) {
             const Series strain = markGaugeSeries(m_marks, gauge, m_frames, ExtensometerQuantity::Strain);
             const SeriesPoint &point = strain.points.at(shown);
@@ -551,6 +632,9 @@ void MarksWindow::fill()
     m_lengths->setVisible(!m_gauges.isEmpty());
     m_dropLength->setVisible(!m_gauges.isEmpty());
     m_stillNote->setText(m_marks.isEmpty() ? QString()
+                         : m_cameras.on
+                             ? tr("Tick Stands still for marks on the bench or the frame, three or more and not in one line, and how the "
+                                  "two cameras moved together is taken out. If one moves against the other, they need calibrating again.")
                          : still >= 2
                              ? tr("%1 marks stand still: how they appear to move is the camera, and is taken out of all the others.").arg(still)
                              : tr("Tick Stands still for marks on the bench or the frame, two or more, and the camera's own "
@@ -565,7 +649,10 @@ void MarksWindow::showPhotograph()
     if (!isVisible())
         return;
     const int shown = m_shown->currentIndex() - 1;
-    const QString path = m_shown->currentIndex() < 0 ? QString() : shown < 0 ? m_reference.filePath : m_targets.value(shown);
+    const bool right = m_right->isChecked();
+    const QString path = m_shown->currentIndex() < 0 ? QString()
+                         : right ? (shown < 0 ? m_cameras.reference.filePath : m_cameras.targets.value(shown))
+                                 : (shown < 0 ? m_reference.filePath : m_targets.value(shown));
     if (path != m_view->property("path").toString()) {
         m_view->setPicture(path.isEmpty() ? QImage() : photoToLookAt(path));
         m_view->setProperty("path", path);
@@ -573,6 +660,23 @@ void MarksWindow::showPhotograph()
     // Before the marks have been followed there is no saying where they are here.
     static const MarkFrame nowhere;
     const MarkFrame *frame = shown < 0 ? nullptr : shown < m_frames.size() ? &m_frames.at(shown) : &nowhere;
+    MarkFrame there;
+    if (right) {
+        // in the right photograph, wherever it was found in that one
+        there.readings.resize(m_marks.size());
+        for (int i = 0; i < m_marks.size(); i++) {
+            const bool known = shown < 0 ? m_pairs && m_pairs->why.at(i).isEmpty() : frame->readings.value(i).inRight;
+            there.readings[i].found = known;
+            if (known)
+                there.readings[i].at = shown < 0 ? m_pairs->right.at(i).at : frame->readings.at(i).right;
+        }
+        frame = &there;
+    } else if (frame && frame->twoCameras) {
+        there.readings = frame->readings;
+        for (MarkReading &reading : there.readings)
+            reading.found = reading.inLeft;
+        frame = &there;
+    }
     m_view->setMarks(m_marks, frame, m_gauges, chosen());
 }
 
@@ -582,6 +686,11 @@ void MarksWindow::updateButtons()
     m_intro->setText(!reference ? tr("Open a reference photograph and targets in the main window; the marks are found on them.")
                      : m_targets.isEmpty()
                          ? tr("Open target photographs in the main window as well, to follow the marks through.")
+                     : m_cameras.on && !m_cameras.problem.isEmpty()
+                         ? tr("The project is measured with two cameras, and these cannot measure yet: %1").arg(m_cameras.problem)
+                     : m_cameras.on
+                         ? tr("For separate dots, code markers, and the islands of a cut sticker. The project has two cameras, so the "
+                              "marks are measured in millimeters, x and y along them and z toward the cameras. Choose them on the left camera's reference.")
                          : tr("For separate dots, code markers, and the islands of a cut sticker, which may each move on their own. "
                               "The photographs are the project's."));
     m_find->setEnabled(reference && !busy);
@@ -591,7 +700,8 @@ void MarksWindow::updateButtons()
     m_remove->setEnabled(rows > 0 && !busy);
     m_length->setEnabled(rows == 2 && !busy);
     m_dropLength->setEnabled(m_lengths->currentRow() >= 0 && !busy);
-    m_follow->setEnabled(!m_marks.isEmpty() && !m_targets.isEmpty() && !busy);
+    m_follow->setEnabled(!m_marks.isEmpty() && !m_targets.isEmpty() && !busy && (!m_cameras.on || m_cameras.problem.isEmpty()));
+    m_right->setVisible(m_cameras.on);
     m_stopButton->setEnabled(busy);
     m_save->setEnabled(!m_frames.isEmpty() && !busy);
 }

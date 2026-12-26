@@ -3,8 +3,10 @@
 #include "core/FrameForce.h"
 #include "core/FrameTime.h"
 #include "core/Series.h"
+#include "core/StereoSurface.h"
 
 #include <QPointF>
+#include <QSize>
 #include <QString>
 #include <QVector>
 
@@ -44,6 +46,7 @@ public:
     explicit MarkPhoto(const QString &path);
     bool isValid() const;
     QString path() const;
+    QSize size() const;
 
     struct Data;
     const Data &data() const { return *m_data; }
@@ -73,6 +76,13 @@ struct MarkReading
     double noise = 0.0;
     double correlation = 0.0;   // a patch's
     QString why;            // when not found
+
+    // With two cameras (core/StereoMarks.h). `at` is where the left one has it, and
+    // `found` means that both do and that they agree.
+    bool inLeft = false, inRight = false;
+    QPointF right;          // px
+    SpacePoint from, place; // on the reference and now, in the left camera's frame, mm, with a movement of the cameras out
+    SpacePoint movement;    // mm, along the axes of the marks
 };
 
 struct MarkFrame
@@ -87,6 +97,11 @@ struct MarkFrame
     bool tilt = false;
     double cameraRms = 0.0;     // px, of the still marks about it
     double cameraShift = 0.0;   // px, the farthest any mark was moved by it
+
+    // With two cameras: those three are of both together, in space and in mm.
+    bool twoCameras = false;
+    QString rightPath;
+    double mismatch = SpacePoint::kNone;    // px, the middle one of the marks'
 
     int found() const;
 };
@@ -110,6 +125,8 @@ struct MarkGauge
 Series markGaugeSeries(const QVector<Mark> &marks, const MarkGauge &gauge, const QVector<MarkFrame> &frames,
                        ExtensometerQuantity quantity);
 Series markMovementSeries(const QVector<Mark> &marks, int mark, const QVector<MarkFrame> &frames);
+// Toward the cameras; only with two of them.
+Series markApproachSeries(const QVector<Mark> &marks, int mark, const QVector<MarkFrame> &frames);
 
 // What a run found, in a few sentences.
 QString marksReport(const QVector<Mark> &marks, const QVector<MarkFrame> &frames);

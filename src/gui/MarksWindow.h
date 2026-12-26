@@ -2,6 +2,7 @@
 
 #include "core/ImageRecord.h"
 #include "core/Marks.h"
+#include "core/StereoMarks.h"
 
 #include <QWidget>
 
@@ -11,6 +12,7 @@
 #include <optional>
 
 class MarkView;
+class QCheckBox;
 class NoteLabel;
 class QComboBox;
 class QLabel;
@@ -20,6 +22,18 @@ class QPushButton;
 class QSpinBox;
 class QTableWidget;
 class QThread;
+
+// A project measured with two cameras, as this window needs it.
+struct MarkCameras
+{
+    bool on = false;
+    QString problem;            // why nothing can be measured with them yet
+    StereoCalibration calibration;
+    ImageRecord reference;      // the right camera's
+    QStringList targets;        // the right photograph of each left target; empty where there is none
+
+    bool operator==(const MarkCameras &other) const;
+};
 
 // Analysis > Follow Separate Marks: dots, code markers and islands of pattern on
 // the reference, and the same ones in every target.
@@ -39,12 +53,15 @@ public:
 
     // The project's photographs, whenever they may have changed.
     void setPhotographs(const ImageRecord &reference, const QStringList &targets);
+    // Before setPhotographs(), when both change.
+    void setCameras(const MarkCameras &cameras);
     void setFrameTimes(const FrameTimes &times, const FrameForces &forces);
     void setMarks(const QVector<Mark> &marks, const QVector<MarkGauge> &gauges);     // from a project
 
     const QVector<Mark> &marks() const { return m_marks; }
     const QVector<MarkGauge> &gauges() const { return m_gauges; }
     const QVector<MarkFrame> &frames() const { return m_frames; }
+    const std::optional<MarkPairs> &pairs() const { return m_pairs; }     // with two cameras, after a run
     bool isBusy() const { return m_worker != nullptr; }
 
     // Every curve there is to draw: the lengths first, then each mark's movement.
@@ -77,6 +94,8 @@ private:
     ImageRecord m_reference;
     QStringList m_targets;
     std::optional<MarkPhoto> m_referencePhoto;
+    MarkCameras m_cameras;
+    std::optional<MarkPairs> m_pairs;
     QVector<Mark> m_marks;
     QVector<MarkGauge> m_gauges;
     QVector<MarkFrame> m_frames;
@@ -97,5 +116,6 @@ private:
     QLabel *m_stage = nullptr;
     QProgressBar *m_progress = nullptr;
     QComboBox *m_shown = nullptr;
+    QCheckBox *m_right = nullptr;       // the right camera's photograph instead
     MarkView *m_view = nullptr;
 };

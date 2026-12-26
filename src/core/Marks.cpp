@@ -206,6 +206,7 @@ MarkPhoto::MarkPhoto(const QString &path)
 
 bool MarkPhoto::isValid() const { return !m_data->gray.empty(); }
 QString MarkPhoto::path() const { return m_data->path; }
+QSize MarkPhoto::size() const { return {m_data->gray.cols, m_data->gray.rows}; }
 
 QString markKindName(Mark::Kind kind)
 {
@@ -622,7 +623,10 @@ MarkReading patchReading(const MarkPhoto::Data &reference, const Mark &mark, con
     poi.deformation.vx = float(scale * std::sin(angle));
     poi.deformation.vy = float(scale * std::cos(angle) - 1);
     solver.compute(&poi);
-    const cv::Point2d found(originB.x + wide + poi.deformation.u, originB.y + wide + poi.deformation.v);
+    // The patch lies on whole pixels and the mark may not: the pattern says where it is from there.
+    const double dx = at.x - int(at.x), dy = at.y - int(at.y);
+    const cv::Point2d found(originB.x + wide + poi.deformation.u + (1 + poi.deformation.ux) * dx + poi.deformation.uy * dy,
+                            originB.y + wide + poi.deformation.v + poi.deformation.vx * dx + (1 + poi.deformation.vy) * dy);
     // its own corners have to lie in the photograph, and not in what was filled in
     const bool inside = found.x - r > 1 && found.y - r > 1 && found.x + r < photo.gray.cols - 2 && found.y + r < photo.gray.rows - 2;
     if (!(poi.result.zncc > 0.7f) || !std::isfinite(poi.deformation.u) || !inside) {
@@ -825,18 +829,20 @@ Series markGaugeSeries(const QVector<Mark> &marks, const MarkGauge &gauge, const
     const Mark &a = marks.at(gauge.a), &b = marks.at(gauge.b);
     series.quantity = extensometerQuantityName(quantity);
     series.name = QObject::tr("%1 to %2, %3").arg(a.name, b.name, series.quantity);
-    series.unit = extensometerQuantityUnit(quantity);
+    series.unit = extensometerQuantityUnit(quantity, !frames.isEmpty() && frames.first().twoCameras);
     const QPointF first = b.at - a.at;
     const double was = std::hypot(first.x(), first.y());
     for (int f = 0; f < frames.size(); f++) {
         SeriesPoint point;
         point.frame = f + 1;
         const MarkReading &ra = frames.at(f).readings.at(gauge.a), &rb = frames.at(f).readings.at(gauge.b);
-        if (ra.found && rb.found && was > 0) {
+        const auto between = [](const SpacePoint &p, const SpacePoint &q) { return std::hypot(q.x - p.x, q.y - p.y, q.z - p.z); };
+        const double before = frames.at(f).twoCameras ? between(ra.from, rb.from) : was;
+        if (ra.found && rb.found && before > 0) {
             const QPointF now = first + rb.moved - ra.moved;
-            const double length = std::hypot(now.x(), now.y());
-            point.value = quantity == ExtensometerQuantity::Strain       ? (length - was) / was
-                          : quantity == ExtensometerQuantity::Elongation ? length - was
+            const double length = frames.at(f).twoCameras ? between(ra.place, rb.place) : std::hypot(now.x(), now.y());
+            point.value = quantity == ExtensometerQuantity::Strain       ? (length - before) / before
+                          : quantity == ExtensometerQuantity::Elongation ? length - before
                                                                          : length;
             point.measured = true;
         }
@@ -850,13 +856,31 @@ Series markMovementSeries(const QVector<Mark> &marks, int mark, const QVector<Ma
     Series series;
     series.quantity = QObject::tr("Movement");
     series.name = QObject::tr("%1, %2").arg(marks.at(mark).name, series.quantity);
-    series.unit = QStringLiteral("px");
+    const bool space = !frames.isEmpty() && frames.first().twoCameras;
+    series.unit = space ? QStringLiteral("mm") : QStringLiteral("px");
     for (int f = 0; f < frames.size(); f++) {
         const MarkReading &r = frames.at(f).readings.at(mark);
         SeriesPoint point;
         point.frame = f + 1;
         point.measured = r.found;
-        point.value = r.found ? std::hypot(r.moved.x(), r.moved.y()) : 0.0;
+        point.value = !r.found ? 0.0 : space ? std::hypot(r.movement.x, r.movement.y, r.movement.z) : std::hypot(r.moved.x(), r.moved.y());
+        series.points.append(point);
+    }
+    return series;
+}
+
+Series markApproachSeries(const QVector<Mark> &marks, int mark, const QVector<MarkFrame> &frames)
+{
+    Series series;
+    series.quantity = QObject::tr("Movement toward the cameras");
+    series.name = QObject::tr("%1, %2").arg(marks.at(mark).name, series.quantity);
+    series.unit = QStringLiteral("mm");
+    for (int f = 0; f < frames.size(); f++) {
+        const MarkReading &r = frames.at(f).readings.at(mark);
+        SeriesPoint point;
+        point.frame = f + 1;
+        point.measured = r.found && frames.at(f).twoCameras;
+        point.value = point.measured ? r.movement.z : 0.0;
         series.points.append(point);
     }
     return series;

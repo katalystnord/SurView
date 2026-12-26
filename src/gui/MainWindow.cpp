@@ -2387,6 +2387,19 @@ void MainWindow::updateMarks()
     QStringList targets;
     for (const ImageRecord &target : m_targetRecords)
         targets << target.filePath;
+    MarkCameras cameras;
+    if (twoCameras()) {
+        const TwoCameraPlan plan = twoCameraPlan();
+        cameras.on = true;
+        cameras.problem = plan.refusal;
+        cameras.calibration = m_cameras;
+        cameras.reference = m_rightReference;
+        for (int i = 0; i < m_targetRecords.size(); i++) {
+            const int right = plan.partnerOf(i);
+            cameras.targets << (right >= 0 ? m_rightTargets.at(right).filePath : QString());
+        }
+    }
+    m_marks->setCameras(cameras);
     m_marks->setPhotographs(m_referenceRecord, targets);
 }
 
