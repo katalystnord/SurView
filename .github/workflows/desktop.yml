@@ -1,0 +1,75 @@
+name: windows and macos
+
+# Whether SurView builds and measures on Windows and macOS. A package for either comes after that.
+#
+# Run by hand, or by a push to the branch windows-macos: it takes a while, and neither system is
+# released for yet.
+
+on:
+  push:
+    branches: [windows-macos]
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows (MSYS2, UCRT64)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-vtk
+            mingw-w64-ucrt-x86_64-opencv
+            mingw-w64-ucrt-x86_64-eigen3
+            mingw-w64-ucrt-x86_64-nlohmann-json
+      - uses: actions/checkout@v4
+        with:
+          path: SurView
+      - name: Check out the pinned engine
+        run: |
+          . SurView/cmake/opencorr.pin
+          git clone -q --filter=blob:none "$SURVIEW_OPENCORR_REMOTE" OpenCorr
+          git -C OpenCorr checkout -q --detach "$SURVIEW_OPENCORR_PIN"
+      - name: Configure
+        run: cmake -S SurView -B build -G Ninja
+      - name: Build
+        run: cmake --build build -- -k 0
+      - name: Test
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 4 -E 'walkthrough|two_camera_window' --timeout 900
+
+  macos:
+    name: macOS (arm64)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: SurView
+      - name: Install dependencies
+        run: brew install --quiet ninja qt vtk opencv eigen libomp
+      - name: Check out the pinned engine
+        run: |
+          . SurView/cmake/opencorr.pin
+          git clone -q --filter=blob:none "$SURVIEW_OPENCORR_REMOTE" OpenCorr
+          git -C OpenCorr checkout -q --detach "$SURVIEW_OPENCORR_PIN"
+      - name: Configure
+        run: cmake -S SurView -B build -G Ninja -DOpenMP_ROOT="$(brew --prefix libomp)"
+      - name: Build
+        run: cmake --build build -- -k 0
+      - name: Test
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 3 -E 'walkthrough|two_camera_window' --timeout 900
