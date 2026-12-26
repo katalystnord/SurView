@@ -143,6 +143,7 @@ double statedValue(const KnownAnswer &answer, FieldChannel channel,
 
     case FieldChannel::NoiseFloor:
     case FieldChannel::ExpectedError:
+    case FieldChannel::StrainExpectedError:
     case FieldChannel::MatchConditioning:
     case FieldChannel::ClippedShare:
     case FieldChannel::RecoveredOnSecondPass:

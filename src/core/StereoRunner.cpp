@@ -170,6 +170,7 @@ void StereoRunner::run()
                 point.eyy = float(now.eyy);
                 point.exy = float(now.exy);
                 point.strainReach = float(now.strainReach);
+                point.strainError = now.strainError;
                 result.strainFitted++;
             }
             space.measured = true;
@@ -179,6 +180,12 @@ void StereoRunner::run()
             space.sigmaX = float(now.movement.sigmaX());
             space.sigmaY = float(now.movement.sigmaY());
             space.sigmaZ = float(now.movement.sigmaZ());
+            if (now.error >= 0.f) {
+                point.expectedError = now.error;
+                space.errorX = float(std::sqrt(now.errors[0]));
+                space.errorY = float(std::sqrt(now.errors[3]));
+                space.errorZ = float(std::sqrt(now.errors[5]));
+            }
             space.mismatch = float(now.place.mismatch);
             result.points.append(point);
         }

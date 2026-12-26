@@ -1,0 +1,196 @@
+#include "core/StrainError.h"
+
+#include "core/Correlation.h"
+#include "core/StrainFit.h"
+
+#include <Eigen/Dense>
+
+#include <algorithm>
+#include <cmath>
+
+SharedPattern::SharedPattern(int subsetRadius, int shapeOrder) : m_side(2 * std::max(1, subsetRadius) + 1)
+{
+    const int r = (m_side - 1) / 2;
+    // What each pixel counts for in the movement of the middle: all alike at first order, and
+    // a + b (x^2 + y^2) where the curvature is solved for as well.
+    double a = 1, b = 0;
+    if (shapeOrder == 2) {
+        Eigen::Matrix3d normal = Eigen::Matrix3d::Zero();
+        for (int y = -r; y <= r; y++)
+            for (int x = -r; x <= r; x++) {
+                const Eigen::Vector3d row(1, x * x, y * y);
+                normal += row * row.transpose();
+            }
+        const Eigen::Vector3d first = normal.ldlt().solve(Eigen::Vector3d::UnitX());
+        a = first[0];
+        b = first[1];
+    }
+    // products along one side, of 1 or x^2 with the same `d` further on
+    std::vector<double> along[2][2];
+    for (int p = 0; p < 2; p++)
+        for (int q = 0; q < 2; q++) {
+            along[p][q].assign(size_t(m_side), 0.0);
+            for (int d = 0; d < m_side; d++)
+                for (int x = -r; x + d <= r; x++)
+                    along[p][q][size_t(d)] += (p ? double(x) * x : 1.0) * (q ? double(x + d) * (x + d) : 1.0);
+        }
+    const struct { double by; int x, y; } terms[3] = {{a, 0, 0}, {b, 1, 0}, {b, 0, 1}};
+    m_table.assign(size_t(m_side) * size_t(m_side), 0.0);
+    for (int dy = 0; dy < m_side; dy++)
+        for (int dx = 0; dx < m_side; dx++)
+            for (const auto &one : terms)
+                for (const auto &other : terms)
+                    m_table[size_t(dy) * size_t(m_side) + size_t(dx)] +=
+                        one.by * other.by * along[one.x][other.x][size_t(dx)] * along[one.y][other.y][size_t(dy)];
+    const double itself = m_table[0];
+    for (double &v : m_table)
+        v /= itself;
+}
+
+double SharedPattern::operator()(int dx, int dy) const
+{
+    dx = std::abs(dx);
+    dy = std::abs(dy);
+    return dx < m_side && dy < m_side ? m_table[size_t(dy) * size_t(m_side) + size_t(dx)] : 0.0;
+}
+
+double strainError(const QVector<StrainSupport> &points, const SharedPattern &shared)
+{
+    const Eigen::Index n = points.size();
+    if (n < 3)
+        return -1.0;
+    double mx = 0, my = 0;
+    for (const StrainSupport &p : points) {
+        if (!(p.varianceX >= 0) || !(p.varianceY >= 0))
+            return -1.0;
+        mx += p.x / double(n);
+        my += p.y / double(n);
+    }
+    double xx = 0, xy = 0, yy = 0;
+    for (const StrainSupport &p : points) {
+        xx += (p.x - mx) * (p.x - mx);
+        xy += (p.x - mx) * (p.y - my);
+        yy += (p.y - my) * (p.y - my);
+    }
+    const double area = xx * yy - xy * xy;
+    if (!(area > 1e-9 * (xx + yy) * (xx + yy)))
+        return -1.0;
+    // How much the slope along x, and along y, changes with each movement; times how far off
+    // that movement may be, across and along.
+    Eigen::Matrix<double, 4, Eigen::Dynamic> by(4, n);
+    for (Eigen::Index i = 0; i < n; i++) {
+        const StrainSupport &p = points.at(i);
+        const double alongX = (yy * (p.x - mx) - xy * (p.y - my)) / area, alongY = (xx * (p.y - my) - xy * (p.x - mx)) / area;
+        const double u = std::sqrt(p.varianceX), v = std::sqrt(p.varianceY);
+        by.col(i) << alongX * u, alongY * v, alongY * u, alongX * v;
+    }
+    Eigen::Array4d variance = Eigen::Array4d::Zero();
+    for (Eigen::Index i = 0; i < n; i++) {
+        Eigen::Array4d rest = 0.5 * by.col(i).array();
+        for (Eigen::Index j = 0; j < i; j++) {
+            const QPoint apart = points.at(i).pixel - points.at(j).pixel;
+            rest += shared(apart.x(), apart.y()) * by.col(j).array();
+        }
+        variance += 2.0 * by.col(i).array() * rest;
+    }
+    const double most = std::max({variance[0], variance[1], 0.25 * (variance[2] + variance[3])});
+    return std::isfinite(most) ? std::sqrt(std::max(0.0, most)) : -1.0;
+}
+
+void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrder)
+{
+    const int columns = result.gridColumns, rows = result.gridRows, step = result.step;
+    if (!result.strainRequested || columns <= 0 || rows <= 0 || step <= 0)
+        return;
+    const SharedPattern shared(subsetRadius, shapeOrder);
+    std::vector<int> at(size_t(columns) * size_t(rows), -1);
+    for (int i = 0; i < result.points.size(); i++) {
+        const CorrelationPoint &p = result.points.at(i);
+        // the ones the fit was allowed to use
+        if (p.converged && p.zncc >= kStrainFitCorrelationFloor && p.gridIndex >= 0 && p.gridIndex < int(at.size()))
+            at[size_t(p.gridIndex)] = i;
+    }
+    CorrelationPoint *points = result.points.data();
+#pragma omp parallel for schedule(dynamic, 64)
+    for (int i = 0; i < int(result.points.size()); i++) {
+        CorrelationPoint &p = points[i];
+        p.strainError = -1.f;
+        if (!p.converged || !p.strainFitted || !(p.strainReach >= 0.f))
+            continue;
+        const int column = p.gridIndex % columns, row = p.gridIndex / columns;
+        const int reach = int(double(p.strainReach) / step + 1e-3);
+        QVector<StrainSupport> used;
+        for (int b = std::max(0, row - reach); b <= std::min(rows - 1, row + reach); b++) {
+            for (int a = std::max(0, column - reach); a <= std::min(columns - 1, column + reach); a++) {
+                const int which = at[size_t(b) * size_t(columns) + size_t(a)];
+                const int dx = (a - column) * step, dy = (b - row) * step;
+                // The farthest it used, as the engine found it, so this is right as well where
+                // it had to go beyond the radius.
+                if (which < 0 || std::hypot(dx, dy) > double(p.strainReach) + 1e-3)
+                    continue;
+                const double error = double(points[which].expectedError);
+                const double variance = error >= 0 ? error * error : -1.0;
+                used.append({QPoint(dx, dy), double(dx), double(dy), variance, variance});
+            }
+        }
+        p.strainError = float(strainError(used, shared));
+    }
+}
+
+double volumeStrainError(const std::vector<double> &errors, const int (&reach)[3], int step, const double (&side)[3],
+                         int subsetRadius)
+{
+    const int n[3] = {2 * reach[0] + 1, 2 * reach[1] + 1, 2 * reach[2] + 1};
+    if (errors.size() != size_t(n[0]) * size_t(n[1]) * size_t(n[2]) || step <= 0)
+        return -1.0;
+    const auto each = [&](const auto &what) {
+        size_t i = 0;
+        for (int c = 0; c < n[2]; c++)
+            for (int b = 0; b < n[1]; b++)
+                for (int a = 0; a < n[0]; a++, i++)
+                    if (errors[i] >= 0)
+                        what(i, Eigen::Vector4d(1, step * side[0] * (a - reach[0]), step * side[1] * (b - reach[1]),
+                                                step * side[2] * (c - reach[2])));
+    };
+    Eigen::Matrix4d normal = Eigen::Matrix4d::Zero();
+    each([&](size_t, const Eigen::Vector4d &row) { normal += row * row.transpose(); });
+    const Eigen::LDLT<Eigen::Matrix4d> solved(normal);
+    if (solved.info() != Eigen::Success || !(solved.vectorD().minCoeff() > 1e-9))
+        return -1.0;
+    const Eigen::Matrix4d slopes = solved.solve(Eigen::Matrix4d::Identity());
+
+    const double width = 2.0 * subsetRadius + 1.0;
+    double slope[3];        // variance of the slope along each, of movements counted in the side along x
+    std::vector<double> by(errors.size()), spread, next;
+    for (int d = 0; d < 3; d++) {
+        std::fill(by.begin(), by.end(), 0.0);
+        each([&](size_t i, const Eigen::Vector4d &row) { by[i] = slopes.row(d + 1).dot(row) * errors[i]; });
+        // How alike two cubes' errors are is the share they have in common, one side at a time.
+        spread = by;
+        size_t apart = 1;
+        for (int e = 0; e < 3; e++) {
+            next.assign(spread.size(), 0.0);
+            for (size_t i = 0; i < spread.size(); i++) {
+                const int here = int(i / apart) % n[e];
+                for (int k = 0; k < n[e]; k++) {
+                    const double share = 1.0 - std::abs(k - here) * step / width;
+                    if (share > 0)
+                        next[i] += share * spread[i + size_t(k) * apart - size_t(here) * apart];
+                }
+            }
+            spread.swap(next);
+            apart *= size_t(n[e]);
+        }
+        slope[d] = 0;
+        for (size_t i = 0; i < by.size(); i++)
+            slope[d] += by[i] * spread[i];
+    }
+    // A movement along y or z is that many voxels of another side.
+    double most = 0;
+    for (int d = 0; d < 3; d++) {
+        const int e = (d + 1) % 3;
+        most = std::max({most, slope[d] * side[d] * side[d],
+                         0.25 * (slope[d] * side[e] * side[e] + slope[e] * side[d] * side[d])});
+    }
+    return std::isfinite(most) ? std::sqrt(most) : -1.0;
+}

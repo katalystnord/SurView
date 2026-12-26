@@ -666,6 +666,18 @@ void TestFieldExport::how_far_each_strain_fit_reached_travels_with_the_field()
     QCOMPARE(reach->GetComponent(0, 0), 20.0);
     QVERIFY(std::isnan(reach->GetComponent(1, 0)));
     QCOMPARE(reach->GetComponent(3, 0), 23.0);
+
+    // And how far off it may be, where that is known.
+    result.points[0].strainError = 0.25f;
+    result.points[1].strainError = 0.5f;
+    result.points[2].strainError = -1.f;
+    QCOMPARE(writeFieldVtu(path, result, provenanceFor()), QString());
+    grid = readBack(path);
+    auto *error = grid->GetPointData()->GetArray("strain_expected_error");
+    QVERIFY(error);
+    QCOMPARE(error->GetComponent(0, 0), 0.25);
+    QVERIFY(std::isnan(error->GetComponent(1, 0)) && std::isnan(error->GetComponent(2, 0)));
+    QVERIFY(fieldText(grid, "reliability").contains(QStringLiteral("strain_expected_error")));
     QVERIFY2(fieldText(grid, "strain").contains(QStringLiteral("strain_fit_reach_px")),
              "the file does not say what strain_fit_reach_px is");
 }

@@ -197,6 +197,11 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
                                                           "be told from image noise.")
                                             : QString()),
                               lost});
+        if (space.error() >= 0.f) {
+            readout.lines.append({QObject::tr("Expected error x, y, z"),
+                                  three(space.errorX, space.errorY, space.errorZ),
+                                  fieldChannelNote(FieldChannel::MovementExpectedError), false});
+        }
         readout.lines.append({QObject::tr("Movement"),
                               QObject::tr("%1 mm").arg(measured(double(space.movement()))), QString(), false});
         readout.lines.append({QObject::tr("Position x, y, z"), three(space.x, space.y, space.z),
@@ -257,8 +262,8 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
                               fieldChannelNote(FieldChannel::NoiseFloor), false});
     }
 
-    // not said with two cameras, where the movement's own noise is
-    if (point.expectedError >= 0.f) {
+    // With two cameras it is said of the movement, in mm, above.
+    if (!space.measured && point.expectedError >= 0.f) {
         readout.lines.append({fieldChannelName(FieldChannel::ExpectedError),
                               QObject::tr("%1 px").arg(measured(double(point.expectedError))),
                               fieldChannelNote(FieldChannel::ExpectedError), false});
@@ -302,6 +307,11 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
                                               "this point's neighbours, not "
                                               "measured here."),
                                   false});
+            if (point.strainError >= 0.f) {
+                readout.lines.append({fieldChannelName(FieldChannel::StrainExpectedError),
+                                      measured(double(point.strainError)),
+                                      fieldChannelNote(FieldChannel::StrainExpectedError), false});
+            }
         } else {
             readout.lines.append({QObject::tr("Strain exx, eyy, exy"),
                                   QObject::tr("not fitted here"),

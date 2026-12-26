@@ -1359,8 +1359,8 @@ as a backlog with everything in it.
   The expected figures are per direction there; the program gives the worst direction. On
   the engine's foam it is 0.058 where the floor says 0.0024. The same is there for
   photographs since 2026-12-26 (`core/MatchError.h`), where a pattern that ages over months of
-  creep breaks the floor's assumption. Not yet for two cameras, whose movement noise in mm
-  still comes from the floor alone, nor carried on into the strain.
+  creep breaks the floor's assumption. Since the same day it is
+  there for two cameras in mm, and carried on into every strain (`core/StrainError.h`).
 
   Not there, in rough order of use:
 

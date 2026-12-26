@@ -122,6 +122,8 @@ add_library(surview_core STATIC
     core/VolumeSeries.h
     core/VolumeExport.cpp
     core/VolumeExport.h
+    core/StrainError.cpp
+    core/StrainError.h
     core/StrainFit.cpp
     core/StrainFit.h
 )

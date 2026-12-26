@@ -3,6 +3,7 @@
 #include "core/Clipping.h"
 #include "core/CodeMarkers.h"
 #include "core/MatchError.h"
+#include "core/StrainError.h"
 #include "core/RoiDetect.h"
 
 #include "core/PoiGrid.h"
@@ -1151,6 +1152,10 @@ void CorrelationRunner::run()
             point.recovered = recovered[size_t(i)];
             result.points.append(point);
         }
+
+        // A followed point's is stated once its movement is whole (SequenceRunner).
+        if (m_seeding.isEmpty())
+            stateStrainErrors(result, radius, m_settings.shapeOrder);
 
         result.secondsElapsed = timer.elapsed() / 1000.0;
         emit finished(result);

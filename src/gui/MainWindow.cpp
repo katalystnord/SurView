@@ -4330,13 +4330,17 @@ void MainWindow::logFrameResult(int frame, const CorrelationResult &result)
             log(tr("  %1").arg(context));
     }
     double typical = 0.0, highest = 0.0, times = 0.0;
-    if (!result.twoCameras.used && expectedErrorSpread(result, typical, highest, times)) {
-        log(tr("  Expected error %1 px for the middle one of the measured points, under %2 px for 95 per cent.")
+    if (expectedErrorSpread(result, typical, highest, times)) {
+        // with two cameras their own report gives the movement's, in mm
+        if (!result.twoCameras.used)
+            log(tr("  Expected error %1 px for the middle one of the measured points, under %2 px for 95 per cent.")
                 .arg(typical, 0, 'g', 2).arg(highest, 0, 'g', 2));
         if (times >= kNotNoiseAbove) {
             log(tr("  That is %1 times what image noise would give: the pattern itself changed since the reference, or it "
                    "moved in ways a subset cannot follow. Show \"%2\" to see where.")
-                    .arg(times, 0, 'f', 0).arg(fieldChannelName(FieldChannel::ExpectedError)));
+                    .arg(times, 0, 'f', 0)
+                    .arg(fieldChannelName(result.twoCameras.used ? FieldChannel::MovementExpectedError
+                                                                 : FieldChannel::ExpectedError)));
         }
     }
     if (result.conditioningUnusable > 0) {
@@ -4363,6 +4367,12 @@ void MainWindow::logFrameResult(int frame, const CorrelationResult &result)
                 .arg(result.converged)
                 .arg(strainMeasureName(result.strainMeasure))
                 .arg(result.strainRadius, 0, 'g', 4));
+        double middle = 0.0, most = 0.0;
+        if (strainErrorSpread(result, middle, most)) {
+            log(tr("  Expected error of strain %1 for the middle one of them, under %2 for 95 per cent. Strain that "
+                   "changes within the subregion is flattened by the fit, and that is not in it.")
+                    .arg(middle, 0, 'g', 2).arg(most, 0, 'g', 2));
+        }
         if (result.belowStrainFloor > 0) {
             log(tr("  %1 solved point(s) correlated below %2 and were left out "
                    "of every fit they fell inside")

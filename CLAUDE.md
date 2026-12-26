@@ -423,7 +423,13 @@ engine exists.
 off over a floor of 0.005. The subset is cut in blocks (4 by 4, 5 by 5 for second order) and what
 is left in each, laid over the target, says how hard it pulls at the answer. On ordinary
 photographs it agrees with the floor (1 times, 2 for second order), so 4 times is what the
-report remarks on. Banked errors add over re-anchors. Not there with two cameras.
+report remarks on. Banked errors add over re-anchors.
+
+- **Strain has one too** (`core/StrainError.h`), for photographs, two cameras and scans. ⚑ Points
+  whose subsets overlap err together; taken as separate, strain looks several times too sure.
+- ⚑ **Two cameras' errors are not separate either**: a worn pattern pulls both the same way,
+  which moves the point along the surface and hardly toward them. `matchPulls()` keeps the
+  blocks, so what is shared cancels; adding variances was three times too large.
 
 ### Forgiving DIC: a second pass at the points that failed (2026-09-02)
 

@@ -402,6 +402,15 @@ void TestFieldCsv::an_unfitted_strain_is_empty_rather_than_three_zeros()
     QCOMPARE(cell(text, 0, QStringLiteral("strain_fit_reach_px")).toDouble(), 22.5);
     QVERIFY2(text.contains(QStringLiteral("strain_fit_reach_px is the distance")),
              "the file does not say what strain_fit_reach_px is");
+
+    result.points[0].strainError = 0.25f;
+    result.points[1].strainError = 0.5f;
+    QVERIFY(writeFieldCsv(path, result, plainProvenance()).isEmpty());
+    const QString with = contentsOf(path);
+    QCOMPARE(cell(text, 0, QStringLiteral("strain_expected_error")), QString());
+    QCOMPARE(cell(with, 0, QStringLiteral("strain_expected_error")).toDouble(), 0.25);
+    QCOMPARE(cell(with, 1, QStringLiteral("strain_expected_error")), QString());
+    QVERIFY(with.contains(QStringLiteral("strain_expected_error is how far off")));
 }
 
 void TestFieldCsv::an_unestablished_reliability_is_empty_rather_than_a_flattering_zero()

@@ -133,6 +133,21 @@ SpacePoint StereoSurface::locate(QPointF left, QPointF right, double leftSigma, 
     return found;
 }
 
+void StereoSurface::slopes(const SpacePoint &place, double (&by)[3][4]) const
+{
+    const Vector3d at = vec(place);
+    Eigen::Matrix<double, 2, 3> change[2];
+    d->left.see(at, change[0]);
+    d->right.see(at, change[1]);
+    const Matrix3d back = (change[0].transpose() * change[0] + change[1].transpose() * change[1]).inverse();
+    for (int k = 0; k < 2; k++) {
+        const Eigen::Matrix<double, 3, 2> own = back * change[k].transpose();
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 2; j++)
+                by[i][2 * k + j] = own(i, j);
+    }
+}
+
 QPointF StereoSurface::across(QPointF left, double inverseDepth) const
 {
     const Vector3d at = d->left.sight(left) / inverseDepth;

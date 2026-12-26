@@ -1,6 +1,7 @@
 #include "core/VolumeCorrelation.h"
 
 #include "core/PoiGrid.h"
+#include "core/StrainError.h"
 #include "core/TurnSearch.h"
 #include "core/VolumePair.h"
 
@@ -108,6 +109,49 @@ double volumeNoise(const Volume &reference, int x, int y, int z, int radius, dou
     return std::sqrt(2.0 * std::max(1e-6, 1.0 - zncc) * variance / weakest);
 }
 
+// From the errors of the points each strain was fitted to, which are those within the radius.
+static void stateStrainErrors(VolumeResult &result)
+{
+    const VolumeGrid &grid = result.grid;
+    const auto &shape = result.reference.voxelShape;
+    const double side[3] = {shape[0], shape[1], shape[2]};
+    const double radius = result.settings.strainRadius;
+    int reach[3];
+    for (size_t d = 0; d < 3; d++)
+        reach[d] = std::min(int(radius / (grid.step * side[d])), grid.count[d] - 1);
+    const VolumePoint *all = result.points.constData();
+    VolumePoint *points = result.points.data();
+#pragma omp parallel for schedule(dynamic, 64)
+    for (qint64 i = 0; i < qint64(result.points.size()); i++) {
+        if (!points[i].strainFitted)
+            continue;
+        const int at[3] = {int(i % grid.count[0]), int(i / grid.count[0] % grid.count[1]),
+                           int(i / grid.count[0] / grid.count[1])};
+        std::vector<double> errors;
+        bool known = true;
+        for (int c = -reach[2]; c <= reach[2]; c++) {
+            for (int b = -reach[1]; b <= reach[1]; b++) {
+                for (int a = -reach[0]; a <= reach[0]; a++) {
+                    errors.push_back(-1.0);
+                    const int x = at[0] + a, y = at[1] + b, z = at[2] + c;
+                    if (x < 0 || y < 0 || z < 0 || x >= grid.count[0] || y >= grid.count[1] || z >= grid.count[2])
+                        continue;
+                    // the engine's own rule: closer than the radius, never on it
+                    if (!(std::hypot(a * side[0], b * side[1], c * side[2]) * grid.step < radius))
+                        continue;
+                    const VolumePoint &near = all[result.index(x, y, z)];
+                    if (!near.solved)
+                        continue;
+                    errors.back() = double(near.error);
+                    known = known && near.error >= 0;
+                }
+            }
+        }
+        if (known)
+            points[i].strainError = float(volumeStrainError(errors, reach, grid.step, side, result.settings.subsetRadius));
+    }
+}
+
 void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResult &found, const std::vector<int> &steps,
                   const std::vector<float> &noise, const std::atomic<bool> *stop)
 {
@@ -202,6 +246,8 @@ void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResul
                             poi.strain.exy, poi.strain.eyz, poi.strain.ezx};
         }
     }
+    if (settings.strain && !stopped())
+        stateStrainErrors(result);
     for (const VolumePoint &point : std::as_const(result.points)) {
         result.solved += point.solved;
         result.recovered += point.recovered;
@@ -331,6 +377,9 @@ QString volumeReport(const VolumeResult &result)
     if (result.settings.strain) {
         said << QObject::tr("Strain fitted at %1 points, over %2 voxels around each.")
                     .arg(locale.toString(result.strainFitted)).arg(result.settings.strainRadius, 0, 'g', 4);
+        const float off = half(&VolumePoint::strainError);
+        if (off >= 0)
+            said << QObject::tr("Half of those have an expected error of strain under %1.").arg(off, 0, 'g', 2);
         if (!result.reference.cubes()) {
             said << QObject::tr("The voxels are not cubes, so that radius and the movement whichever way are counted in "
                                 "the voxel's side along x.");
@@ -373,6 +422,12 @@ QVector<VolumeChannelInfo> volumeChannels(const VolumeResult &result)
     all.append({VolumeChannel::Error, QObject::tr("Expected error, sigma"), voxels,
                 QObject::tr("How far off a point may be, from how much the parts of its cube disagree. It knows nothing of the "
                             "scanner's geometry, and is too small where the structure is nearly as large as the cube.")});
+    if (result.settings.strain) {
+        all.append({VolumeChannel::StrainError, QObject::tr("Expected error of strain, sigma"), QString(),
+                    QObject::tr("How far off the least certain part of the strain may be, from the expected error of the movements "
+                                "it was fitted to. Strain that changes within the radius is flattened by the fit, and that is "
+                                "not in it.")});
+    }
     all.append({VolumeChannel::Recovered, QObject::tr("Measured on a second try"), QString(),
                 QObject::tr("1 where the first try failed and a start from the neighbors succeeded."), false, true});
     if (result.inSeries) {
@@ -398,6 +453,7 @@ double volumeValue(const VolumePoint &p, VolumeChannel channel, const std::array
     case VolumeChannel::Correlation: return p.zncc;
     case VolumeChannel::Noise: return p.noise >= 0 ? double(p.noise) : none;
     case VolumeChannel::Error: return p.error >= 0 ? double(p.error) : none;
+    case VolumeChannel::StrainError: return p.strainFitted && p.strainError >= 0 ? double(p.strainError) : none;
     case VolumeChannel::Steps: return p.steps;
     case VolumeChannel::Recovered: return p.recovered ? 1.0 : 0.0;
     default: break;

@@ -68,6 +68,7 @@ struct VolumePoint
     int steps = 0;              // how many scans between it was followed through
     bool strainFitted = false;
     std::array<float, 6> strain{};  // xx yy zz xy yz zx, shear as tensor components
+    float strainError = -1;     // of the least known of them (core/StrainError.h); -1 where there is none
 };
 
 // Where a run can place points, or why it can place none.
@@ -127,7 +128,7 @@ double volumeNoise(const Volume &reference, int x, int y, int z, int radius, dou
 // The run in a few sentences.
 QString volumeReport(const VolumeResult &result);
 
-enum class VolumeChannel { Movement, U, V, W, Exx, Eyy, Ezz, Exy, Eyz, Ezx, Correlation, Noise, Error, Recovered, Steps };
+enum class VolumeChannel { Movement, U, V, W, Exx, Eyy, Ezz, Exy, Eyz, Ezx, Correlation, Noise, Error, StrainError, Recovered, Steps };
 struct VolumeChannelInfo
 {
     VolumeChannel channel;

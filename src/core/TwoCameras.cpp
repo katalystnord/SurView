@@ -190,5 +190,21 @@ QStringList twoCameraReport(const CorrelationResult &result)
                      .arg(along.at(along.size() / 2), 0, 'g', 2)
                      .arg(out.at(out.size() / 2), 0, 'g', 2);
     }
+    QVector<double> errorAlong, errorOut;
+    for (const CorrelationPoint &point : result.points) {
+        if (!point.converged || !point.space.measured || !(point.space.error() >= 0.f))
+            continue;
+        errorAlong << std::max(point.space.errorX, point.space.errorY);
+        errorOut << point.space.errorZ;
+    }
+    if (!errorAlong.isEmpty()) {
+        std::sort(errorAlong.begin(), errorAlong.end());
+        std::sort(errorOut.begin(), errorOut.end());
+        lines << QObject::tr("Expected error of the movement at the middle point: %1 mm along the specimen and %2 mm out "
+                             "of it, from how far the parts of the subsets disagree. Nothing of the calibration's error "
+                             "is in it.")
+                     .arg(errorAlong.at(errorAlong.size() / 2), 0, 'g', 2)
+                     .arg(errorOut.at(errorOut.size() / 2), 0, 'g', 2);
+    }
     return lines;
 }

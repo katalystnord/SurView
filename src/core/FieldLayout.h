@@ -55,7 +55,11 @@ enum class FieldChannel
     MovementZ,
     Height,
     MovementNoiseFloor,
+    MovementExpectedError,
     CameraMismatch,
+
+    // Of the strain, with one camera or two (core/StrainError.h).
+    StrainExpectedError,
 };
 
 // One channel the viewport offers, as its selector shows it.
@@ -104,6 +108,9 @@ QString fieldChannelNote(FieldChannel channel);
 // dimensionless" is not a sentence anyone writes.
 bool fieldChannelIsDimensionless(FieldChannel channel);
 bool fieldChannelIsStrain(FieldChannel channel);
+
+// Whether only a run that fitted strain has it: the strains and their expected error.
+bool fieldChannelNeedsStrain(FieldChannel channel);
 
 // True where the channel takes two values and no others, so every rule written
 // for a continuous quantity is wrong for it.
@@ -162,6 +169,10 @@ bool expectedErrorSpread(const CorrelationResult &result, double &typical, doubl
 // From this many times the noise floor on, more than noise is at work. Under noise alone it
 // was 1.2 to 2.6 on simulated photographs.
 inline constexpr double kNotNoiseAbove = 4.0;
+
+// The middle one of the strains' expected errors, and what 95 per cent are under; false
+// where none is known.
+bool strainErrorSpread(const CorrelationResult &result, double &typical, double &highest);
 
 bool noiseFloorSpread(const CorrelationResult &result, double &lowest,
                       double &typicalHighest);

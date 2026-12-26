@@ -45,10 +45,12 @@ unstructured grid.
   `recovered_on_second_pass`, `displacement_noise_floor` (sigma, px),
   `displacement_expected_error` (px, one standard deviation along the worse
   direction, from how far the parts of a subset disagree; since 2026-12-26,
-  and not with two cameras),
+  and with two cameras in mm, section 2.1),
   `match_conditioning` (beta), `subset_clipped_share`, `measured_share`,
   and, only when strain was fitted, `strain_exx`, `strain_eyy`,
-  `strain_exy`. Anything not measured is not-a-number, never zero.
+  `strain_exy` and `strain_expected_error` (one standard deviation of the
+  least certain of the three, from the expected error of the movements the fit
+  used; since 2026-12-26). Anything not measured is not-a-number, never zero.
 - **Field data**: one string array per statement (`producer`, `engine`,
   `coordinate_frame`, `reference_image` and its `_sha256`, the same for
   the target, `correlation`, `region_of_interest`, `strain`,
@@ -128,6 +130,9 @@ With `specimen_mm`:
   specimen's x laid down on it. There is none through the thickness.
 - `displacement_sigma` (x, y, z; mm): one standard deviation from image noise
   alone. A lower bound.
+- `displacement_expected_error` (x, y, z; mm): one standard deviation from how far
+  the parts of the subsets disagree in both cameras, so it also sees a pattern that
+  changed. Nothing of the calibration's error is in it.
 - `camera_mismatch_px`: how far the two sights miss each other, rms over both
   photographs.
 - `reference_px` (x, y): the point in the left reference photograph, in the
@@ -376,6 +381,7 @@ the one along x. Places and `displacement` stay in voxels of their own direction
 
 `displacement_expected_error` is one standard deviation in voxels, along the worst direction,
 from how far the parts of a cube disagree. `displacement_noise_floor` counts noise alone.
+`strain_expected_error` is that of the least certain of the six strains.
 
 One scan of a series also has `scan_number` (from 1), the point array `scans_between` (how
 many other scans a point was followed through; 0 is measured against the reference itself),

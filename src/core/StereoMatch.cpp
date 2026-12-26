@@ -3,7 +3,9 @@
 #include "core/Clipping.h"
 #include "core/Correlation.h"
 #include "core/Masking.h"
+#include "core/MatchError.h"
 #include "core/RoiDetect.h"
+#include "core/StrainError.h"
 
 #include <QCoreApplication>
 #include <QThread>
@@ -150,6 +152,7 @@ struct StereoMeasurer::Private
     std::unique_ptr<Uncertainty2D> reliability;
     std::unique_ptr<ValidPixelMask2D> mask;
     std::vector<float> sigma;
+    std::vector<MatchPulls> rightPulls;     // of the reference's matches
 
     Private(const StereoCalibration &c, const QVector<QPoint> &p, const StereoMatchSettings &s)
         : calibration(c), surface(c), points(p), settings(s)
@@ -407,6 +410,93 @@ struct StereoMeasurer::Private
         return queue;
     }
 
+    // How the parts of each subset disagree about the match in this photograph.
+    std::vector<MatchPulls> pullsIn(Image2D &target, const std::vector<Sighting> &seen) const
+    {
+        std::vector<MatchPulls> pulls(seen.size());
+        BicubicBspline spline(target);
+        spline.prepare();
+#pragma omp parallel for schedule(dynamic, 64) num_threads(threads)
+        for (size_t i = 0; i < seen.size(); i++) {
+            if (seen[i].found)
+                pulls[i] = matchPulls(left->eg_mat, spline, seen[i].poi, settings.subsetRadius, 2, mask.get());
+        }
+        return pulls;
+    }
+
+    // What the movement may be off by. The place on the reference is where one pixel of the
+    // left photograph is seen, so there only the match in the right one can be off.
+    void movementErrors(StereoMovement &point, const SpacePoint &before, const MatchPulls &rightBefore,
+                        const MatchPulls &leftNow, const MatchPulls &rightNow) const
+    {
+        if (rightBefore.cols() == 0 || leftNow.cols() == 0 || rightNow.cols() == 0)
+            return;
+        double was[3][4], now[3][4];
+        surface.slopes(before, was);
+        surface.slopes(point.place, now);
+        using Slopes = Eigen::Matrix<double, 3, 4, Eigen::RowMajor>;
+        const Eigen::Map<const Slopes> from(&was[0][0]), to(&now[0][0]);
+        const Eigen::Matrix<double, 3, Eigen::Dynamic> off =
+            to.leftCols<2>() * leftNow + to.rightCols<2>() * rightNow - from.rightCols<2>() * rightBefore;
+        Eigen::Matrix3d along;
+        along << Eigen::Map<const Eigen::RowVector3d>(axes.x), Eigen::Map<const Eigen::RowVector3d>(axes.y),
+            Eigen::Map<const Eigen::RowVector3d>(axes.z);
+        const Eigen::Matrix<double, 3, Eigen::Dynamic> turned = along * off;
+        const Eigen::Matrix3d spread = turned * turned.transpose();
+        const double kept[6] = {spread(0, 0), spread(0, 1), spread(0, 2), spread(1, 1), spread(1, 2), spread(2, 2)};
+        std::copy_n(kept, 6, point.errors);
+        point.error = float(std::max(leftNow.rowwise().norm().maxCoeff(), rightNow.rowwise().norm().maxCoeff()));
+    }
+
+    // Of the strain at each point, from what the movements around it may be off by.
+    void strainErrors(StereoFrame &frame, const std::vector<POI2DS> &on) const
+    {
+        const SharedPattern shared(settings.subsetRadius, 2);
+#pragma omp parallel for schedule(dynamic, 16) num_threads(threads)
+        for (int i = 0; i < int(frame.points.size()); i++) {
+            const StereoMovement &point = frame.points.at(i);
+            if (!point.hasStrain())
+                continue;
+            std::vector<int> used;
+            Eigen::Vector3d middle = Eigen::Vector3d::Zero();
+            for (int j = 0; j < int(on.size()); j++) {
+                const QPoint apart = points.at(j) - points.at(i);
+                if (std::abs(apart.x()) > point.strainReach + 1 || std::abs(apart.y()) > point.strainReach + 1)
+                    continue;
+                const POI2DS &near = on[size_t(j)];
+                if (std::hypot(apart.x(), apart.y()) > point.strainReach + 1e-3 || !frame.points.at(j).isMeasured()
+                    || std::min({near.result.r1r2_zncc, near.result.r1t1_zncc, near.result.r1t2_zncc}) < kStrainFitCorrelationFloor)
+                    continue;
+                used.push_back(j);
+                middle += Eigen::Vector3d(near.ref_coor.x, near.ref_coor.y, near.ref_coor.z);
+            }
+            if (used.size() < 3)
+                continue;
+            middle /= double(used.size());
+            Eigen::Matrix3d spread = Eigen::Matrix3d::Zero();
+            for (int j : used) {
+                const Point3D &at = on[size_t(j)].ref_coor;
+                const Eigen::Vector3d off = Eigen::Vector3d(at.x, at.y, at.z) - middle;
+                spread += off * off.transpose();
+            }
+            // the plane the strain was fitted in, as the engine lays it
+            const Eigen::Vector3d out = Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d>(spread).eigenvectors().col(0);
+            const Eigen::Vector3d x = (Eigen::Vector3d::UnitX() - out.x() * out).normalized(), y = out.cross(x);
+            QVector<StrainSupport> support;
+            for (int j : used) {
+                const Point3D &at = on[size_t(j)].ref_coor;
+                const Eigen::Vector3d off = Eigen::Vector3d(at.x, at.y, at.z) - middle;
+                const double *c = frame.points.at(j).errors;
+                Eigen::Matrix3d about;
+                about << c[0], c[1], c[2], c[1], c[3], c[4], c[2], c[4], c[5];
+                const double alongX = x.dot(about * x), alongY = y.dot(about * y);
+                // not a number stays one, and leaves this strain without an error
+                support.append({points.at(j), off.dot(x), off.dot(y), alongX, alongY});
+            }
+            frame.points[i].strainError = float(strainError(support, shared));
+        }
+    }
+
     void strain(StereoFrame &frame) const
     {
         const float none = std::numeric_limits<float>::quiet_NaN();
@@ -445,6 +535,7 @@ struct StereoMeasurer::Private
             point.strainReach = on[size_t(i)].strain_reach;
             frame.strained++;
         }
+        strainErrors(frame, on);
     }
 };
 
@@ -546,6 +637,7 @@ const StereoMatching &StereoMeasurer::setReference(const QString &leftPath, cons
         d->reliability->prepareRef();
         const std::vector<POI2D> queue = d->judged(*right, seen);
         result.noise = Uncertainty2D::noiseStdDev(*d->left);
+        d->rightPulls = d->pullsIn(*right, seen);
 
         const Image2D &leftImage = *d->left;
         const double darkest = double(leftImage.eg_mat.minCoeff()), brightest = double(leftImage.eg_mat.maxCoeff());
@@ -620,6 +712,7 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
         std::vector<SpacePoint> places(inLeft.size());
         d->inRight(*right, known, &inLeft, inRight, places, frame.mismatch, frame.rounds, part(goOn, 0.6, 0.85));
         const std::vector<POI2D> leftJudged = d->judged(*left, inLeft), rightJudged = d->judged(*right, inRight);
+        const std::vector<MatchPulls> leftPulls = d->pullsIn(*left, inLeft), rightPulls = d->pullsIn(*right, inRight);
 
         for (size_t i = 0; i < inLeft.size(); i++) {
             StereoMovement point;
@@ -635,6 +728,8 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
                 if (a > 0.f && b > 0.f)
                     point.conditioning = std::max(a, b);
                 point.movement = d->axes.movement(d->reference.points.at(qsizetype(i)).place, point.place);
+                d->movementErrors(point, d->reference.points.at(qsizetype(i)).place, d->rightPulls[i], leftPulls[i],
+                                  rightPulls[i]);
                 frame.measured++;
             }
             frame.points.append(point);

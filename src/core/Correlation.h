@@ -142,7 +142,15 @@ struct SpaceReading
     // lower bound: about two thirds of the true error on simulated photographs.
     float sigmaX = 0.f, sigmaY = 0.f, sigmaZ = 0.f;
     float mismatch = 0.f;                   // px, rms over both photographs
+    // The same from the expected error of the matches (core/MatchError.h), which also
+    // sees a pattern that changed; below 0 where one of them has none.
+    float errorX = -1.f, errorY = -1.f, errorZ = -1.f;
 
+    float error() const
+    {
+        return errorX >= 0.f && errorY >= 0.f && errorZ >= 0.f
+                   ? std::sqrt(errorX * errorX + errorY * errorY + errorZ * errorZ) : -1.f;
+    }
     float movement() const { return std::sqrt(dx * dx + dy * dy + dz * dz); }
     float sigma() const { return std::sqrt(sigmaX * sigmaX + sigmaY * sigmaY + sigmaZ * sigmaZ); }
 };
@@ -230,8 +238,12 @@ struct CorrelationPoint
 
     // And how far off this answer may be, px, from how far the parts of its own subset
     // disagree (matchError()): the one of the three that sees a pattern that changed.
-    // -1 where there is none, which with two cameras is everywhere.
+    // -1 where there is none. With two cameras the larger of the frame's two matches',
+    // and what is shown is that of the movement, in mm (SpaceReading).
     float expectedError = -1.f;
+
+    // The same carried on into the strain fitted here (core/StrainError.h); -1 for none.
+    float strainError = -1.f;
 
     // The share, 0 to 1, of this point's reference subset sitting at the
     // darkest or brightest value the reference image holds: pixels where the

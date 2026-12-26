@@ -24,5 +24,13 @@ class ValidPixelMask2D;
 //
 // `shapeOrder` 1 or 2, as solved. Pixels `valid` rules out take no part; it may be null. -1
 // where nothing can be said.
+// The same before it is summed: how far each block, a column, pulls the answer along x and
+// along y, px, made larger by what the fit hides. The errors are the lengths of the rows, and
+// two matches from the same reference subset have in common what their columns have. No
+// columns where nothing can be said.
+using MatchPulls = Eigen::Matrix<double, 2, Eigen::Dynamic>;
+MatchPulls matchPulls(const Eigen::MatrixXf &reference, opencorr::BicubicBspline &target, const opencorr::POI2D &poi,
+                      int radius, int shapeOrder, const opencorr::ValidPixelMask2D *valid);
+
 double matchError(const Eigen::MatrixXf &reference, opencorr::BicubicBspline &target, const opencorr::POI2D &poi,
                   int radius, int shapeOrder, const opencorr::ValidPixelMask2D *valid);

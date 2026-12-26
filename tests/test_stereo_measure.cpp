@@ -7,6 +7,8 @@
 // the next frame; a point lost in the left photograph still sought in the right;
 // a failed reference, or one without axes, measured against all the same. The
 // uncertainty of a movement is held by test_stereo_surface.
+// The expected error, 2026-12-26: caught when the two cameras' errors are held for separate, the
+// reference's match left out, or the axes not the specimen's.
 // Not caught: the first guess in the right photograph without the left one's
 // stretch, which the solver makes good; and either guard that keeps unmeasured
 // points out of the strain, because their movement is not-a-number already.
@@ -161,6 +163,65 @@ private slots:
         QVERIFY(std::fabs(s.xx - 0.02) < 1e-4);
         QVERIFY(std::fabs(s.yy + 0.006) < 1e-4);
         QVERIFY(std::fabs(s.xy) < 1e-4);
+    }
+
+    // The noise floor is blind to a pattern that wore; the expected error is not. Along each
+    // axis, and for the strain, flat and round.
+    void the_expected_error_is_the_one_there_is_also_where_the_pattern_wore()
+    {
+        // turned well away from the left camera, or its axes would be the camera's
+        for (const Surface &before : {Surface{0.0, 0.5, {0, 0, 420}}, kRound}) {
+            for (double worn : {0.0, 0.05}) {
+                Surface after = before;
+                after.middle += cv::Vec3d(1, 0.5, 3);
+                after.stretchX = 0.004;
+                after.stretchY = -0.003;
+                const QString name = QStringLiteral("wear%1%2").arg(before.radius).arg(worn);
+                const Pair a = take(name + "a", before);
+                m_drawing = pattern(11, worn);
+                const Pair b = take(name + "b", after);
+                m_drawing = pattern();
+                StereoMeasurer measurer(m_rig.c, grid(60, 16), wide(StrainMeasure::Cauchy));
+                measurer.setReference(a.left, a.right);
+                const StereoFrame frame = measurer.measure(b.left, b.right);
+                QVERIFY2(frame.problem.isEmpty(), qPrintable(frame.problem));
+                double rms[3], stated[3];
+                QVERIFY(movementError(measurer, frame, before, after, rms, stated) > 0.7 * measurer.reference().matched);
+                double expected[3] = {}, strainOff = 0, strainExpected = 0;
+                int n = 0, strained = 0;
+                // upright is x here, or it is not
+                const bool upright = std::fabs(measurer.axes().x[1]) > 0.9;
+                for (const StereoMovement &p : frame.points) {
+                    if (!p.isMeasured())
+                        continue;
+                    QVERIFY(p.error >= 0 && std::isfinite(p.errors[0]));
+                    n++;
+                    for (int k = 0; k < 3; k++)
+                        expected[k] += p.errors[k == 0 ? 0 : k == 1 ? 3 : 5];
+                    if (!p.hasStrain())
+                        continue;
+                    QVERIFY(p.strainError >= 0);
+                    strained++;
+                    strainOff += (std::pow(p.exx - (upright ? -0.003 : 0.004), 2) + std::pow(p.eyy - (upright ? 0.004 : -0.003), 2)) / 2;
+                    strainExpected += double(p.strainError) * p.strainError;
+                }
+                for (int k = 0; k < 3; k++) {
+                    expected[k] = std::sqrt(expected[k] / n);
+                    const QByteArray said = QStringLiteral("radius %1, worn %2, axis %3: %4 off, floor %5, expected %6")
+                                                .arg(before.radius).arg(worn).arg(k).arg(rms[k]).arg(stated[k]).arg(expected[k]).toUtf8();
+                    qInfo() << said.constData();
+                    QVERIFY2(expected[k] > 0.7 * rms[k] && expected[k] < 2.2 * rms[k], said);
+                    // out of the plane the two cameras' errors cancel, and so it is told
+                    if (worn > 0 && k < 2)
+                        QVERIFY2(stated[k] < 0.3 * rms[k], said);
+                }
+                strainOff = std::sqrt(strainOff / strained);
+                strainExpected = std::sqrt(strainExpected / strained);
+                const QByteArray said = QStringLiteral("strain at %1: %2 off, expected %3").arg(strained).arg(strainOff).arg(strainExpected).toUtf8();
+                qInfo() << said.constData();
+                QVERIFY2(strained > 300 && strainExpected > 0.7 * strainOff && strainExpected < 2.2 * strainOff, said);
+            }
+        }
     }
 
     // The strain is of the surface where the point lies, not of a flat plane

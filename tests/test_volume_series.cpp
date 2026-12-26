@@ -84,9 +84,9 @@ Flow flow(double t)
 
 // Material that turns, bit by bit, into something else while it moves: `aged` degrees on,
 // it correlates with what it was by the cosine.
-Volume agedScan(const Flow &flow, double aged, std::array<int, 3> size = kSize)
+Volume agedScan(const Flow &flow, double aged, std::array<int, 3> size = kSize, unsigned which = 7)
 {
-    static const SimulatedMaterial one(7, 4, 6), other(8, 4, 6);
+    const SimulatedMaterial one(which, 4, 6), other(which + 1, 4, 6);
     const double a = std::cos(aged * M_PI / 180), b = std::sin(aged * M_PI / 180);
     Volume volume = Volume::of(size[0], size[1], size[2], QStringLiteral("aged"));
 #pragma omp parallel for
@@ -269,6 +269,49 @@ private slots:
         QVERIFY2(expected2 > 0.7 * truth2 && expected2 < 2 * truth2, qPrintable(said2));
         QVERIFY(!volumeReport(grainy).contains("noise of single voxels"));
         qInfo() << said << said2;
+    }
+
+    void the_expected_error_of_strain_is_the_one_there_is_as_well()
+    {
+        const Flow moved = flow(1);
+        double g[3][3], truth[6];
+        for (int a = 0; a < 3; a++)
+            for (int b = 0; b < 3; b++)
+                g[a][b] = moved.f(a, b) - (a == b);
+        const int pairs[6][2] = {{0, 0}, {1, 1}, {2, 2}, {0, 1}, {1, 2}, {2, 0}};
+        for (int c = 0; c < 6; c++) {
+            const auto [a, b] = pairs[c];
+            truth[c] = 0.5 * (g[a][b] + g[b][a]);
+            for (int k = 0; k < 3; k++)
+                truth[c] += 0.5 * g[k][a] * g[k][b];
+        }
+        for (bool aged : {false, true}) {
+            double off = 0, expected = 0;
+            int n = 0;
+            VolumeResult r;
+            // One material may be off by twice as much as another.
+            for (unsigned which : {7u, 21u, 23u, 25u, 27u, 29u}) {
+                const SimulatedMaterial material(which, 4, 6);
+                r = aged ? measureVolume(agedScan({}, 0, kSize, which), agedScan(moved, 30, kSize, which), settings())
+                         : measureVolume(scan(material, kSize, [](Place p) { return p; }, 60, 1),
+                                         scan(material, kSize, [&](Place q) { return moved.from(q); }, 60, 2), settings());
+                for (const VolumePoint &p : r.points) {
+                    if (!p.strainFitted)
+                        continue;
+                    QVERIFY(p.strainError >= 0);
+                    for (int c = 0; c < 3; c++)
+                        off += std::pow(double(p.strain[size_t(c)]) - truth[c], 2) / 3;
+                    expected += double(p.strainError) * p.strainError;
+                    n++;
+                }
+            }
+            off = std::sqrt(off / n);
+            expected = std::sqrt(expected / n);
+            const QString said = QStringLiteral("%1 strains, aged %2: %3 off, expected %4").arg(n).arg(aged).arg(off).arg(expected);
+            qInfo() << said;
+            QVERIFY2(n > 30 && expected > 0.7 * off && expected < 2.2 * off, qPrintable(said));
+            QVERIFY(volumeReport(r).contains("expected error of strain"));
+        }
     }
 
     void the_expected_error_is_that_of_the_direction_with_the_least_structure()

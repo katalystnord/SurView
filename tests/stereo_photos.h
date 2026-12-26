@@ -90,16 +90,22 @@ inline StereoCalibration published()
     return c;
 }
 
-// Dots at random places, dark on light.
-inline cv::Mat pattern(int seed = 11)
+// Dots at random places, dark on light; `worn` of them lost since, and as many others there.
+inline cv::Mat pattern(int seed = 11, double worn = 0.0)
 {
     const int side = int(170 * kPxPerMm);
     cv::Mat drawing(side, side, CV_8U, cv::Scalar(225));
     std::mt19937 any(seed);
     std::uniform_real_distribution<double> place(0, side), size(0.28, 0.5);
-    for (int i = 0; i < 17000; i++)
-        cv::circle(drawing, cv::Point(int(place(any) * 16), int(place(any) * 16)), int(size(any) * kPxPerMm * 16),
-                   cv::Scalar(30), cv::FILLED, cv::LINE_AA, 4);
+    std::mt19937 other(1000 + seed);
+    for (int i = 0; i < 17000; i++) {
+        // drawn in this order, so the pattern stays the one the cases were measured on
+        const int radius = int(size(any) * kPxPerMm * 16), y = int(place(any) * 16), x = int(place(any) * 16);
+        cv::Point at(x, y);
+        if (std::uniform_real_distribution<double>(0, 1)(other) < worn)
+            at = cv::Point(int(place(other) * 16), int(place(other) * 16));
+        cv::circle(drawing, at, radius, cv::Scalar(30), cv::FILLED, cv::LINE_AA, 4);
+    }
     return drawing;
 }
 

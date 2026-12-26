@@ -42,6 +42,8 @@ float valueAt(const CorrelationPoint &point, FieldChannel channel)
         return point.noiseFloorMeasured ? point.noiseFloor : nothing;
     case FieldChannel::ExpectedError:
         return point.expectedError >= 0.f ? point.expectedError : nothing;
+    case FieldChannel::StrainExpectedError:
+        return point.strainFitted && point.strainError >= 0.f ? point.strainError : nothing;
     case FieldChannel::MatchConditioning:
         return point.conditioningMeasured ? point.conditioning : nothing;
     case FieldChannel::ClippedShare:
@@ -77,6 +79,8 @@ float valueAt(const CorrelationPoint &point, FieldChannel channel)
     case FieldChannel::MovementNoiseFloor:
         // Zero would claim a perfect measurement, as for the noise floor above.
         return space.sigma() > 0.f ? space.sigma() : nothing;
+    case FieldChannel::MovementExpectedError:
+        return space.error() >= 0.f ? space.error() : nothing;
     case FieldChannel::CameraMismatch:
         return space.mismatch;
     case FieldChannel::DisplacementMagnitude:
@@ -108,6 +112,7 @@ bool fieldChannelApplies(FieldChannel channel, bool twoCameras)
     case FieldChannel::MovementZ:
     case FieldChannel::Height:
     case FieldChannel::MovementNoiseFloor:
+    case FieldChannel::MovementExpectedError:
     case FieldChannel::CameraMismatch:
         return twoCameras;
     default:
@@ -134,9 +139,11 @@ QVector<FieldChannelInfo> offeredFieldChannels(bool twoCameras)
                                  FieldChannel::StrainXX,
                                  FieldChannel::StrainYY,
                                  FieldChannel::StrainXY,
+                                 FieldChannel::MovementExpectedError,
                                  FieldChannel::MovementNoiseFloor,
                                  FieldChannel::CameraMismatch,
                                  FieldChannel::ExpectedError,
+                                 FieldChannel::StrainExpectedError,
                                  FieldChannel::NoiseFloor,
                                  FieldChannel::MatchConditioning,
                                  FieldChannel::ClippedShare,
@@ -150,7 +157,7 @@ QVector<FieldChannelInfo> offeredFieldChannels(bool twoCameras)
             fieldChannelName(channel),
             fieldChannelUnit(channel),
             fieldChannelNote(channel),
-            fieldChannelIsStrain(channel),
+            fieldChannelNeedsStrain(channel),
             fieldChannelIsCentredOnZero(channel),
         });
     }
@@ -180,6 +187,8 @@ QString fieldChannelName(FieldChannel channel)
         return QObject::tr("Noise floor, sigma");
     case FieldChannel::ExpectedError:
         return QObject::tr("Expected error");
+    case FieldChannel::StrainExpectedError:
+        return QObject::tr("Expected error of strain");
     case FieldChannel::MatchConditioning:
         return QObject::tr("Match conditioning, beta");
     case FieldChannel::ClippedShare:
@@ -198,6 +207,8 @@ QString fieldChannelName(FieldChannel channel)
         return QObject::tr("Height");
     case FieldChannel::MovementNoiseFloor:
         return QObject::tr("Movement noise");
+    case FieldChannel::MovementExpectedError:
+        return QObject::tr("Expected error of movement");
     case FieldChannel::CameraMismatch:
         return QObject::tr("Camera mismatch");
     }
@@ -213,6 +224,7 @@ bool fieldChannelIsInMillimeters(FieldChannel channel)
     case FieldChannel::MovementZ:
     case FieldChannel::Height:
     case FieldChannel::MovementNoiseFloor:
+    case FieldChannel::MovementExpectedError:
         return true;
     default:
         return false;
@@ -245,7 +257,7 @@ bool fieldChannelIsDimensionless(FieldChannel channel)
     // Strain is a ratio; conditioning is a reciprocal slope carrying arbitrary
     // per-axis factors. The noise floor is a displacement and is in pixels like
     // the rest.
-    return fieldChannelIsStrain(channel)
+    return fieldChannelNeedsStrain(channel)
            || channel == FieldChannel::MatchConditioning
            || channel == FieldChannel::RecoveredOnSecondPass;
 }
@@ -262,6 +274,8 @@ bool fieldChannelIsReliability(FieldChannel channel)
            || channel == FieldChannel::MatchConditioning
            || channel == FieldChannel::ClippedShare
            || channel == FieldChannel::MovementNoiseFloor
+           || channel == FieldChannel::MovementExpectedError
+           || channel == FieldChannel::StrainExpectedError
            || channel == FieldChannel::CameraMismatch;
 }
 
@@ -300,6 +314,13 @@ QString fieldChannelNote(FieldChannel channel)
             "moved in a way the subset cannot follow. It does not see "
             "out-of-plane motion or lens distortion, and is too small where "
             "the speckles are nearly as large as the subset. Larger is worse.");
+    case FieldChannel::StrainExpectedError:
+        return QObject::tr(
+            "How far off the least certain of the three strains may be, one "
+            "standard deviation, from the expected error of the movements it was "
+            "fitted to. A wider strain radius lowers it. It does not see strain "
+            "that changes within that radius, which the fit flattens. Larger is "
+            "worse.");
     case FieldChannel::MatchConditioning:
         return QObject::tr(
             "DIC's beta: how sharply the correlation cost rises around the "
@@ -345,6 +366,12 @@ QString fieldChannelNote(FieldChannel channel)
                            "noise, one standard deviation, the three directions together. "
                            "A lower bound on error: nothing of the calibration's is in it. "
                            "Larger is worse.");
+    case FieldChannel::MovementExpectedError:
+        return QObject::tr("How far off each movement may be, one standard deviation, the three "
+                           "directions together, from how much the parts of its subsets disagree "
+                           "in both cameras. Where it is many times the movement noise, the "
+                           "pattern itself changed. Nothing of the calibration's error is in it. "
+                           "Larger is worse.");
     case FieldChannel::CameraMismatch:
         return QObject::tr("How far the two cameras' sights of a point miss each other, in "
                            "the photographs. Raised everywhere, a camera has moved since "
@@ -353,6 +380,11 @@ QString fieldChannelNote(FieldChannel channel)
                            "worse.");
     }
     return QString();
+}
+
+bool fieldChannelNeedsStrain(FieldChannel channel)
+{
+    return fieldChannelIsStrain(channel) || channel == FieldChannel::StrainExpectedError;
 }
 
 bool fieldChannelIsStrain(FieldChannel channel)
@@ -503,6 +535,20 @@ bool expectedErrorSpread(const CorrelationResult &result, double &typical, doubl
     typical = percentileOf(errors, 0.5);
     highest = percentileOf(errors, 0.95);
     timesFloor = typical / percentileOf(floors, 0.5);
+    return true;
+}
+
+bool strainErrorSpread(const CorrelationResult &result, double &typical, double &highest)
+{
+    QVector<double> errors;
+    for (const CorrelationPoint &point : result.points)
+        if (point.strainFitted && point.strainError >= 0.f)
+            errors.append(double(point.strainError));
+    if (errors.isEmpty())
+        return false;
+    std::sort(errors.begin(), errors.end());
+    typical = percentileOf(errors, 0.5);
+    highest = percentileOf(errors, 0.95);
     return true;
 }
 

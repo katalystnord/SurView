@@ -319,6 +319,9 @@ private slots:
         }
         QVERIFY(labels.contains("Movement x, y, z"));
         QVERIFY(labels.contains("Mismatch between the cameras"));
+        QVERIFY(labels.contains("Expected error x, y, z"));
+        QVERIFY(labels.contains("Expected error of strain"));
+        QVERIFY(!labels.contains("Expected error"));        // px of one photograph
         QVERIFY(!labels.contains("Magnitude"));
 
         // Toward the cameras only, it hardly moves in the left photograph, and
@@ -335,6 +338,7 @@ private slots:
         const QString report = twoCameraReport(m_frames.first()).join('\n');
         QVERIFY(report.contains("lower bound", Qt::CaseInsensitive));
         QVERIFY(report.contains(twoCameraLimitation()));
+        QVERIFY(report.contains("Expected error of the movement"));
         QVERIFY(twoCameraReport(CorrelationResult()).isEmpty());
     }
 
@@ -391,6 +395,9 @@ private slots:
 
         auto *moved = grid->GetPointData()->GetArray("displacement");
         auto *pixel = grid->GetPointData()->GetArray("reference_px");
+        auto *errors = grid->GetPointData()->GetArray("displacement_expected_error");
+        auto *strainErrors = grid->GetPointData()->GetArray("strain_expected_error");
+        QVERIFY(errors && strainErrors && errors->GetNumberOfComponents() == 3);
         QVERIFY(moved && pixel && grid->GetPointData()->GetArray("displacement_sigma"));
         QVERIFY(!grid->GetPointData()->GetArray("displacement_noise_floor"));
         int row = 0, blank = 0;
@@ -406,7 +413,12 @@ private slots:
             QCOMPARE(float(pixel->GetComponent(row, 1)), point.y);
             if (point.converged) {
                 QCOMPARE(float(moved->GetComponent(row, 2)), point.space.dz);
+                QVERIFY(point.space.error() > 0.f && point.strainError > 0.f);
+                QCOMPARE(float(errors->GetComponent(row, 0)), point.space.errorX);
+                QCOMPARE(float(errors->GetComponent(row, 2)), point.space.errorZ);
+                QCOMPARE(float(strainErrors->GetTuple1(row)), point.strainError);
             } else {
+                QVERIFY(std::isnan(errors->GetComponent(row, 2)));
                 QVERIFY(std::isnan(moved->GetComponent(row, 2)));
                 blank++;
             }
@@ -432,6 +444,8 @@ private slots:
         const int z = int(names.indexOf("dz_mm"));
         QVERIFY(z > 0);
         QVERIFY(first.at(z).isEmpty());
+        const int off = int(names.indexOf("error_dz_mm"));
+        QVERIFY(off > 0 && first.at(off).isEmpty() && second.at(off).toDouble() > 0);
         QVERIFY(!first.at(names.indexOf("z_mm")).isEmpty());
         QVERIFY(std::fabs(second.at(z).toDouble() - frame.points.at(1).space.dz) < 1e-4);
     }

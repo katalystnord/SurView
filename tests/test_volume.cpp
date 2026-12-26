@@ -761,10 +761,10 @@ private slots:
     {
         VolumePoint p;
         p.solved = p.strainFitted = true;
-        p.u = 1; p.v = 2; p.w = -2; p.zncc = 0.9f; p.noise = 0.01f; p.error = 0.02f;
+        p.u = 1; p.v = 2; p.w = -2; p.zncc = 0.9f; p.noise = 0.01f; p.error = 0.02f; p.strainError = 0.03f;
         p.strain = {1, 2, 3, 4, 5, 6};
         VolumeResult r;
-        QCOMPARE(volumeChannels(r).size(), 14);
+        QCOMPARE(volumeChannels(r).size(), 15);
         for (const VolumeChannelInfo &c : volumeChannels(r))
             QVERIFY(!c.name.isEmpty() && !c.note.isEmpty() && std::isfinite(volumeValue(p, c.channel)));
         QCOMPARE(volumeValue(p, VolumeChannel::Movement), 3.0);
@@ -774,11 +774,12 @@ private slots:
         QCOMPARE(volumeValue(p, VolumeChannel::U, {4, 0, 0}), double(p.u) - 4.0);
         // colors centered on zero for the strains, and for nothing else
         for (const VolumeChannelInfo &c : volumeChannels(r))
-            QCOMPARE(c.diverging, c.name.contains(QStringLiteral("train")));
+            QCOMPARE(c.diverging, c.name.contains(QStringLiteral("train")) && !c.name.contains(QStringLiteral("rror")));
         r.settings.strain = false;
         QCOMPARE(volumeChannels(r).size(), 8);
         p.strainFitted = false;
         QVERIFY(std::isnan(volumeValue(p, VolumeChannel::Eyy)));
+        QVERIFY(std::isnan(volumeValue(p, VolumeChannel::StrainError)));
     }
 };
 

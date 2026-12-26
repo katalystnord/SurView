@@ -48,6 +48,20 @@ QString expectedErrorStatement(const QString &name)
                        "out-of-plane motion or lens distortion.").arg(name);
 }
 
+QString movementErrorStatement(const QString &names)
+{
+    return QObject::tr("%1: how far off the movement along each axis may be, in mm, one standard deviation, from how "
+                       "far the parts of the subsets disagree in both cameras, so it also sees a pattern that "
+                       "changed. Nothing of the calibration's error is in it.").arg(names);
+}
+
+QString strainErrorStatement()
+{
+    return QObject::tr("strain_expected_error is how far off the least certain of the three strains may be, one standard "
+                       "deviation, from the expected error of the movements it was fitted to. Strain that changes within "
+                       "the radius of the fit is flattened by it, and that is not in this figure.");
+}
+
 
 // The averaging lengths, as the Analysis panel states them, for a file that
 // will be read without the panel beside it.
@@ -359,8 +373,18 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     if (!twoCameras) {
         auto expected = namedArray("displacement_expected_error", 1, count);
         for (int i = 0; i < count; i++) {
-            const CorrelationPoint &point = result.points.at(i);
+            const CorrelationPoint &point = result.points.at(mesh.pointSource.at(i));
             expected->SetTuple1(i, point.converged && point.expectedError >= 0.f ? point.expectedError : nothing);
+        }
+        grid->GetPointData()->AddArray(expected);
+    } else {
+        auto expected = namedArray("displacement_expected_error", 3, count);
+        for (int i = 0; i < count; i++) {
+            const CorrelationPoint &point = result.points.at(mesh.pointSource.at(i));
+            const SpaceReading &space = point.space;
+            const bool known = point.converged && space.error() >= 0.f;
+            expected->SetTuple3(i, known ? space.errorX : nothing, known ? space.errorY : nothing,
+                                known ? space.errorZ : nothing);
         }
         grid->GetPointData()->AddArray(expected);
     }
@@ -383,6 +407,12 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
         grid->GetPointData()->AddArray(eyy);
         grid->GetPointData()->AddArray(exy);
         grid->GetPointData()->AddArray(reach);
+        auto expected = namedArray("strain_expected_error", 1, count);
+        for (int i = 0; i < count; i++) {
+            const CorrelationPoint &point = result.points.at(mesh.pointSource.at(i));
+            expected->SetTuple1(i, point.strainFitted && point.strainError >= 0.f ? point.strainError : nothing);
+        }
+        grid->GetPointData()->AddArray(expected);
     }
 
     // --- how it was made ----------------------------------------------------
@@ -486,7 +516,10 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
               .arg(result.conditioningUnusable)
               .arg(result.mostlyClipped)
               .arg(twoCameras ? QStringLiteral("match_noise_floor_px") : QStringLiteral("displacement_noise_floor"))
-              + (twoCameras ? QString() : QLatin1Char(' ') + expectedErrorStatement(QStringLiteral("displacement_expected_error"))));
+              + QLatin1Char(' ')
+              + (twoCameras ? movementErrorStatement(QStringLiteral("displacement_expected_error"))
+                            : expectedErrorStatement(QStringLiteral("displacement_expected_error")))
+              + (withStrain ? QLatin1Char(' ') + strainErrorStatement() : QString()));
 
     state(grid, "masking", maskingStatement(result));
     state(grid, "frame_time", frameTimeStatement(provenance));
@@ -757,8 +790,10 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                              "%2 solved point(s) are more than half clipped.")
                      .arg(result.referenceNoise, 0, 'g', 4)
                      .arg(result.mostlyClipped));
-    if (!twoCameras)
-        csvNote(out, expectedErrorStatement(QStringLiteral("expected_error_px")));
+    csvNote(out, twoCameras ? movementErrorStatement(QStringLiteral("error_dx_mm, error_dy_mm and error_dz_mm"))
+                            : expectedErrorStatement(QStringLiteral("expected_error_px")));
+    if (withStrain)
+        csvNote(out, strainErrorStatement());
     csvNote(out, QObject::tr("masking: %1").arg(maskingStatement(result)));
     if (provenance.frame > 0)
         csvNote(out, QObject::tr("frame: %1").arg(provenance.frame));
@@ -799,13 +834,15 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
     // distinction the .vtu makes by omitting the arrays.
     if (withStrain) {
         columns << QStringLiteral("exx") << QStringLiteral("eyy")
-                << QStringLiteral("exy") << QStringLiteral("strain_fit_reach_px");
+                << QStringLiteral("exy") << QStringLiteral("strain_fit_reach_px")
+                << QStringLiteral("strain_expected_error");
     }
     if (!twoCameras)
         columns << QStringLiteral("expected_error_px");
     if (twoCameras) {
         for (const char *name : {"x_mm", "y_mm", "z_mm", "dx_mm", "dy_mm", "dz_mm", "movement_mm", "sigma_dx_mm",
-                                 "sigma_dy_mm", "sigma_dz_mm", "camera_mismatch_px"})
+                                 "sigma_dy_mm", "sigma_dz_mm", "camera_mismatch_px", "error_dx_mm", "error_dy_mm",
+                                 "error_dz_mm"})
             columns << QString::fromLatin1(name);
     }
     out << columns.join(QLatin1Char(',')) << '\n';
@@ -843,7 +880,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
             row << csvValue(point.strainFitted, double(point.exx))
                 << csvValue(point.strainFitted, double(point.eyy))
                 << csvValue(point.strainFitted, double(point.exy))
-                << csvValue(point.strainFitted, double(point.strainReach));
+                << csvValue(point.strainFitted, double(point.strainReach))
+                << csvValue(point.strainFitted && point.strainError >= 0.f, double(point.strainError));
         }
         if (!twoCameras)
             row << csvValue(has && point.expectedError >= 0.f, double(point.expectedError));
@@ -856,6 +894,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
             for (float value : {space.sigmaX, space.sigmaY, space.sigmaZ})
                 row << csvValue(has && space.sigma() > 0.f, double(value));
             row << csvValue(has, double(space.mismatch));
+            for (float value : {space.errorX, space.errorY, space.errorZ})
+                row << csvValue(has && space.error() >= 0.f, double(value));
         }
         out << row.join(QLatin1Char(',')) << '\n';
     }

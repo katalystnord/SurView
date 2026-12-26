@@ -65,10 +65,11 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
         {"displacement_noise_floor", VolumeChannel::Noise},
         {"displacement_expected_error", VolumeChannel::Error}, {"strain_exx", VolumeChannel::Exx},
         {"strain_eyy", VolumeChannel::Eyy}, {"strain_ezz", VolumeChannel::Ezz}, {"strain_exy", VolumeChannel::Exy},
-        {"strain_eyz", VolumeChannel::Eyz}, {"strain_ezx", VolumeChannel::Ezx}};
+        {"strain_eyz", VolumeChannel::Eyz}, {"strain_ezx", VolumeChannel::Ezx},
+        {"strain_expected_error", VolumeChannel::StrainError}};
     std::vector<std::pair<vtkDataArray *, VolumeChannel>> maps;
     for (const auto &[title, channel] : names) {
-        const bool strain = channel >= VolumeChannel::Exx && channel <= VolumeChannel::Ezx;
+        const bool strain = (channel >= VolumeChannel::Exx && channel <= VolumeChannel::Ezx) || channel == VolumeChannel::StrainError;
         if (!strain || result.settings.strain)
             maps.emplace_back(map(title), channel);
     }
@@ -128,7 +129,8 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
           QObject::tr("displacement_noise_floor is the spread to expect from noise alone, in voxels. "
                       "displacement_expected_error is one standard deviation along the worst direction, from how "
                       "far the 27 parts of a cube disagree, so it also sees material that changed. Neither knows "
-                      "anything of the scanner's geometry."));
+                      "anything of the scanner's geometry. strain_expected_error is the same for the least certain part of "
+                      "the strain, from the movements it was fitted to; strain flattened by the fit is not in it."));
     state(grid, "result", volumeReport(result));
     number<vtkIntArray>(grid, "volume_format_version", {1});
     state(grid, "coordinates", QStringLiteral("reference_voxels"));

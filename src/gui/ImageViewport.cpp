@@ -1814,7 +1814,7 @@ void ImageViewport::showField(const CorrelationResult &result)
     // channel, which would be an empty overlay with no explanation of itself.
     const bool twoCameras = m_fieldResult.twoCameras.used;
     if (!fieldChannelApplies(m_fieldChannel, twoCameras)
-        || (fieldChannelIsStrain(m_fieldChannel) && !m_fieldResult.hasStrain()))
+        || (fieldChannelNeedsStrain(m_fieldChannel) && !m_fieldResult.hasStrain()))
         m_fieldChannel = firstFieldChannel(twoCameras);
     // The bar is built with the first field, and fills itself then.
     if (m_fieldChoice)
@@ -2103,7 +2103,7 @@ void ImageViewport::updateFieldBar()
     for (int i = 0; i < m_fieldChoice->count(); i++) {
         const auto channel = FieldChannel(m_fieldChoice->itemData(i).toInt());
         const bool usable =
-            fieldChannelIsStrain(channel)
+            fieldChannelNeedsStrain(channel)
                 ? strainAvailable
                 : (channel == FieldChannel::RecoveredOnSecondPass
                        ? recoveryAvailable

@@ -46,6 +46,10 @@ public:
     // (px, one standard deviation in x and in y).
     SpacePoint locate(QPointF left, QPointF right, double leftSigma = 1.0, double rightSigma = 1.0) const;
 
+    // How a place located with both matches held equally sure moves, mm, with each of the four
+    // numbers it came from: left x and y, right x and y, px.
+    void slopes(const SpacePoint &place, double (&by)[3][4]) const;
+
     // Where the right camera sees what the left one has at this pixel, if it
     // lies this deep (1/z, in 1/mm). Not-a-number if it could not see it.
     QPointF across(QPointF left, double inverseDepth) const;

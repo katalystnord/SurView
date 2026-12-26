@@ -1,5 +1,7 @@
 #include "core/SequenceRunner.h"
 
+#include "core/StrainError.h"
+
 #include <QMutexLocker>
 
 SequenceRunner::SequenceRunner(CorrelationSettings settings, RegionOfInterest roi,
@@ -133,7 +135,9 @@ void SequenceRunner::run()
 
                     // What is reported is always relative to the ORIGINAL
                     // reference, whatever this frame was measured against.
-                    emit frameFinished(frame, composeTotalField(tracked, increment));
+                    CorrelationResult total = composeTotalField(tracked, increment);
+                    stateStrainErrors(total, m_settings.subsetRadius, m_settings.shapeOrder);
+                    emit frameFinished(frame, total);
 
                     // Decided on the increment, not the total: the question is
                     // how well this frame correlated against what it was

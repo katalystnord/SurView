@@ -18,11 +18,11 @@ constexpr int kBlocksSecond = 5;
 
 } // namespace
 
-double matchError(const Eigen::MatrixXf &reference, BicubicBspline &target, const POI2D &poi, int radius, int shapeOrder,
-                  const ValidPixelMask2D *valid)
+MatchPulls matchPulls(const Eigen::MatrixXf &reference, BicubicBspline &target, const POI2D &poi, int radius, int shapeOrder,
+                      const ValidPixelMask2D *valid)
 {
     if (!(poi.result.zncc > 0.f) || radius < 1)
-        return -1.0;
+        return {};
     const int cx = int(poi.x), cy = int(poi.y), n = 2 * radius + 1;
     const int width = int(reference.cols()), height = int(reference.rows());
     const bool second = shapeOrder == 2;
@@ -62,14 +62,14 @@ double matchError(const Eigen::MatrixXf &reference, BicubicBspline &target, cons
     const double parts = double(std::count(used.begin(), used.end(), 1));
     // beside a cut some blocks are gone, and too few of them say nothing
     if (parts <= unknowns)
-        return -1.0;
+        return {};
 
     const Eigen::Index count = Eigen::Index(pixels.size());
     Eigen::Map<Eigen::VectorXf> f(was.data(), count), g(is.data(), count);
     f.array() -= f.mean();
     g.array() -= g.mean();
     if (!(f.norm() > 0.f) || !(g.norm() > 0.f))
-        return -1.0;
+        return {};
     // ⚑ Divided by the correlation: only that share of the target is the reference's
     // pattern. Subtracted whole, the rest would shrink with it and look like less.
     const Eigen::VectorXf left = g * (f.norm() / g.norm() / poi.result.zncc) - f;
@@ -92,9 +92,18 @@ double matchError(const Eigen::MatrixXf &reference, BicubicBspline &target, cons
     }
     const Eigen::LDLT<Eigen::MatrixXd> solved(slopes);
     if (solved.info() != Eigen::Success || !(solved.vectorD().minCoeff() > 0.0))
-        return -1.0;
+        return {};
     const Eigen::MatrixXd off = solved.solve(pulls);
     // The answer was fitted to these same blocks, which hides that many of their pulls.
-    const double most = std::max(off.row(0).squaredNorm(), off.row(terms).squaredNorm()) * parts / (parts - unknowns);
-    return std::isfinite(most) ? std::sqrt(most) : -1.0;
+    MatchPulls each(2, blocks * blocks);
+    each << off.row(0), off.row(terms);
+    each *= std::sqrt(parts / (parts - unknowns));
+    return each.allFinite() ? each : MatchPulls();
+}
+
+double matchError(const Eigen::MatrixXf &reference, BicubicBspline &target, const POI2D &poi, int radius, int shapeOrder,
+                  const ValidPixelMask2D *valid)
+{
+    const MatchPulls each = matchPulls(reference, target, poi, radius, shapeOrder, valid);
+    return each.cols() > 0 ? each.rowwise().norm().maxCoeff() : -1.0;
 }

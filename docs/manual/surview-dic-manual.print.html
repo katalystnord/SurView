@@ -1036,7 +1036,20 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     It has limits too. It does not see out-of-plane motion or a lens that bends the
     picture, because those move the pattern without changing it. And where a single speckle is nearly
     as large as the subset, it comes out too small, by up to a half in our trials.
-    It is not given for two cameras yet.
+  </p>
+  <p>
+    With two cameras it is given in millimeters, along the specimen and out of it. A worn
+    pattern looks the same to both cameras, so it shifts a point along the surface and hardly
+    at all toward them, and the expected error says that too. Nothing of the calibration's
+    own error is in it.
+  </p>
+  <p>
+    <strong>The expected error of strain</strong> carries this on into the strain. Two points whose
+    subsets overlap were measured on partly the same speckles, so their errors go together, and a denser
+    grid does not make the strain surer. A wider strain radius does. In our simulated photographs
+    the stated figure was 1.2 to 1.5 times the true error, with and without replaced
+    speckles. It cannot see one thing: where the strain itself changes within the
+    radius, the fit flattens the peak, and no error is stated for that.
   </p>
 
   <h2>And before any of them: did the camera record anything there?</h2>
@@ -2558,7 +2571,8 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     geometry.</li>
     <li><strong>Strain</strong> is fitted over the points within the strain
     radius, as in Chapter 2, and given in all six directions, shear as tensor
-    components. The Green-Lagrange form is the default here, because a
+    components. Its own expected error comes from those of the points it was fitted to, and
+    is a map of its own. The Green-Lagrange form is the default here, because a
     specimen put back is always turned a little and the linear form reads a turn
     as strain.</li>
   </ul>
@@ -2749,7 +2763,8 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
 
     <dt>Expected error</dt>
     <dd>How far off a point may be, from how much the parts of its subset
-    disagree. Unlike the noise floor it also sees a pattern that changed.</dd>
+    disagree. Unlike the noise floor it also sees a pattern that changed. Strain has
+    one too, from the points it was fitted to.</dd>
 
     <dt>Match conditioning (beta)</dt>
     <dd>How sharply the matching cost rises around the solution actually

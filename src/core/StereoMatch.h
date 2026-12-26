@@ -88,6 +88,13 @@ struct StereoMovement
 {
     QPointF left, right;        // px, where the two cameras have it now
     float leftZncc = 0.f, rightZncc = 0.f;
+    float error = -1.f;         // px, the larger of the two matches' expected errors; -1 if unknown
+    // What `movement` may be off by, from those and the reference's, as its covariance.
+    // ⚑ With what the matches share: paint that came off pulls both cameras' the same way,
+    // which carries the point along the surface and hardly toward the cameras.
+    double errors[6] = {SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone,
+                        SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone};
+    float strainError = -1.f;   // core/StrainError.h; -1 if unknown
     float conditioning = -1.f;  // the worse of the two matches' beta; -1 if unusable
     bool secondPass = false;
     SpacePoint place;           // now, in the left camera's frame, mm

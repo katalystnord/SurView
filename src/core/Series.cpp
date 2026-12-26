@@ -51,6 +51,8 @@ double channelValue(const CorrelationPoint &point, FieldChannel channel)
         return double(point.noiseFloor);
     case FieldChannel::ExpectedError:
         return double(point.expectedError);
+    case FieldChannel::StrainExpectedError:
+        return double(point.strainError);
     case FieldChannel::MatchConditioning:
         return double(point.conditioning);
     case FieldChannel::ClippedShare:
@@ -69,6 +71,8 @@ double channelValue(const CorrelationPoint &point, FieldChannel channel)
         return double(point.space.z + point.space.dz);
     case FieldChannel::MovementNoiseFloor:
         return double(point.space.sigma());
+    case FieldChannel::MovementExpectedError:
+        return double(point.space.error());
     case FieldChannel::CameraMismatch:
         return double(point.space.mismatch);
     }
@@ -88,6 +92,10 @@ bool pointHasChannel(const CorrelationPoint &point, FieldChannel channel)
         return point.noiseFloorMeasured;
     if (channel == FieldChannel::ExpectedError)
         return point.expectedError >= 0.f;
+    if (channel == FieldChannel::StrainExpectedError)
+        return point.strainFitted && point.strainError >= 0.f;
+    if (channel == FieldChannel::MovementExpectedError)
+        return point.space.measured && point.space.error() >= 0.f;
     if (channel == FieldChannel::MatchConditioning)
         return point.conditioningMeasured;
     if (channel == FieldChannel::ClippedShare)
