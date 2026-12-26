@@ -32,6 +32,7 @@ find_package(VTK REQUIRED COMPONENTS
     FiltersCore           # vtkPolyDataNormals (light on a measured surface)
     ImagingCore           # vtkImageMapToColors (field scalars -> displayed colour)
     RenderingAnnotation   # vtkScalarBarActor (the field's colour scale)
+    zlib                  # packed NIfTI and NRRD volumes, through the zlib VTK carries
     IOImage               # vtkImageReader2Factory (TIFF/PNG/JPEG speckle images)
     hdf5                  # the .emd volumes tomviz saves, through the HDF5 VTK carries
     IOXML                 # vtkXMLUnstructuredGridWriter (.vtu field export)

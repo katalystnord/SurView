@@ -48,10 +48,11 @@ times. Turned by more than about ten degrees a subset gains less.
 - **Two old faults came to light and are mended**: a solver that had been switched back from a
   subset for each point crashed, and a center between pixels gave an answer wrong by the
   fraction (ours, since 2026-12-24). SurView uses neither.
-- **The volume solver for the card** is on the fork's `webgpu-spike` branch and gives the CPU's
-  answers on the software driver. Open: its speed on a real card (`webgpu/compare.sh radeon`),
-  and then how a program written in C++ is to reach the card at all, which is a new library
-  to ship.
+- **The volume solver for the card** is on the fork's `webgpu-spike` branch, with the CPU's
+  answers. On the RX 9070 (2026-12-26) it is about three times as fast as 24 threads on the aluminum
+  foam: 6 to 7 s against 20 to 22, the CPU having other work. ⚑ One point to an invocation, as for
+  photographs, was five times SLOWER than the CPU; now 64 share a point. Open: how a
+  program written in C++ is to reach the card at all, which is a new library to ship.
 - **Left as it is, worth knowing**: the simplex search stops after 200 steps by default, before most
   points have settled (23 per cent solved, 99 with 1,000).
 
@@ -66,7 +67,7 @@ Read, not run.
   as complete as ours. Augmented Lagrangian, an error and confidence interval for each node, series
   that can be resumed, masks for each scan, DICOM, NIfTI, NRRD and microscope files. States 5
   minutes on 24 cores for 1024 x 1024 x 306 and 79,200 nodes, 34 s on an RTX 5090. We lack
-  its file formats and its use of the card.
+  its microscope files and its use of the card (DICOM, NIfTI and NRRD are read since 2026-12-26).
 - **RAFT-DVC** (arXiv 2609.01876): a network for volumes, errors like a tuned classical one,
   better on coarse texture and large movement. Only the abstract read; no license seen.
 - **Pyvale** (arXiv 2601.12941, MIT): photographs only; a pair of a thousand megapixels in 48 s on

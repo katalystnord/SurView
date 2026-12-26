@@ -37,6 +37,13 @@
 
 namespace {
 
+// DICOM files often have no ending at all, so "all files" has to be there to choose.
+QString volumeFiles()
+{
+    return QObject::tr("Volumes and slices (*.tif *.tiff *.png *.bmp *.emd *.dcm *.ima *.nii *.nii.gz *.nrrd *.nhdr *.bin);;"
+                       "All files, for DICOM without an ending (*)");
+}
+
 const char *const kAxis[3] = {"x", "y", "z"};
 
 QString gigabytes(qint64 bytes)
@@ -417,7 +424,7 @@ void VolumeWindow::setMaterial(const VolumeMaterial &material)
 void VolumeWindow::chooseMaterialFile()
 {
     const QStringList files = QFileDialog::getOpenFileNames(this, tr("Open Marking Volume"), {},
-                                                            tr("Volumes and slices (*.tif *.tiff *.png *.bmp *.emd *.bin)"));
+                                                            volumeFiles());
     if (!files.isEmpty())
         setMaterialFile(files);
 }
@@ -544,7 +551,7 @@ void VolumeWindow::ask(bool reference)
 {
     const QStringList files = QFileDialog::getOpenFileNames(
         this, reference ? tr("Open Reference Volume") : tr("Add Later Scans"), {},
-        tr("Volumes and slices (*.tif *.tiff *.png *.bmp *.emd *.bin)"));
+        volumeFiles());
     if (files.isEmpty())
         return;
     if (reference)

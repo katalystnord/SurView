@@ -2485,9 +2485,19 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     Choose <strong>Measure Inside a Specimen</strong> in the Analysis menu.
     Open the reference volume, then add the later scan, or all of them. A volume is either one TIFF
     file with a page for each slice, or all its slice files chosen at once, or
-    an <code>.emd</code> file saved from tomviz;
-    slice files are put in the order of the numbers in their names. The
+    an <code>.emd</code> file saved from tomviz, or an NRRD or NIfTI file, or the DICOM slices of a
+    scan chosen together;
+    slice files are put in the order of the numbers in their names, DICOM slices in the
+    order in which they lie. The
     scans may differ in size, but not in how large a voxel is.
+  </p>
+  <p>
+    <strong>DICOM, NIfTI and NRRD</strong> (<code>.nrrd</code>, <code>.nhdr</code>, <code>.nii</code>,
+    <code>.nii.gz</code>) say how large a voxel is, when the program that wrote
+    them did. A DICOM scan with a slice missing is refused, and the two slices around the gap
+    are named. So is one whose pixels are packed: save it again uncompressed. If such a file also
+    holds a scale, into Hounsfield units for example, SurView states it and shows the values
+    as stored, so gray values here can differ from those in another program.
   </p>
   <p>
     An <code>.emd</code> file also says how large a voxel is, and SurView fills in

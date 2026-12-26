@@ -1234,6 +1234,9 @@ workspace has a third direction. Manual chapter 20.
 - **tomviz's `.emd`** (`core/EmdFile.h`, 2026-12-25, through the HDF5 VTK carries):
   ⚑ x is its slowest index, not its fastest; ⚑ its unit `[n_m]` means "never told",
   not nanometers; a tilt series has the same layout and is refused.
+- **DICOM, NIfTI and NRRD** (`core/ScanFile.h`, 2026-12-26), a small reader of our own; what it does
+  not understand it refuses by name. ⚑ DICOM slices go by where they lie, never by name or number,
+  and a gap is refused. A file's own scale is stated and not applied.
 - **A specimen turned beyond about 15 degrees** (`core/TurnSearch.h`): a few cubes looked
   for turned every way. ⚑ It gives a start, never an answer, and is believed only if the
   neighbors agree. ⚑ A point is held against its neighbors with their slopes.

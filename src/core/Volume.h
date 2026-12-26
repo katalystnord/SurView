@@ -67,8 +67,9 @@ public:
     // The file's own values, unchanged, and kept in as many bytes as the file has.
     // A volume that would take much of the memory left is kept in a file on disk that is
     // gone when it is. One file is a TIFF with a
-    // page for each slice, an .emd from tomviz, or the engine's .bin; several are one slice each, and
-    // are put in the order of the numbers in their names. Not valid, with `why`
+    // page for each slice, an .emd from tomviz, an NRRD or NIfTI file, or the engine's .bin; several are
+    // one slice each, and are put in the order of the numbers in their names, or DICOM slices, which
+    // say where they lie. Not valid, with `why`
     // saying so, when anything is missing, unreadable or of another size.
     static Volume read(const QStringList &paths, QString *why);
     // Files chosen together, taken apart into scans, in the order of the numbers in their

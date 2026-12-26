@@ -1,6 +1,7 @@
 #include "core/Volume.h"
 
 #include "core/EmdFile.h"
+#include "core/ScanFile.h"
 #include "core/Sequence.h"
 
 #include "oc_image.h"
@@ -59,7 +60,7 @@ QString VolumeRecord::describe() const
         said += QObject::tr("; each %1 mm a side").arg(side(0));
     else if (voxelMm > 0)
         said += QObject::tr("; each %1 x %2 x %3 mm").arg(side(0), side(1), side(2));
-    else if (files.size() == 1 && isEmdPath(files.first()))
+    else if ((files.size() == 1 && isEmdPath(files.first())) || (!files.isEmpty() && isScanFile(files.first())))
         said += QObject::tr("; the file does not say how large a voxel is");
     if (voxelMm <= 0 && !cubes())
         said += QObject::tr(", only that its sides are as 1 to %1 to %2").arg(voxelShape[1], 0, 'g', 4).arg(voxelShape[2], 0, 'g', 4);
@@ -181,7 +182,7 @@ QVector<QStringList> Volume::intoScans(const QStringList &paths, QString *why)
 {
     const QStringList files = sortIntoSequenceOrder(paths);
     const auto whole = [](const QString &file) {
-        if (isEmdPath(file) || file.endsWith(QStringLiteral(".bin"), Qt::CaseInsensitive))
+        if (isEmdPath(file) || isScanFile(file) || file.endsWith(QStringLiteral(".bin"), Qt::CaseInsensitive))
             return true;
         try {
             return cv::imcount(native(file)) > 1;
@@ -189,6 +190,22 @@ QVector<QStringList> Volume::intoScans(const QStringList &paths, QString *why)
             return false;       // reading it says what is wrong with it
         }
     };
+    // DICOM slices say themselves which of them belong together
+    if (files.size() > 1 && std::all_of(files.begin(), files.end(), isDicom)) {
+        QStringList series;
+        QVector<QStringList> scans;
+        for (const QString &file : files) {
+            const QString its = dicomSeries(file);
+            qsizetype at = series.indexOf(its);
+            if (at < 0) {
+                at = series.size();
+                series << its;
+                scans << QStringList();
+            }
+            scans[at] << file;
+        }
+        return scans;
+    }
     QStringList volumes, slices;
     for (const QString &file : files)
         (files.size() > 1 && whole(file) ? volumes : slices) << file;
@@ -267,6 +284,17 @@ Volume Volume::read(const QStringList &paths, QString *why)
             record.valueType = (held.isFloat ? QObject::tr("%1-bit float")
                                 : held.isSigned ? QObject::tr("%1-bit signed") : QObject::tr("%1-bit")).arg(held.bits);
             quantity = held.quantity;
+        } else if (std::any_of(files.begin(), files.end(), isScanFile)) {
+            ScanFile held;
+            const QString trouble = readScanFile(files, &held, [&] { volume.make(held.x, held.y, held.z, kindOf(held.depth)); },
+                [&](int z, const void *values) {
+                    const cv::Mat slice(held.y, held.x, held.depth, const_cast<void *>(values));
+                    volume.take(z, &slice);
+                });
+            if (!trouble.isEmpty())
+                return refuse(trouble);
+            volume.setVoxel(held.step[0] * held.millimeters, {1, held.step[1] / held.step[0], held.step[2] / held.step[0]});
+            record.valueType = held.valueType;
         } else if (files.size() == 1 && files.first().endsWith(QStringLiteral(".bin"), Qt::CaseInsensitive)) {
             QFile file(files.first());
             qint32 size[3] = {};

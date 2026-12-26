@@ -75,6 +75,7 @@ set(SURVIEW_UNIT_TESTS
     test_stereo_surface
     test_volume
     test_volume_series
+    test_scan_files
     test_volume_blocks
     test_volume_material
     test_stereo_match

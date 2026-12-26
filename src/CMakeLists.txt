@@ -113,6 +113,8 @@ add_library(surview_core STATIC
     core/TurnSearch.h
     core/EmdFile.cpp
     core/EmdFile.h
+    core/ScanFile.cpp
+    core/ScanFile.h
     core/Volume.cpp
     core/Volume.h
     core/VolumeBlocks.cpp
