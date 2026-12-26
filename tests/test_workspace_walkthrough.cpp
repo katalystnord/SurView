@@ -34,6 +34,7 @@
 #include "gui/FlipWindow.h"
 #include "gui/MainWindow.h"
 #include "gui/MarksWindow.h"
+#include "gui/ReliefWindow.h"
 #include "gui/VolumeWindow.h"
 #include "volume_scans.h"
 #include "mark_photos.h"
@@ -85,7 +86,15 @@
 #include <QTreeWidget>
 
 #include <QVTKOpenGLNativeWidget.h>
+#include <vtkActor2DCollection.h>
+#include <vtkActorCollection.h>
 #include <vtkAxis.h>
+#include <vtkCamera.h>
+#include <vtkDataSet.h>
+#include <vtkMapper.h>
+#include <vtkProperty.h>
+#include <vtkRenderer.h>
+#include <vtkTextActor.h>
 #include <vtkChartXY.h>
 #include <vtkFieldData.h>
 #include <vtkDoubleArray.h>
@@ -406,6 +415,7 @@ private slots:
     void the_log_can_be_narrowed_to_the_lines_that_mention_a_word();
     void the_log_can_be_copied_as_it_is_shown();
     void a_measured_field_can_be_switched_to_strain_from_the_screen();
+    void strain_is_shown_as_a_relief_that_cannot_be_taken_for_a_shape();
     void a_measured_field_can_be_shown_as_arrows_pointing_the_way_it_moved();
     void the_field_explanation_does_not_cover_the_field_it_explains();
     void the_colour_scale_is_clear_of_the_legend_the_bar_and_the_field();
@@ -3348,6 +3358,91 @@ void TestWorkspaceWalkthrough::with_a_wide_font_no_panel_is_cut_off_at_the_right
                                 .arg(area->window()->windowTitle())));
     }
     QVERIFY2(seen >= 4, qPrintable(QString::number(seen)));
+}
+
+void TestWorkspaceWalkthrough::strain_is_shown_as_a_relief_that_cannot_be_taken_for_a_shape()
+{
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QAction *show = actionLabelled(&window, QStringLiteral("Show Strain as a Relief…"));
+    QVERIFY(show && !show->isEnabled());
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    window.addTargetImages({fixture(QStringLiteral("shift_target.tif"))});
+    auto *viewport = window.findChild<ImageViewport *>();
+    controlLabelled<QSpinBox>(&window, QStringLiteral("Grid step"))->setValue(12);
+    actionLabelled(&window, QStringLiteral("Run Correlation"))->trigger();
+    QVERIFY(QTest::qWaitFor([&] { return viewport->hasField() && show->isEnabled(); }, 120000));
+
+    // On a map of displacement it says what it is for, and draws nothing.
+    show->trigger();
+    auto *relief = window.findChild<ReliefWindow *>();
+    QVERIFY(relief && QTest::qWaitForWindowExposed(relief));
+    QVERIFY(relief->relief().isEmpty());
+    const auto says = [&](const QString &text) {
+        for (auto *label : relief->findChildren<QLabel *>())
+            if (label->isVisible() && label->text().contains(text))
+                return true;
+        return false;
+    };
+    QVERIFY(says(QStringLiteral("Choose a map of strain in the main window")));
+    auto *choice = viewport->findChild<QComboBox *>();
+    chooseText(choice, fieldChannelName(FieldChannel::StrainXX));
+    QVERIFY(!relief->relief().isEmpty());
+    QVERIFY(says(QStringLiteral("NOT the shape")));
+    QVERIFY(says(QStringLiteral("Frame 1")));
+
+    // Everything the measured surface is drawn as, this is not.
+    vtkRenderer *drawn = relief->renderer();
+    QVERIFY(drawn->GetActiveCamera()->GetParallelProjection());
+    int lattices = 0;
+    vtkActorCollection *actors = drawn->GetActors();
+    actors->InitTraversal();
+    while (vtkActor *actor = actors->GetNextActor()) {
+        // the words are pictures of words, on one tile each
+        if (actor->GetMapper()->GetInputAsDataSet() && actor->GetMapper()->GetInputAsDataSet()->GetNumberOfCells() <= 2)
+            continue;
+        QVERIFY(!actor->GetTexture());
+        QVERIFY(!actor->GetProperty()->GetLighting());
+        lattices += actor->GetProperty()->GetRepresentation() == VTK_WIREFRAME;
+    }
+    QCOMPARE(lattices, 1);
+    // and how tall it is drawn stands in the picture itself
+    const auto words = [&] {
+        vtkActor2DCollection *all = drawn->GetActors2D();
+        all->InitTraversal();
+        while (vtkActor2D *one = all->GetNextActor2D())
+            if (auto *text = vtkTextActor::SafeDownCast(one))
+                return QString::fromUtf8(text->GetInput());
+        return QString();
+    };
+    QVERIFY(words().contains(reliefScale(relief->tallness())));
+    QVERIFY(words().contains(QStringLiteral("not a shape")));
+
+    // From above it lies as the map does: right is right, and down is down.
+    byVisibleText<QPushButton>(relief, QStringLiteral("From Above"))->click();
+    const auto onScreen = [&](double x, double y, double z) {
+        drawn->SetWorldPoint(x, -y, z, 1);
+        drawn->WorldToDisplay();
+        const double *p = drawn->GetDisplayPoint();
+        return QPointF(p[0], -p[1]);
+    };
+    const auto &points = window.lastResult().points;
+    const auto &from = points.first(), &to = points.last();
+    QVERIFY(onScreen(to.x, to.y, 0).x() > onScreen(from.x, from.y, 0).x() + 50);
+    QVERIFY(onScreen(to.x, to.y, 0).y() > onScreen(from.x, from.y, 0).y() + 50);
+    const QPointF moved = onScreen(from.x, from.y, 100) - onScreen(from.x, from.y, 0);
+    QVERIFY(std::hypot(moved.x(), moved.y()) < 0.1);
+
+    // Drawn taller, it says so; another map starts from a fit of its own.
+    auto *tall = relief->findChild<QDoubleSpinBox *>();
+    const double fits = tall->value();
+    tall->setValue(fits / 7);
+    QVERIFY2(words().contains(reliefScale(fits / 7)), qPrintable(QStringLiteral("%1: %2").arg(fits).arg(words())));
+    chooseText(choice, fieldChannelName(FieldChannel::StrainYY));
+    QVERIFY(words().contains(reliefScale(tall->value())));
+    QVERIFY(tall->value() != fits / 7);
 }
 
 void TestWorkspaceWalkthrough::separate_marks_are_drawn_against_force_and_come_back_with_the_project()

@@ -8,6 +8,7 @@
 #include "MarksWindow.h"
 #include "ComparisonWindow.h"
 #include "FlipWindow.h"
+#include "ReliefWindow.h"
 #include "SurfaceWindow.h"
 #include "ImageViewport.h"
 #include "PlotPanel.h"
@@ -536,6 +537,9 @@ void MainWindow::createActions()
     m_actSurface = new QAction(tr("Show the Surface in 3D…"), this);
     m_actSurface->setStatusTip(tr("Turn the surface two cameras measured, and look at it from any side"));
     connect(m_actSurface, &QAction::triggered, this, &MainWindow::showSurface);
+    m_actRelief = new QAction(tr("Show Strain as a Relief…"), this);
+    m_actRelief->setStatusTip(tr("The strain map as a graph that can be turned: the more strain, the taller"));
+    connect(m_actRelief, &QAction::triggered, this, &MainWindow::showRelief);
 
     // ⚑ Present from the first window, disabled and explaining itself, not
     // conjured once a synthetic example happens to be loaded. A capability that
@@ -655,6 +659,7 @@ void MainWindow::createMenus()
     analysisMenu->addSeparator();
     analysisMenu->addAction(m_actCompare);
     analysisMenu->addAction(m_actSurface);
+    analysisMenu->addAction(m_actRelief);
     analysisMenu->addAction(m_actFlip);
     analysisMenu->addSeparator();
     QAction *separate = analysisMenu->addAction(tr("Follow Separate Marks…"));
@@ -4481,9 +4486,32 @@ void MainWindow::updateFlip()
                            m_result.alignment);
 }
 
+void MainWindow::showRelief()
+{
+    if (!m_relief)
+        m_relief = new ReliefWindow(this);
+    m_relief->show();
+    updateRelief();
+    m_relief->raise();
+    m_relief->activateWindow();
+}
+
+void MainWindow::updateRelief()
+{
+    if (!m_relief || !m_relief->isVisible())
+        return;
+    if (!m_hasResult || m_displayedFrame < 0 || m_displayedFrame >= m_frames.size()) {
+        m_relief->clear();
+        return;
+    }
+    m_relief->showFrame(m_result, m_viewport->fieldChannel(),
+                        tr("Frame %1, %2").arg(m_displayedFrame + 1).arg(m_frames.at(m_displayedFrame).provenance.target.fileName));
+}
+
 void MainWindow::updateSurface()
 {
     updateFlip();
+    updateRelief();
     if (!m_surface || !m_surface->isVisible())
         return;
     if (!m_hasResult || !m_result.twoCameras.used || m_displayedFrame < 0 || m_displayedFrame >= m_frames.size()) {
@@ -4956,6 +4984,11 @@ void MainWindow::updateActionStates()
     m_actCompare->setEnabled(m_hasResult && answer.valid && !running);
     const bool surface = m_hasResult && m_result.twoCameras.used;
     m_actSurface->setEnabled(surface);
+    const bool strain = m_hasResult && m_result.hasStrain();
+    m_actRelief->setEnabled(strain);
+    m_actRelief->setToolTip(strain        ? tr("The strain map as a graph that can be turned: the more strain, the taller")
+                            : m_hasResult ? tr("Strain was not fitted in this frame")
+                                          : tr("Measure a frame first"));
     m_actFlip->setEnabled(m_hasResult && m_displayedFrame >= 0);
     m_actFlip->setToolTip(m_actFlip->isEnabled() ? tr("See the reference and the target one at a time")
                                                  : tr("Measure a frame first"));

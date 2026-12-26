@@ -1025,6 +1025,949 @@ Understood well enough to start, large enough to need their own care.
   matches with no complaint. SurView loads from files, which fill both, so it is
   not exposed today; anything rendering in memory is.
 
+- **One visual language for the kinds of picture we draw.** Settled for the three there are:
+  the flat map; the measured surface (a shaded solid with the photograph, in perspective,
+  axes in mm); and strain as a relief (below). Multi-view, if it comes, belongs to the second
+  kind. The rule underneath: a picture must not be able to be mistaken for a more
+  trustworthy picture than it is.
+
+- ~~**A pseudo-3D strain surface.**~~ DONE 2026-12-26 as *Analysis > Show Strain as a
+  Relief* (`core/Relief.h`, `gui/ReliefWindow`; manual chapter 10). ⚑ David's constraint:
+  it must look VERY DIFFERENT from the surface two cameras measure, because it is a
+  convincing likeness of a specimen that bulged. So it is an unshaded lattice, without a
+  photograph, in parallel projection, on blue; its axis is marked in strain; the scale is
+  written in the picture itself; and a test holds its words clear of "height", "surface",
+  "out-of-plane" and mm. Strain hardly larger than its expected error is drawn low.
+
+- ~~**A line probe.**~~ Built 2026-10-10: Line Probe on the toolbar.
+- **Image acquisition.** iCorrVision has a frame grabber and drives the
+  camera. Out of scope for now, noted because it is a real difference.
+- **Export styling.** pyALDIC has a preview tab for colour map, fonts and
+  colour bar before writing a figure.
+
+
+Where we already differ, and should keep differing: per-point reliability
+qualified in words on screen (VIC-2D reports a sigma, but no tool found
+states what its number cannot see); provenance recorded per image with a
+SHA-256 and carried into the exported file; nothing unmeasured written as
+zero anywhere; and native VTK export, which one of eleven tools reviewed had.
+
+
+## What others do better, and what to take from it
+
+Reviewed 2026-09-01, then properly on 2026-09-03. Split from the list
+above because the two point in opposite directions and were confusing to
+read interleaved: that one is what we do not have, this one is what other
+people do better than we do it. Findings live here; the work they imply is
+tracked under Now, Next and Big.
+
+⚑ **The most directly comparable tool belongs in this list and was not in it
+until 2026-09-03: OpenCorr's OWN GUI**, by the engine's authors (LI Rui, REN
+Haoqiang and Dr JIANG Zhenyu), now at GUI 3.0. Worth recording not because it
+unsettles anything - it does not, see below - but because a competitive review
+that omits the tool built on our own engine is an incomplete review. It is documented in the
+library we fork, in `7_Software_with_GUI.md`, which we had never read as
+competitive material. It is not rudimentary: 2D DIC single and multi-view,
+3D/stereo DIC with calibration file loading, DVC on multi-page TIFF and
+binary volumes, stereo reconstruction, strain, an ROI built from rectangles,
+ellipses and polygons with "+" and "-" for inclusion and exclusion, POI lists
+that round-trip through CSV, and subset and strain-subregion overlays for
+checking settings before a run. On stereo and volumetric it is AHEAD of us,
+which is worth saying plainly since those are two directions we want to go.
+
+What it is not, and this is where our own niche actually sits:
+
+- **Shareware, not open source.** Free for non-commercial use; the full-
+  function version requires emailing the authors from an institutional
+  address with your name, institution, research project, and your
+  supervisor's details if you are a graduate student. GUI 2.0 is the freely
+  downloadable one and has limited functions.
+
+  ⚑ **THE RELEASE PAGE APPEARS TO OFFER SOURCE, AND DOES NOT.** The
+  GUI_3.0 release lists "Source code (zip)" and "Source code (tar.gz)"
+  beside the download, which GitHub adds automatically to every release as
+  a snapshot of the repository at the tag, whether or not the author
+  uploaded anything. It is the LIBRARY, not the GUI. Verified rather than
+  assumed, 2026-09-03: that archive was downloaded and unpacked, and holds
+  302 files - the documentation, LICENSE, README, `examples/`, `gpu_lib/`,
+  `img/`, and a `src/` of 42 files every one of which is an `oc_*`
+  correlation source. Searching the whole archive for ImGui, ImPlot, a
+  `main.cpp`, window or render code, or file dialogs returns nothing. The
+  single genuinely uploaded asset is `OpenCorr.GUI_3.0.7z`, 13 MB, the
+  compiled Windows package. There is no separate GUI repository on the
+  account either; what is there are forks of `implot`, `implot3d` and
+  `portable-file-dialogs`, which are the dependencies such an application
+  needs, so it is possible to see what the GUI is built FROM and not what
+  it is built OF.
+
+  Recorded at this length because "GitHub says Source code" is exactly the
+  confusion the next person to look will hit, and the answer took a
+  download to establish beyond doubt.
+- **Windows only**, an .exe plus DLLs in one folder, and no mention of Linux
+  or macOS anywhere in its documentation.
+
+  ⚑ The REASON matters more than the fact. Dear ImGui, ImPlot and
+  portable-file-dialogs are all cross-platform: nothing in that stack
+  prevents a Linux build. The obstacle is only that the source is
+  unpublished, so a Linux build is something only their team can produce,
+  and they do not. Nobody else can port it, package it for a distribution,
+  patch it, or audit it. That, rather than the feature list, is where our
+  niche actually is: a gated Windows binary with no source is not adoptable
+  by a Linux-based lab or by anyone who has to show how a published number
+  was produced.
+- **CSV out.** No VTK-family export, so no path into ParaView or FreeCAD
+  without a conversion step of the user's own.
+- **No account of its own reliability** that we can find in its
+  documentation: no per-point noise floor or match conditioning, and nothing
+  stating what a given number cannot tell you.
+
+⚑ **THIS IS THE SAME PATTERN WE ALREADY DOCUMENTED, NOT A NEW FINDING**, and
+David's point on first reading it: it changes nothing about where SurView came
+from. `CLAUDE.md` has recorded the identical shape since the beginning, about
+the engine's GPU path - "closed-source (no CUDA source in the repo),
+Windows/NVIDIA-only ... binaries carry no verifiable license. SurView DIC
+treats it as unavailable - not something we can build, fix, or ship." The GUI
+is the second instance of that, not a surprise: closed source, Windows only,
+binary only, licence restrictive. Where the GPU path was one component
+distributed that way, the GUI is the whole application distributed that way.
+
+So this **justifies tenet 2 again rather than challenging it.** The tenet asks
+for a *cross-platform, ecosystem-native* GUI a working scientist *could
+adopt*, and "adopt" is the operative word: a gated Windows shareware binary
+with no source is not adoptable by a Linux lab, by anyone who has to show how
+a published number was produced, or by anyone who needs to fix it. On its own
+terms the tenet is straightforwardly correct.
+
+An earlier draft of this entry claimed the tenet's supporting sentence -
+"there are several good engines, but only rudimentary GUIs" - had been made
+wrong by this. That was an overstatement and is withdrawn. It reads as a
+statement about what is *usable*, which is what the rest of the tenet is
+about, and the GUI's own authors write that "its function and usage
+experience are far from perfect at the moment." Nothing here needs changing
+on David's side.
+
+⚑ **AND THERE ARE SPECIFIC THINGS IN IT WE SHOULD TAKE.** David's read on
+seeing its DVC screen, and he is right. Approved in full on 2026-09-03 and
+now tracked as work under Next, in "Borrowed from upstream's GUI"; what
+follows is the reasoning, kept here with the rest of the competitive
+assessment: the licence and the platform are one
+question, and whether the interface does good things is a separate one. It
+does. In rough order of what we would gain:
+
+1. **A permanent coordinate-system legend on screen.** Their DVC view carries
+   a small panel drawing O, X, Y and Z with each of the three planes colour
+   coded and an "Eye" arrow showing the viewing direction. We have an entire
+   section of `CLAUDE.md` about the y-down trap and a chapter of the manual
+   about the same thing, and our answer has been to get it right internally
+   and then explain it in prose. Theirs is better: a picture of the axes,
+   always visible, removes the ambiguity instead of describing it. Cheap, and
+   it would serve the 2D viewport today, not only a future 3D one.
+
+2. **Three linked orthogonal slices with a shared crosshair**, plus a "Show
+   intersections" switch. Generalised into its own entry under Next, because
+   their own tabs call this "Multi-view" against "Main view" and it is a
+   viewport mode rather than anything to do with volumes. X-Y at a chosen Z, Z-Y at a chosen X, X-Z at a
+   chosen Y, each with a slider, and green crosshairs marking the common
+   point in all three. This is the answer to "a volume renderer" in the
+   volumetric entry above, and a better first answer than a rendered volume:
+   slices are how people actually navigate tomography data, and it is far
+   less work than isosurfaces.
+
+3. ~~**An ROI built from additive and subtractive primitives.**~~ Built
+   2026-10-10, as two drop-down buttons rather than six. Six buttons:
+   +Rect, +Ellipse, +Polygon, -Rect, -Ellipse, -Polygon, with Clear and
+   Export. That is strictly more expressive than what we shipped on
+   2026-09-03 (one outer polygon plus polygon holes), and it makes a hole
+   the natural special case of subtraction rather than its own concept. Our
+   `RegionWithHoles2D` already models outer-minus-holes, so the gap is the
+   drawing UI and the shape variety, not the engine. Worth revisiting the
+   region model against this before building the 3D version.
+
+4. **A 3D region by drawing on one plane and bounding the third axis.**
+   "Plane to draw ROI: X-Y / Z-Y / X-Z" together with "Range in z-axis: 0 to
+   705 [voxel]". The volumetric entry above lists a 3D region as an open
+   problem; this is a concrete, buildable answer to it.
+
+5. **Draw the subset and the strain subregion on the image**, at the chosen
+   size, behind "Show subset" and "Show subregion" checkboxes. We do the
+   harder and arguably better thing already - we COUNT the neighbours a
+   subregion will actually hold and say so in words while the numbers are
+   being chosen - but "is this box big enough to contain distinct pattern"
+   is a visual question, and a drawn box answers it faster than any number.
+   Doing both would beat either.
+
+6. **A live readout under the cursor at all times**: "X = 489, Y = 382,
+   Z = 705; Grayvalue = 65". Ours reads out a measured point after a run;
+   theirs reads the raw image value always, which is what you want while
+   judging exposure, contrast and clipping before running anything.
+
+7. **Units on every numeric field**, [voxel], [pixel], [step], consistently.
+   We do this in places and not others.
+
+8. **A log with Copy and Filter**, not only auto-scroll. Both cheap, both
+   things a user of a long run actually reaches for.
+
+What we should NOT take: everything sits at one visual weight with no
+progressive disclosure, so there is no answer to "where do I start"; and
+there is no account of reliability anywhere in it. Their "ZNCC of reliable
+POIs >= 0.900" is a filter, not an uncertainty. Nothing states what a number
+cannot tell you. That remains ours.
+
+⚑ **It is also the best available reference for our own stereo and DVC work.**
+Written by the engine's authors, its feature set shows how the engine is
+meant to be driven for the modes we have not built: `7_Software_with_GUI.md`
+walks through the stereo workflow step by step, including the calibration
+file it loads and the primary-view convention, which is exactly the shape
+the stereo entry below has to match.
+
+
+### Screenshot pass, 2026-09-03
+
+David asked for the same treatment on the others, on the evidence available.
+What follows came from actually looking at pyALDIC's published screenshots and
+reading MatchID's own documentation. The commercial vendors gate their manuals
+and screenshots behind customer logins, so for those this is feature-level
+description rather than anything seen running, and it is marked as such.
+
+**pyALDIC** (open, and the strongest single find here):
+
+- ⚑ **It CLIPS a subset at a region boundary and correlates the valid pixels
+  only**, which it calls window splitting. Its screenshot draws the subsets
+  near a boundary, the boundary as a real curve, and a zoomed subset with its
+  pixels labelled "Valid" and "Masked". **This corrects something we had
+  written down as impossible**: the manual said a boundary's softness "is
+  unavoidable" and that "clipping the subset at the boundary would only
+  starve it." That was wrong and is now corrected. It is a genuine technique
+  with a genuine cost, not an impossibility.
+
+  Directly buildable: fork issue #14 already carries subset masking as a data
+  model on `Subset2D`, with phase 2 - making it actually affect the
+  correlation - deferred. This is the reason to finish it, and it is the real
+  third option beside the two the region work considered (exclude the point,
+  or count it and report). It matters most at a hole, where the pixels
+  outside are background that does not move with the specimen.
+- **Displacement drawn as vector arrows over the magnitude field.** We have no
+  vector view at all: displacement is offered as magnitude, u, or v, each a
+  separate scalar map. Direction is immediately legible from arrows and is
+  not legible from any scalar map, and a rotation or a shear reads instantly
+  in a quiver plot.
+- **Four channels shown at once**, in one figure, rather than switched between
+  with a selector. Another instance of the multi-panel viewport entry above,
+  with a third kind of content: not two views and not three slices, but the
+  channels of one field side by side.
+- **A ground-truth comparison presented in-app**: measured against stated,
+  side by side, on a SHARED colour scale, with the RMSE in each panel's own
+  title. We ship six synthetic sets with an exactly known answer and a
+  `ground_truth.json` beside them, and we check them in the test suite - but
+  a user who opens one of those examples is shown none of it. The data is
+  already there.
+
+**MatchID** (documentation only, not seen running):
+
+- ⚑ **It reports SPATIAL resolution as a quantity, not only displacement
+  resolution.** These are two different things that trade directly against
+  each other - a larger subset resolves displacement more finely and resolves
+  spatial detail more coarsely - and we report only the first, as the noise
+  floor. This is exactly the shape of the "two questions, never one score"
+  argument we already make about the noise floor and the conditioning, one
+  level up, and we are currently making the mistake we warn about. Chapter 14
+  of the manual discusses the trade qualitatively without naming spatial
+  resolution as a reportable number.
+- A **performance module** doing a "convergence study of signal versus noise
+  performance according to user settings": a systematic sweep of what the
+  settings do to the result, where our live speckle estimate answers a single
+  point of that space.
+- An **image quality assessment module** as a step of its own, before
+  correlation.
+- **Temperature import**, so a thermal field can be brought in alongside the
+  measurement. Independent commercial confirmation that the second-modality
+  registration entry above is a real need and not only ours.
+- An **FEA validation module** comparing measurement against simulation. Our
+  entire `.vtu` rationale is that loop, and we do the export half only.
+- **Batch mode** across 2D, stereo and calibration.
+
+⚑ **AND A CORRECTION TO WHAT WE CLAIMED ABOUT OURSELVES.** The upstream-GUI
+notes above end by saying an account of reliability "remains ours." Against
+upstream's GUI that holds. Against the commercial field it does not: MatchID
+sells specifically on metrology, listing confidence margins, resolution
+quantification, error evaluation and noise assessment. What is genuinely
+ours is narrower and should be stated narrowly - being open, cross-platform
+and licence-clean, and the specific practice of printing beside every number
+the sentence saying what it cannot tell you. Not caring about metrology.
+Nobody has a monopoly on that.
+
+
+⚑ **THIS REVIEW IS A FEATURE COMPARISON, NOT AN INTERACTION ONE, AND THAT IS
+A GAP IN OUR OWN METHOD.** David asked on 2026-09-03 whether the commercial
+tools had been looked at the way upstream's GUI just was. They have not. The
+asymmetry is worth stating plainly, because it is about how we reviewed and
+not about what we found:
+
+- **Upstream's OpenCorr GUI** got a full interaction pass, and six adoptable
+  items came out of it. That happened because a screenshot of it running was
+  put in front of us, not because it was reviewed more diligently.
+- **Calibration** is the one area where a real interaction pass WAS done, in
+  the 2026-07-17 review of eleven GUIs, and it produced exactly this kind of
+  finding: live numeric pose coaching with variance thresholds and
+  colour-coded pass or fail (GOM/ZEISS), a visual coverage heat map
+  (MatchID), and drag-to-exclude an outlier on a live reprojection-error
+  chart (MATLAB Stereo Camera Calibrator and DuoDIC, described then as the
+  strongest single calibration screen found anywhere in the review). Those
+  are recorded in `CLAUDE.md` and still unbuilt.
+- **Everything else** across VIC-2D, MatchID, GOM Correlate and LaVision
+  DaVis was compared on CAPABILITY only: what they have that we lack. How
+  their screens actually work, what they show beside a number, what they do
+  while a run is in progress, how they get a novice to a first result - none
+  of that was studied.
+
+Two honest constraints on fixing it. We do not own any of the four commercial
+tools and cannot run them, so the evidence would be vendor manuals, published
+screenshots, training and webinar recordings, and screenshots inside papers:
+real, but weaker than a running application. The open tools are the opposite
+case and the better first target precisely because we CAN drive them - Ncorr
+in MATLAB, pyALDIC and iCorrVision in Python, and upstream's own GUI 2.0,
+which is freely downloadable with limited functions.
+
+Worth doing, and worth doing on the runnable ones first. The calibration
+findings above are the proof that this kind of pass yields concrete work
+rather than impressions.
+
+
+## Waiting on a decision
+
+Open questions that are David's rather than the author's, each one already
+researched to the point where the choice is the only thing left. The detail
+lives where the finding does; this is the list, so none of them has to be
+rediscovered. Raised 2026-09-14, out of the first cross-validation run.
+
+**1. ~~The grid row and column that can never be measured.~~** Decided
+2026-10-09 (option 1, inset pinned by a test, with our own wording for the
+second kind) and done the same day. The verified mechanism is under *Test and
+tooling debt*.
+
+- The grid now starts at subset radius + 2 and ends at width - 3 - radius
+  (`kGridMarginBefore`, `kGridMarginAfter` in `core/PoiGrid.h`).
+  ⚑ **Plus 2, not the plus 1 written down here as option 1**, found by the
+  case written for it: at radius + 1 a point's outermost sample sits exactly
+  on the interpolator's limit with no room at all, and the top point failed on
+  a frame that does not move in y, because the solver's own iterate wandered a
+  few thousandths of a pixel outward. `tests/test_grid_margin.cpp` asks the
+  engine on an exact +0.5 and -0.5 px translation that every inset point
+  solves both ways, so the copied margin cannot drift from it unseen.
+- Where the specimen's movement carries a subset past the edge anyway, the
+  readout and the run report say "the specimen carried this subset past the
+  edge of the image" instead of the engine's "subset out of image bounds, or
+  invalid initial guess" (`subsetCarriedPastTheEdge()`), judged by the room on
+  each side against the estimated movement, so a refusal in the middle of the
+  image still keeps the engine's words.
+- ⚑ **Four engine-backed cases had been leaning on the defect.** Each needs
+  some points to fail and checks that it got them, and every failure they ever
+  saw was in the unmeasurable edge row and column; two of their comments
+  credited "one iteration against a strict threshold", which once the grid was
+  fixed failed nothing at all. They run on
+  `tests/fixtures/shift_target_occluded.tif` now: the shift target with a
+  48 x 48 block painted flat, a failure that is real and stated.
+
+**2. ~~The engine pin is two commits behind the checkout.~~** Decided and done
+2026-09-28 (`989e00c`): the pin moved to `90c4ea2`, which also brings in
+upstream's RegionFit example fix, and `tools/run-tests.sh` passed in full
+against it. Kept here so the numbering of the other two does not change.
+
+**3. ~~The other half of the cross-validation is still not done.~~** Done
+2026-10-01, as an internal check. What is reported here is SurView against the
+published reference answers: on the 24 synthetic frames and the 11 DIC
+Challenge Sample 3 frames, 0.0016 to 0.0050 px RMS per component on every frame
+and under 0.01 px at the 95th percentile, recovered points included.
+`tools/measure/` writes the field as a table for checks of this kind. The one
+finding that is ours to act on is the next item.
+
+**4. ~~A subset in clipped background is reported as solved.~~** Decided
+2026-10-09: the remedy is the region of interest, not a rule about the
+answers. Found by the same check: on the real tension specimen without holes,
+five points in glare off the background, their subsets 99.6 per cent at 255,
+converge with a correlation of 0.96 to 1.00 and a displacement of zero.
+
+- ⚑ **No rule about the answers catches this reliably, because the answers
+  look like measurements.** An outlier test against the neighbours has none to
+  compare with; one against the whole field sees a reading of zero, which a
+  tension specimen also produces at its fixed grip; a sparseness rule removes
+  isolated points whatever isolates them, and the same image holds two genuine
+  stationary measurements on the dark background (sigma 0.16 px) that any such
+  rule would take with the glare. Background, grips and glare each fool the
+  correlation in their own way, and leaving them out covers all of them at
+  once.
+- **So a field measured with no region says so** (done 2026-10-09), beside the
+  field, in the run report and on the Run button: "No region was drawn, so the
+  whole image was measured, including anything in it that is not the
+  specimen. Use Define ROI to measure only the specimen."
+  (`wholeImageMeasuredNote()`, pinned by
+  `a_field_measured_without_a_region_says_it_covers_the_whole_image`).
+- What a region cannot settle, glare ON the specimen, is under *Next*.
+
+**5. Drawing the ground the alignment set aside.** DONE 2026-12-24
+(`groundMarks()`): every patch set aside has a cross on the picture, and the
+farthest is given in figures. The fit sets aside its own noise tail too, a few
+hundredths of a pixel off, and nothing says from where on ground has moved, so
+there is no cutoff: the cross's size says how far off, full at 1 px. Not
+relative to the farthest, as first planned, which would mark perfectly still
+ground as boldly as ground that moved.
+
+**6. Creep under hanging weights, over weeks or months.** David, 2026-12-24: an
+important use. There is one camera that may be set up anew each time, a load
+that does not change, and images far apart in time. What serves it: separate
+sessions on marked ground, the patches of ground that moved marked, frame times
+from the files, a logarithmic time axis in days. Since 2026-12-24 also
+time counted from when the weight was hung, one hung mass for the whole test,
+and a camera that tilted found from the ground and corrected. What does not, yet: two cameras must keep the calibration they
+have, since a disturbed pair cannot be aligned on ground.
+
+Markers and warping, raised by David 2026-12-24 for tests taken far apart.
+Measured the same day on simulated photographs (720 x 560 px, all of it flat
+speckled ground, no lens distortion, perspective fit on, second-order subsets):
+
+- The alignment there is held: 0.006 px at worst over the picture for a camera
+  tilted by up to 60 degrees, turned by up to 180, or 0.45 times as large, and
+  under uneven light; 0.017 px with half the speckle stained over; 0.025 px
+  when blurred by 1.5 px.
+- Four coded markers alone (ArUco, 54 px) gave 0.01 to 0.46 px, and staining
+  left one or none of them readable, and one alone was 6 to 55 px out across
+  the picture, where the speckle still held.
+- ⚑ Warping the photograph to fit and then measuring on it made every
+  comparison worse, by about a tenth to more than twice. So warp to LOOK, never to
+  measure: *Flip Between Photographs*, built 2026-12-24 (`core/PhotoLook.h`).
+
+What markers are for, then: ground that carries no speckle, and telling
+specimens apart. **Both built 2026-12-24**: PatternFab prints them, `core/CodeMarkers.h`
+reads them, manual chapter 14. And a scale from their printed size (`core/MarkerScale.h`),
+from corners taken where the edges cross: as the detector reads corners, blur made
+every marker 0.4 to 2.5 per cent too small with nothing to show it. Not tried: ground that is a narrow strip,
+or that lies in another plane than the specimen, which no flat fit can put right.
+
+**7. What the engine reviews of 2026-12-24 left.** Two reviews, together the
+whole engine. The first found thirteen faults and the second about twenty, in
+the file, feature and volume code; the tests are the fork's
+`solver_edges_smoke_test.cpp`, `board_reading_smoke_test.cpp` and
+`files_and_volumes_smoke_test.cpp`. The steps that existed in several copies
+(sampling the target subset, the bounds check, the neighbor search with its
+plane fit, the fundamental matrix) are one each now, held by
+`shared_steps_smoke_test.cpp`.
+
+Left alone on purpose:
+
+- FFTCC2D hands back a point it cannot place with zncc 0, since a failure code
+  would have the solver after it refuse points it can solve.
+- `setImages()` without `prepare()` measures the old target: upstream's design.
+- The 2D solvers read a reference subset at the whole pixel a point falls in and
+  warp the target from the point itself, so a point between pixels is wrong by
+  the fraction. SurView hands them whole pixels only. ICGN3D1 had the same and
+  is fixed, since nobody rounds for it.
+
+Not settled:
+
+- SIFT3D's blur does not take account of voxels that are longer one way than
+  another; what upstream meant is not clear. Its descriptor rounds toward zero
+  where it should round down.
+- The spline is less exact in the outermost pixels of an image.
+- `.cine` rows padded to a multiple of four bytes: no sample file to test on.
+
+## Now
+
+Small, well understood, and each one changes what a person sees the next
+time they open the application. Days rather than weeks. Nothing here needs
+a design pass first.
+
+- **Borrowed from upstream's GUI, smallest first.** David approved the whole
+  list on 2026-09-03. The competitive section above says why each one is
+  better than what we do; this is the commitment to do them. Five of the six
+  are small. The first three are DONE (2026-09-03 and 2026-09-08); units on
+  every numeric field and Copy and Filter on the log are DONE too (2026-10-07).
+
+  1. ~~**A permanent coordinate-frame legend in the viewport.**~~ DONE
+     2026-09-03. A small panel
+     drawing the axes with their directions, always visible. We have a
+     section of `CLAUDE.md` and a chapter of the manual devoted to the y-down
+     trap, and our answer so far has been to get it right internally and
+     explain it in prose. A picture of the axes removes the ambiguity instead
+     of describing it, and it serves the 2D viewport today. Small, and the
+     best ratio of value to work on this list.
+  2. ~~**Draw the subset and the strain subregion at their chosen size**,
+     behind their own switches, over the reference image.~~ DONE 2026-09-08.
+     ⚑ IN ADDITION to
+     counting the neighbours a subregion will hold, which we already do and
+     they do not: the count is the rigorous answer and the drawn box is the
+     fast one, and "is this big enough to contain distinct pattern" is a
+     visual question. Neither replaces the other. The panel now states the
+     count at all times rather than only when it is too small.
+  3. ~~**A live readout of the raw image value under the cursor**, before and
+     independent of any run.~~ DONE 2026-09-08. Ours reports a measured point after a
+     correlation; this reports what the camera recorded, which is what a
+     person wants while judging exposure, contrast and clipping. Pairs with
+     the clipping figures the Record panel already computes.
+  4. ~~**Units on every numeric field**, consistently.~~ DONE 2026-10-07.
+     Every numeric control on the Analysis panel carries a unit, a symbol or
+     a counted noun inside the box ("zncc < 0.70", "20 rounds", "1
+     iteration"), and `every_number_on_the_analysis_panel_says_what_it_
+     counts_or_measures` walks them all, so a new control cannot arrive bare.
+  5. ~~**Copy and Filter on the log**~~ DONE 2026-10-07. A filter field
+     above the log (case-insensitive, stated as "N of M lines" while it
+     narrows) and a Copy button that copies what is shown. ⚑ Found on the
+     way: the log silently kept only its last 1000 lines, and the lines a long
+     sequence loses first are the settings it was measured under. It keeps
+     every line now.
+
+
+- ~~**The plot's axis titles are clipped in a short Plot panel.**~~ DONE
+  2026-10-10. The y title runs along the axis, so its length has the plot's
+  height to fit in, and in a short panel it read "acement magnitude (me", cut
+  at both ends. Measured by VTK's own text renderer at the window's DPI, it
+  now falls back to its unit when it does not fit, and the note above the
+  chart names the quantity in full. ⚑ Two wrong turns worth not repeating:
+  sizing the chart's borders from the text changed nothing, because VTK
+  already widens them for labels and titles, so that was taken back out; and
+  the size has to be the widget's, since the render window still reports its
+  previous size at the moment of a resize.
+
+- ~~**The axes legend covers the lowest labels of the colour scale**~~ DONE
+  2026-10-10. The scale stood at fixed fractions of the viewport, the corner
+  the legend owns, and the image fit knew about neither. `placeScaleBar()` in
+  `core/ViewFit.h` puts it in the right-hand column between the field bar and
+  the legend, or beside the legend when that column is too short, and the
+  picture is fitted to its left. In a viewport narrower than the scale it is
+  hidden, and the field bar still states the range in words.
+  ⚑ Found on the way: a legend wider than the viewport has a NEGATIVE left
+  edge, which the first version took for "no legend" and put the scale under.
+  Also in narrow viewports: the selector now gives way (its text elided, the
+  full name on its tooltip) instead of clipping the row to "Showir", "D" and
+  "Arrc", and the legend's caption wraps narrower instead of losing the first
+  letter of every line. Pinned down to a 320 px viewport; below about 250 px
+  the row still collides, which no usable field view reaches.
+
+  What is deliberately NOT on this list, from the same review: their flat
+  single-weight control layout, which answers nothing about where to start,
+  and the absence of any reliability account. Those stay ours.
+
+## Next
+
+Things that change a measurement, or that everything after them depends on.
+Understood well enough to start, large enough to need their own care.
+
+- **Field export, version 1** (`docs/specs/field-export-v1.md`, approved
+  2026-12-23), so GridForge can set a CalculiX prediction beside a measured
+  field. Every part is additive to today's files. In order:
+
+  1. ~~**The settings as values a program can read**, and how far each strain
+     fit reached.~~ DONE 2026-12-23. ⚑ Found on the way: the panel, the
+     subregion drawing and the strain gauge length counted points exactly on
+     the subregion radius, which the engine never uses. At the defaults that
+     was 81 points and an 83 px gauge stated for 69 and 73. The strains were
+     never affected, only what was said about them.
+  2. ~~**Export Sequence**: one file per frame plus a `.pvd`, each frame with its
+     time where one is known.~~ DONE 2026-12-23. The time comes from the date
+     taken in the image files, the file names, a frame rate or an interval.
+     Left open: `.cine` timestamps, which need `.cine` import first, and the
+     Plot panel, which still draws its curves against the frame number.
+  3. ~~**A physical scale** from the known length, and **named landmarks**.~~
+     DONE 2026-12-23, under *Scale and landmarks* on the Analysis panel. Left
+     open: typing a pixel size directly, for a calibrated lens or a microscope,
+     and reading displacements in mm on screen.
+  4. ~~**A force for each frame**, from the TenSense test record or typed.~~
+     DONE 2026-12-23: from a record by image or by time, typed, or pasted from a
+     spreadsheet. The reference image has one too (`reference_force_N`), since a
+     preloaded specimen's movement is counted from the preload. Left open: finding the offset between the machine's clock and
+     the camera's from an event both saw. Curves are plotted against time or
+     force since 2026-12-24, time also on a logarithmic axis and in the
+     unit that suits the test.
+     Joining by image is tested against TenSense's spec only, until TenSense
+     captures frames and writes such a record.
+
+- **Glare on the specimen itself.** Left over from decision 4. The first step
+  is DONE (2026-10-10): every point carries the share of its reference subset
+  at the darkest or brightest value the image holds (`core/Clipping.h`),
+  stated in the point readout (a warning above one half), counted among the
+  solved in the run report and on its own map, "Clipped share of subset",
+  drawn on a fixed 0 to 100 per cent scale so a clean specimen does not look
+  like glare everywhere, and written to the `.vtu` and the CSV.
+  ⚑ Judged against the image's OWN extremes, not the type's: the test
+  fixtures paint their glare at 250, so a rule judging against 255 finds none.
+  **Decided 2026-10-10: flagged, not refused.** David asked instead for a
+  number for the view and the problem areas highlighted, which became the
+  Cautions switch (`core/Cautions.h`, done the same day): every caution this
+  application states about a measured point, marked over whichever map is
+  shown and counted over the whole field or what is in view. ⚑ A COUNT, never
+  a confidence: nothing here converts to a probability that a point is right.
+  The question it replaced was whether a mostly clipped subset should be
+  refused, with a reason of its own. On the glare fixtures five or six edge
+  points (depending on the iteration limit) are mostly glare and still solve; on the tension example the glare subsets
+  sit at 87 per cent or more and the specimen's at about 10 per cent or less.
+
+- **Learned from the rest of the field, 2026-09-03.** The reasoning and
+  sources are in the screenshot pass above; this is the commitment to act on
+  it. Ordered by what it changes about the measurement, not by size. The
+  fourth thing from that pass, showing measured against known for the shipped
+  examples, was the smallest and is DONE (2026-09-08): Analysis > Compare with
+  the Known Answer, three panels on one shared colour scale.
+
+  1. ⚑ **Masked subsets at a boundary or a hole.** Correlate a straddling
+     subset on its valid pixels only, instead of on a full subset that
+     reaches into territory the region deliberately excluded. pyALDIC does
+     this and calls it window splitting; we had written it down in the manual
+     as impossible, which was wrong and is now corrected there.
+
+     This is the third option the region work never considered. It had two:
+     exclude a point whose subset reaches a hole, or count it and report it,
+     and we chose to report because applying a stricter rule at a hole than
+     at the outer boundary would be an unexplainable difference. Masking
+     dissolves that dilemma - the subset simply stops using pixels that are
+     not specimen, at both boundaries equally, and the count we currently
+     report becomes a count of points that were CORRECTED rather than a
+     caveat about points that were not.
+
+     Buildable rather than speculative: fork issue #14 already carries subset
+     masking as a data model on `Subset2D`, with phase 2, making it affect
+     the correlation, deferred at the time because it needed cross-cutting
+     work in the correlation kernel. This is the reason to finish it. It
+     matters most at a hole, where the excluded pixels are background that
+     does not move with the specimen at all and therefore drag the answer
+     toward zero.
+
+     Needs its own honest accounting: a masked subset has fewer pixels, so
+     its noise floor is genuinely worse than a full one's, and that has to
+     show up in the reliability figures rather than being hidden by the
+     repair. A point measured on half a subset is not as good as a point
+     measured on a whole one, and it should not claim to be.
+
+     **Scoped 2026-10-11** with a prototype in the fork, measured against the
+     exact answers. Beside a 40 px hole, unmasked points within 4 px of its
+     edge are wrong by 0.69 px on average while correlating above 0.9; masked
+     with the edge pulled in 2 px, by 0.008 px, the same as far from the hole.
+     About six to nine sessions, mostly in the fork's ICGN paths, the
+     reliability figures and a masked starting guess. David's decisions so
+     far: mask **at cuts only** for now (the outer boundary keeps today's
+     behaviour, and the screen says so); **on** by default, as a run setting
+     on the Analysis panel whose default the Settings window shows; edge
+     pulled in **2 px**; a point is refused below **25 per cent** of its
+     subset still valid, with every point's share in the readout, the exports
+     and the run report. The floor was measured before it was chosen, on 432
+     runs (six synthetic sets, nine kinds of cut, two subset sizes) plus the
+     perforated real example: the error grows steadily as the share falls,
+     with no cliff above about 15 per cent, and a 50 per cent floor would
+     refuse the row of points nearest every ordinary hole, which measure at
+     about three times the far-field error. Because there is no cliff the
+     floor is a trade, so it is adjustable: a run setting on the Analysis
+     panel beside the masking switch, its default shown in the Settings
+     window like every other.
+
+     **DONE 2026-10-11** on the `masked-subsets` branches of SurView and the
+     fork (fork issue #19), merged to main. **Both follow-ons DONE the same
+     night** on the `masked-follow-ons` branch (SurView) and `masked-solvers`
+     (fork): IC-LM, Newton-Raphson and Simplex mask instead of refusing, and
+     a re-anchored frame's cuts are carried with the specimen by an affine
+     fit to the banked displacement around each edge (`core/CarriedCuts.h`),
+     pulled back the same 2 px. Building the carried case exposed two older defects in
+     re-anchoring itself, both fixed there: every followed point was measured
+     at its truncated position, and a re-anchored frame reported strain since
+     the last re-anchor. See CLAUDE.md, *A subset beside a cut*.
+
+  2. ~~⚑ **Report SPATIAL resolution, not only displacement resolution.**~~
+     DONE 2026-10-07, `core/SpatialResolution.h`. The Analysis panel and the
+     run report state the length a displacement is averaged over (the subset,
+     2r + 1) and the virtual strain gauge (the lattice span the strain fit
+     uses, plus one subset), each beside the controls that decide it, and
+     Chapter 14 of the manual names both. ⚑ Stated as lengths AVERAGED OVER,
+     never as a resolved feature size: the Star 1 measurement under *Test and
+     tooling debt* puts the 90 per cent amplitude point near four subsets, so
+     "33 px resolution" would claim what the instrument does not deliver.
+     Written into the `.vtu` and `.csv` provenance as well (2026-10-08), so a
+     file read outside the application states both halves of the trade.
+     MatchID reports both. They are different quantities that trade directly
+     against each other - a larger subset resolves displacement more finely
+     and spatial detail more coarsely - and we report only the noise floor,
+     which is the displacement half. Reporting one of a trading pair is
+     exactly the failure our own "two questions, never one score" argument
+     warns about, one level up, and we are currently committing it.
+
+     Wants: a stated spatial resolution derived from the subset size and
+     step, shown beside the noise floor and in the run report, with the same
+     treatment every other number here gets - a sentence saying what it is
+     not. And Chapter 14 of the manual, which today discusses the trade
+     qualitatively without naming spatial resolution as a number a reader
+     could be told, should name it.
+
+  3. ~~**Displacement as vector arrows over the field.**~~ DONE 2026-10-08,
+     `core/DisplacementArrows.h`: an Arrows switch beside the channel
+     selector, arrows only at measured points, thinned by whole grid steps
+     as the grid closes on screen, drawn to a scale the bar states. Found by
+     screenshot on the way: the arrow note grew the bar back over the field,
+     and "0.83 times their true length" did not read; both are cases now. We offer magnitude, u
+     and v as three separate scalar maps, and direction is legible from none
+     of them. A quiver overlay makes a rotation or a shear obvious at a
+     glance. Needs the usual care: arrows only where a point was measured,
+     never a zero-length arrow standing in for a rejected point, and a
+     density that thins with zoom rather than turning the field black.
+
+
+  Considered from the same pass and NOT taken now, recorded so the decision
+  is visible rather than forgotten: a settings sweep in the manner of
+  MatchID's convergence study, where our live speckle estimate answers one
+  point of that space; an image-quality assessment as a step of its own
+  before correlation, most of which the Record panel already computes and
+  does not present as a verdict; batch mode; and comparison against an FEA
+  result, which is the other half of the loop our `.vtu` export exists to
+  serve and which is probably better done in ParaView than reimplemented
+  here.
+
+- ~~**An ROI of additive and subtractive primitives.**~~ DONE 2026-10-10.
+  A region is an ordered list of rectangles, ellipses and polygons, each added
+  or cut, applied as paint is (David's choice): the last shape containing a
+  pixel decides, so an island can stand inside a hole (`core/Roi.h`). Add to
+  Region and Cut from Region on the toolbar, shapes numbered in the project,
+  Remove Shape for the selected one, every handle draggable (a box resizes
+  about its opposite corner). The engine judges membership shape by shape
+  (`regionInsideTest()`), including the fork's new `Ellipse2D`. Old projects
+  open as "+ polygon, then a cut per hole"; the file format is version 2.
+  ⚑ Found on the way: the engine-free mirror used for drawing, overlays and
+  the speckle estimate dropped the right and bottom edge of every polygon
+  while the run kept them, and the speckle estimate ignored holes entirely.
+  Both fixed, and a case now holds the mirror to the engine at every pixel.
+  Also found: QRect::normalized() shifts an inverted box by a pixel each side.
+
+  The original entry: Rectangle, ellipse and
+  polygon, each in a plus and a minus form, as upstream's GUI offers them.
+  Strictly more expressive than the outer polygon plus polygon holes shipped
+  on 2026-09-03, and it makes a hole the natural special case of subtraction
+  rather than a concept of its own.
+
+  Sized out of Now deliberately: it revisits a region model that is days old
+  and already carries tests, serialisation, a drawing mode and an engine
+  boundary built against it. Worth doing before the 3D region in the
+  volumetric entry, so that one generalises a good model rather than a narrow
+  one, and before masked subsets above, which will want to ask the same
+  boundary a more detailed question.
+
+- **An optional multi-panel viewport, with linked panning and a shared
+  crosshair.** David's, 2026-09-03, on seeing that upstream's own GUI labels
+  its three-orthogonal-slice screen "Multi-view" against "Main view": those
+  are tabs on one viewport, not a feature of volumetric data. The same
+  abstraction serves every case we have or want:
+
+  | case | the panels are |
+  |---|---|
+  | 2D DIC, today | reference against target |
+  | Stereo, roadmap | view 1 against view 2, and N views after that |
+  | Volumetric DVC, roadmap | the X-Y, Z-Y and X-Z slices |
+
+  ⚑ **It earns its place on the 2D tool we already have, before either of
+  those lands.** A reference and a target side by side, panning and zooming
+  together, is how a person actually sees what went wrong on a hard frame:
+  lighting that shifted, a specimen that moved out of plane, a region that
+  decorrelated, a highlight that crossed the pattern. Today those can only be
+  inferred from a field full of holes, or found by flicking between two
+  images in the project tree and trying to remember what the last one looked
+  like.
+
+  **Optional, and a tab rather than a replacement.** A single large panel is
+  the right default for placing a region or reading a point, and the multi
+  panel view is for comparing. Upstream gets this right by making it a
+  toggle, and it is worth copying as a toggle rather than as a layout.
+
+  ⚑ **One thing we could do in it that they cannot, and it falls out of
+  having measured the field.** In a reference-against-target pair, a crosshair
+  at the same PIXEL in both panels is not the same material point: the point
+  moved, which is the entire subject of the measurement. Because the
+  displacement at that point is known, the crosshair can instead follow the
+  MATERIAL point - reference position in the left panel, reference plus
+  measured displacement in the right - so the two crosshairs sit on the same
+  piece of specimen rather than the same coordinate. Where the point was
+  rejected there is no displacement to follow, and the honest behaviour is to
+  say so rather than to leave the right-hand crosshair at the unmoved
+  coordinate, which would quietly assert a displacement of zero (Chapter 3 of
+  the manual, one interaction further out).
+
+  Shares its whole shape with the N-view project model recorded under stereo
+  below: panels are a list, not a left and a right.
+
+- **A reference and target photographed in SEPARATE sessions.** BUILT
+  2026-10-12 to 2026-10-16: the switch, ground, the known length, the report
+  and both files, and manual chapter 14. What is left is at the end of this
+  entry. The text below is the reasoning it was built from. Before it, the run
+  refused a target whose pixel dimensions differed from the reference: "They
+  must describe the same pixel grid." That is right for a fixed rig, where a
+  size change means somebody altered the setup mid-test, and wrong for anything
+  photographed twice by hand.
+
+  The size check is the lesser half. Two sessions differ in scale, rotation and
+  perspective, and the first pass is an integer-pixel translation estimator that
+  cannot bridge any of it. What is needed is a coarse GLOBAL pre-alignment
+  before correlation: estimate a similarity or homography between the two
+  photographs, warp, then solve as usual. The fork already has the pieces --
+  `SIFT2D`, `FeatureAffine2D` and `ransacAffineFit` do exactly that step for
+  another purpose -- and printed fiducials would make it robust rather than
+  merely likely.
+
+  Unblocks the recovered-strip direction below, and hand-held or phone capture
+  generally.
+
+  **Scoped 2026-10-12**, with a spike measured against an exact answer: a static
+  rig with a specimen disc on it, the specimen deformed by a known uniform E, the
+  target camera moved by a scale of 1.07, 3.5 degrees and a shift, into an image
+  of a different size (280 x 240 against 240 x 200). SIFT matches, a RANSAC
+  similarity fit, ICGN seeded from the fit on the ORIGINAL images, and each
+  measured position mapped back through the fit. ⚑ **No image is resampled at
+  any step**: the camera move is applied to coordinates, never to pixels, which
+  is what keeps tenet 10 intact.
+
+  | alignment fitted on | camera recovered | E recovered (truth +0.0120 +0.0040 +0.0020 -0.0050) | displacement error |
+  |---|---|---|---|
+  | the stationary rig only | 1.07001, 3.4998 deg | +0.01199 +0.00399 +0.00201 -0.00500 | 0.030 px |
+  | everything (rig dominates) | 1.07000, 3.5017 deg | +0.01200 +0.00402 +0.00198 -0.00499 | 0.039 px |
+  | the specimen only | 1.07304, 3.4434 deg | +0.00913 +0.00300 +0.00300 -0.00780 | 1.50 px |
+
+  ⚑ **THE TRAP, and it is exactly the size theory says.** Fitted on the specimen
+  alone, the similarity absorbs the specimen's own rigid motion, its rotation
+  (E12 - E21) / 2, and its isotropic dilatation (E11 + E22) / 2 = 0.0035. The
+  rotation is harmless (not strain; the symmetric shear survives at 0.003), but
+  the dilatation is a real strain, lost while every point still reads
+  plausibly. A known length on screen restores that one number. A homography
+  fitted on the specimen would absorb every uniform strain, which is why it waits.
+
+  **Decided 2026-10-12 (David):**
+
+  - **Alignment from marked stationary ground by default** (rig, fixture,
+    fiducials), where nothing is lost. **Where there is none** (the recovered
+    strip), fitted on the specimen, with the screen, the report and both files
+    stating that rigid motion and uniform dilatation are not measured, **unless a
+    known length** (a scale bar, two fiducials) restores the dilatation.
+  - **Similarity first; homography later**, and then only when fitted on ground.
+
+  What it takes, about five to eight sessions:
+
+  - Fork: an alignment class in the fork's own idiom (SIFT2D matches, RANSAC
+    similarity, then sub-pixel refinement by correlating points on the ground,
+    since the 0.030 px above is the fit's own translation error passing straight
+    into displacement while leaving strain untouched).
+  - SurView: the alignment arithmetic engine-free in `core/` (seed from the fit,
+    map back, compose), the dimension refusal relaxed only when alignment is on,
+    an Analysis panel section, a way to mark the ground (a region kind beside
+    add and cut), the known-length input, and the alignment residual reported
+    as part of the reliability account. Committed fixtures rendered like the
+    spike, the manual, a walkthrough.
+  - First version pair by pair: each target aligned to the reference on its
+    own, reference updating off while aligned.
+
+  **Built 2026-10-15, the engine and the run (no screen yet):**
+
+  - Fork `SessionAlignment2D` (`fcaabee`): SIFT on the ground, a RANSAC
+    similarity, then ICGN on a grid of subsets lying wholly on the ground and a
+    reweighted least-squares fit. 0.0012 px worst anywhere on the image, against
+    0.033 px for RANSAC alone. With no ground, the reweighting removes a specimen
+    that is a minority of the picture; one that is most of it, or that slid 9 px,
+    is only got right with the ground marked, and the engine test says so.
+    `SIFT2D` no longer aborts on a featureless image.
+  - `CorrelationSettings::separateSessions`, with `CorrelationRunner::setGround()`
+    for the stationary ground: the size refusal is lifted
+    for that run only, every point starts from the camera move instead of FFTCC,
+    and every answer is carried back into the reference frame before strain.
+    `CorrelationResult::alignment` records what it was fitted on and how well,
+    and `alignmentLimitation()` states what a fit on the specimen did not measure.
+    On the committed `session_*` fixtures: displacement within 0.01 px and every
+    strain term within 3e-4 on ground. On the specimen, both normal strains fall
+    short by the same 0.0040, which is the dilatation as the fit's points sample
+    it (0.0035 exactly only from points spread evenly in every direction).
+  - **The switch, 2026-10-15:** "Reference and target from separate sessions",
+    first in the Analysis panel's Reference section, saved with the project and
+    listed in the Settings window. Off, a target of another size is refused at
+    import, and the warning names the switch and the section it is in (it used to
+    say only "1 does not match the reference"). On, the project tree stops
+    marking the target, Run is offered, and re-anchoring is greyed with the
+    reason beside it; a sequence asked for both is refused before any frame.
+  - **Ground, 2026-10-15:** a third kind of shape beside add and cut, drawn from
+    Mark Ground on the toolbar (a fixed-support sign) and in its own blue. It is
+    no part of the region measured and takes no part in the region's order: it
+    adds nothing, cuts nothing, does not move when the region is dragged, is not
+    carried with a re-anchored frame, and survives auto-detect. It lives in the
+    same list as the other shapes so it is drawn, numbered, adjusted, removed and
+    saved by the same means, and the run fits the camera move on it through
+    `groundOf()`, so a sequence carries it to every frame by the region's own
+    route. The tool is live only with the switch on and says which switch while
+    it is not, on its tooltip and on the status line (a greyed tool's tooltip is
+    not shown everywhere: found by screenshot). The switch's note says what the
+    move is fitted on and names the tool; ground marked with the switch off is
+    listed "not used" first on its line, since the end of a line is what the dock
+    elides. Project files are version 3, because a version 2 SurView would read
+    ground as an addition and measure the bench.
+  - **The report and both files, 2026-10-16.** Every frame's report says what
+    the target was aligned on, naming the ground shapes by size as they were
+    when the run started, the fitted move, the match counts, and that positions
+    and displacements are in the reference image's pixels with the camera move
+    taken out. The `.vtu` carries the same as `session_alignment` and the CSV as
+    a `session alignment:` header line, both stated as "none" for an ordinary
+    run, so a file that never mentions alignment cannot be mistaken for one that
+    did.
+  - **The known length, 2026-10-16.** Mark Known Length, in the Mark Ground
+    menu: two clicks on the ends of a length that did not change between the
+    sessions (a scale bar, two fiducials). Where no ground is marked, the fork's
+    `SessionAlignment2D::setKnownLength()` (`455450c`) correlates both ends on
+    the target and takes the camera's scale from the ratio of the two lengths,
+    fitting only the turn and the shift on the specimen. On the session
+    fixture every strain term then comes back within 3e-4, the dilatation the
+    specimen fit otherwise loses included; only the rigid motion is still taken
+    for the camera, and the limitation says exactly that. The report gives the
+    length in both images, the poorer end's correlation, and what each 0.01 px
+    of error at an end does to the dilatation. With ground marked it is listed
+    and reported as not used. An end that does not correlate refuses the run,
+    naming the end and the tool. Saved in the region, so project files are
+    version 4.
+  - ⚑ **Found on the way: a separate-sessions sequence of more than one target
+    stopped at frame 2**, telling the reader to turn off reference updating that
+    was already off. A sequence hands every frame after the first the points as
+    followed from the frame before, and a run across sessions rightly refuses a
+    followed point. Every case had used a single target. Each frame is now
+    measured from the grid, which with the reference never re-anchored is where
+    the followed points were anyway.
+  - **The manual, 2026-10-16:** chapter 14, "A reference and a target from
+    separate sessions", with a figure of a run aligned on ground; the
+    on-screen table and the glossary name the switch, the ground and the known
+    length. And a section in CLAUDE.md for whoever changes the code next.
+  - **Ground over the specimen, 2026-10-17.** Said in two ways, because
+    either can happen without the other. While drawing, the project tree
+    counts the ground pixels inside the region measured ("Ground inside region:
+    2601 px"), and a known length with an end inside it ("Known
+    length: an end is in the region"); the run report and both files say the
+    same. After a run on ground, the report names every ground subset the
+    fit left out, how far from the fit each was found against the kept ones'
+    rms, and the farthest by position: on the session fixture with a box of
+    ground on the disc, 8 subsets at 1.36 to 1.59 px against 0.0018 px rms.
+    Fork `9bbae4d` reports every refinement subset for this.
+    ⚑ Ground narrower than one subset holds no refinement subset at all.
+    Found by writing the walkthrough, then by screenshot: such ground was
+    refused only after a run, as "only 0 of 0 subsets correlated". Now the
+    tree counts, on the alignment's own lattice, the subsets the ground can
+    hold ("Ground fits 0 of 6 subsets needed"), following the subset radius
+    and grid step, and the refusal says what a ground subset is and how big.
+    And the status bar no longer outlives a failed run ("aligning the two
+    sessions - 0 of 1 points", a one-step stage counted as points).
+  - **A camera that also tilted, 2026-10-17.** "Camera tilted between the
+    sessions (perspective)", beneath the sessions switch, saved with the
+    project (version 5). Fork `0dd4f37` fits a homography on the ground, its
+    refinement with second-order subsets (first-order ones moved the fit by
+    0.021 px under a 5 % tilt; 0.0017 px now). On ground only, refused
+    without. The report gives the scale as a range across the region and the
+    homography itself, and cautions a first-order run (on the tilted
+    fixture, 0.024 px off on average against 0.005 px at second order).
+    Unasked, every run on ground fits the homography as a check and states
+    how far it departs from the similarity: 0.0005 px on the level fixture,
+    about 7 px on the tilted one. A committed tilted fixture,
+    `session_tilted_target.tif`, from the same generator.
+    ⚑ Found on the way: a project holding only ground or a known length,
+    with nothing added, reopened as nothing, since opening restored the region
+    only when it was VALID. Ground and a known length each need no region.
+  - Still open: nothing of the plan.
+
+  ⚑ **Found by the spike, an engine trap:** `SIFT2D` reads an image's
+  `cv_mat`, and an `Image2D` built in memory with only `eg_mat` filled gets zero
+  matches with no complaint. SurView loads from files, which fill both, so it is
+  not exposed today; anything rendering in memory is.
+
 - **One visual language for the kinds of picture we will be drawing.** By the time the entries
   above land there will be four views that all look three-dimensional and mean
   quite different things: today's flat 2D field; the pseudo-3D surface, where

@@ -88,6 +88,7 @@ add_library(surview_core STATIC
     core/RoiDetect.h
     core/SpeckleQuality.h
     core/SubsetOverlay.cpp
+    core/Relief.cpp
     core/SurfaceShape.cpp
     core/SurfaceShape.h
     core/SubsetOverlay.h
@@ -170,6 +171,8 @@ add_library(surview_gui STATIC
     gui/FieldView.cpp
     gui/FlipWindow.cpp
     gui/FlipWindow.h
+    gui/ReliefWindow.cpp
+    gui/ReliefWindow.h
     gui/SurfaceWindow.cpp
     gui/SurfaceWindow.h
     gui/FieldView.h

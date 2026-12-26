@@ -1166,6 +1166,9 @@ panel. Manual chapter 19.
 solid, the photograph on it, perspective and axes in mm belong to a MEASURED
 shape, and no other picture may have them.
 
+- ⚑ **Strain as a relief** (`core/Relief.h`, `gui/ReliefWindow`, 2026-12-26) is a graph and has none
+  of those four: a lattice on blue, in parallel projection, its scale written in the picture. Never
+  call it a surface or a height.
 - ⚑ **A cell is drawn only where all four corners were measured**, unlike the
   exported file: a lost corner has no place to be drawn at.
 - ⚑ **Enlarging leaves the average movement as it is**, or a specimen that was

@@ -40,6 +40,7 @@ class VolumeWindow;
 class MarksWindow;
 class ComparisonWindow;
 class SurfaceWindow;
+class ReliefWindow;
 class FlipWindow;
 class CollapsibleSection;
 class QPushButton;
@@ -593,6 +594,10 @@ private:
     MarksWindow *m_marks = nullptr;
     ComparisonWindow *m_comparison = nullptr;
     SurfaceWindow *m_surface = nullptr;
+    ReliefWindow *m_relief = nullptr;
+    QAction *m_actRelief = nullptr;
+    void showRelief();
+    void updateRelief();
     // The reference and the target of the frame on screen, one over the other.
     void updateFlip();
     FlipWindow *m_flipWindow = nullptr;
