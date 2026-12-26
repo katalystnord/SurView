@@ -58,6 +58,15 @@ jobs:
           git clone --filter=blob:none "${{ steps.pin.outputs.remote }}" OpenCorr
           git -C OpenCorr checkout --detach "${{ steps.pin.outputs.sha }}"
 
+      - name: Check that the version is the same everywhere
+        # The package, the citation and the manual each state one, and a tag does too.
+        run: |
+          cd SurView
+          v="$(sed -n 's/^project(SurView VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          grep -qx "version: \"$v\"" CITATION.cff
+          grep -qx "VERSION = \"$v\"" tools/manual/build.py
+          case "$GITHUB_REF" in refs/tags/v*) [ "$GITHUB_REF_NAME" = "v$v" ] ;; esac
+
       - name: Build the AppImage
         run: SurView/tools/make-appimage.sh --release --opencorr "$PWD/OpenCorr"
 
@@ -94,7 +103,8 @@ jobs:
         run: |
           set -euo pipefail
           cd SurView
-          tag="${GITHUB_REF_NAME}"
+          # The version the package itself states, never the branch it was built from.
+          tag="v$(sed -n 's/^project(SurView VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
           notes=$(cat <<NOTES
           SurView DIC $tag, as a single-file AppImage for x86_64 Linux.
 
@@ -110,5 +120,5 @@ jobs:
           NOTES
           )
           gh release create "$tag" dist/SurView-*-x86_64.AppImage \
-            --draft --title "SurView DIC $tag" --notes "$notes" \
+            --draft --target "$GITHUB_SHA" --title "SurView DIC $tag" --notes "$notes" \
             || gh release upload "$tag" dist/SurView-*-x86_64.AppImage --clobber

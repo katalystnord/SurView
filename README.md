@@ -52,11 +52,21 @@ would attribute measurements to an engine that did not make them.
 
 ## Status
 
-Working, and narrow. Import a reference image and a sequence of targets, draw or
-auto-detect a region of interest, run the correlation, step through the measured
-frames reading displacement, strain and per-point reliability, and export the
-series as numbered `.vtu` files with a `.pvd` for ParaView or FreeCAD. Linux, Qt6, VTK 9.5,
-CMake >= 3.21.
+It measures, on photographs you import:
+
+- **With one camera**: displacement and strain over a series of photographs, in pixels.
+- **With two cameras**, calibrated in SurView on a printed board: shape, movement in all three
+  directions, and strain of the surface, in millimeters.
+- **Inside a specimen**, from two CT scans or a series of them: movement and strain in the volume.
+- **Separate marks**: dots, code markers and patches of pattern, with one camera or two.
+
+Every point comes with how far off it may be. Results leave as `.vtu` for ParaView or
+FreeCAD and as `.csv`, with where they came from in the file. The
+[manual](https://katalystnord.github.io/SurView/manual/) says what each figure means and
+what it cannot tell. Two cameras, CT series and separate marks have been checked against
+simulated and published data, not yet in a laboratory of ours.
+
+Linux only so far. Qt 6, VTK 9.5 and CMake 3.21 or newer to build it.
 
 Run the tests - both SurView's and the pinned engine's - with:
 
