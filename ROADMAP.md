@@ -1377,7 +1377,10 @@ as a backlog with everything in it.
   | beside air | 1.81 | 0.037 |
   | beside a holder that stands still | 1.95, 48 of 63 lost | 0.051, none lost |
 
-- **Multi-view 3D from ONE camera, for slow or static tests.** David's, and the
+- **Multi-view 3D from ONE camera, for slow or static tests. BEGUN 2026-12-26**: the design is
+  `docs/specs/one-camera-3d-design.md`, and its first part, where the camera stood and where a
+  point is, is `core/ViewNetwork.h`: on made-up numbers 0.003 mm from eight photographs at 700 mm. ⚑ The
+  matching alone would claim to be 3.4 times surer than it is. David's, and the
   qualifier is the whole idea: stereo needs two synchronised cameras only
   because the specimen is moving. Take the motion away and synchronisation stops
   mattering, so one camera moved to several positions and fired sequentially

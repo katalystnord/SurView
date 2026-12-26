@@ -26,6 +26,8 @@ add_library(surview_core STATIC
     core/StereoRunner.cpp
     core/StereoRunner.h
     core/StereoSurface.cpp
+    core/ViewNetwork.cpp
+    core/ViewNetwork.h
     core/TwoCameras.cpp
     core/TwoCameras.h
     core/StereoSurface.h

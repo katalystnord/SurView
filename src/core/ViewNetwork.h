@@ -1,0 +1,61 @@
+#pragma once
+
+#include "core/StereoSurface.h"
+
+#include <QSize>
+#include <QVector>
+
+#include <array>
+
+// One camera carried around something that stands still: where it stood for every photograph, from a
+// board of known size that is in all of them (docs/specs/one-camera-3d-design.md). No engine, no
+// photographs and no window: places in pictures go in.
+//
+// ⚑ EVERYTHING IS IN THE BOARD'S FRAME, in mm. What moves against the board has moved, and a
+// board that was moved cannot be told from that.
+
+struct BoardView
+{
+    QVector<int> dots;          // which of the board's
+    QVector<QPointF> places;    // where, px, in the same order
+};
+
+// One point of the specimen in one photograph. A point belongs to one state: the same
+// spot of the material later is another point, or its movement would be taken for an error.
+struct Sight
+{
+    int view = 0;
+    int point = 0;
+    QPointF place;              // px
+    double sigma = 0.02;        // px, how sure
+};
+
+struct ViewPlace
+{
+    // A point p of the board's frame is at R(turn) * p + shift of the camera's. Radians and mm.
+    std::array<double, 3> turn{}, shift{};
+    double error = 0.0;         // px, rms over the board's dots
+    double sightError = 0.0;    // px, rms over the specimen's points; 0 without any
+
+    std::array<double, 3> camera() const;       // where it stood, mm
+};
+
+struct ViewNetwork
+{
+    QString problem;            // why there is none; empty when there is
+    CameraNumbers camera, cameraUncertainty;
+    QVector<ViewPlace> views;
+    double dotSigma = 0.0;      // px, how sure a dot is, found from how they fit
+    QVector<SpacePoint> points; // the specimen's, as solved for with the rest, with all that is
+                                // uncertain in them: the matching, the places and the lens
+
+    bool isValid() const { return problem.isEmpty() && !views.isEmpty(); }
+};
+
+// `board` holds the place of every dot, mm.
+ViewNetwork solveViews(const QVector<std::array<double, 3>> &board, QSize picture, const QVector<BoardView> &views,
+                       const QVector<Sight> &sights = {});
+
+// Where a point is that these photographs show, all of the same point. Its uncertainty is that of
+// the matching alone. Not measured with fewer than two.
+SpacePoint locate(const ViewNetwork &network, const QVector<Sight> &sights);

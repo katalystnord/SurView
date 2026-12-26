@@ -73,6 +73,7 @@ set(SURVIEW_UNIT_TESTS
     test_stereo_calibration
     test_calibration_file
     test_stereo_surface
+    test_view_network
     test_volume
     test_volume_series
     test_scan_files
