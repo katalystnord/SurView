@@ -1,5 +1,6 @@
 #include "core/CarriedCamera.h"
 
+#include "core/CodeMarkers.h"
 #include "core/PoiGrid.h"
 #include "core/RoiDetect.h"
 #include "core/Sequence.h"
@@ -132,7 +133,7 @@ QString boardNote(const CalibrationBoard &board)
 QString carriedCameraLimitation()
 {
     return QObject::tr("Everything is measured against the board: if it was moved between two states, that looks the same as a "
-                       "specimen that moved.");
+                       "specimen that moved. Two code markers fixed beside it tell them apart.");
 }
 
 QString driftStatement(const StateDrift &drift)
@@ -147,6 +148,36 @@ QString driftStatement(const StateDrift &drift)
                : QObject::tr("it stood still, sure to %1 along x, y and z").arg(three(drift.sigma));
 }
 
+QString boardStatement(const BoardStill &board)
+{
+    const auto listed = [](const QVector<int> &numbers) {
+        QVector<CodeMarker> all(numbers.size());
+        for (int i = 0; i < numbers.size(); i++)
+            all[i].number = numbers.at(i);
+        return numbers.size() == 1 ? QObject::tr("marker %1").arg(markerNumbers(all)) : QObject::tr("markers %1").arg(markerNumbers(all));
+    };
+    const QString still = listed(board.numbers(false)), went = listed(board.numbers(true));
+    const QString far = QString::number(board.largest(), 'f', 3), sure = QString::number(board.sure(), 'f', 3);
+    switch (board.verdict) {
+    case BoardStill::Unknown:
+        break;
+    case BoardStill::Stood: {
+        const QString text = QObject::tr("The board stood where it did in the first state, as %1 beside it shows, sure to %2 mm.").arg(still, sure);
+        return board.numbers(true).isEmpty() ? text : text + QLatin1Char(' ') + QObject::tr("What did move is %1.").arg(went);
+    }
+    case BoardStill::Moved:
+        return QObject::tr("THE BOARD WAS MOVED since the first state: seen from it, %1 went by up to %2 mm, sure to %3. That is in "
+                           "every movement of this state.").arg(went, far, sure);
+    case BoardStill::BoardOrMarker:
+        return board.markers.size() == 1
+                   ? QObject::tr("THE BOARD WAS MOVED since the first state, or %1 was: by %2 mm, sure to %3. One marker does not tell "
+                                 "which. If it was the board, that is in every movement of this state.").arg(went, far, sure)
+                   : QObject::tr("Since the first state %1 were moved, by up to %2 mm and not as one. Whether the board was moved as "
+                                 "well cannot be told.").arg(went, far);
+    }
+    return QObject::tr("No code marker beside the board was seen well enough in both states to tell whether it was moved.");
+}
+
 QStringList carriedCameraReport(const CorrelationResult &result)
 {
     const TwoCameraRecord &one = result.twoCameras;
@@ -157,6 +188,8 @@ QStringList carriedCameraReport(const CorrelationResult &result)
                          "board, whose dots fit to %3 px or better.")
                  .arg(counted(one.referencePhotographs), counted(one.photographs)).arg(one.boardError, 0, 'f', 3);
     lines << carriedCameraLimitation();
+    if (!one.board.isEmpty())
+        lines << one.board;
     if (!one.referenceDrift.isEmpty())
         lines << QObject::tr("While the first state was photographed, %1.").arg(one.referenceDrift);
     if (!one.drift.isEmpty())
@@ -229,6 +262,8 @@ void CarriedRunner::run()
         }
         if (state.problem.isEmpty())
             record.drift = driftStatement(seen.drifts.at(i + 1));
+        if (state.problem.isEmpty())
+            record.board = boardStatement(seen.boardStill.at(i + 1));
         record.moved = seen.drifts.first().isMovement() || seen.drifts.at(i + 1).isMovement();
         result.secondsElapsed = each;
         emit frameFinished(i, result);

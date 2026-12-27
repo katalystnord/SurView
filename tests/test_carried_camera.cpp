@@ -5,7 +5,7 @@
 // NEGATIVE CHECKS (2026-12-27), nine, each red: one state only from a folder of folders; states or
 // photographs as the disk lists them; any reference image let through; a state of two photographs let
 // through; photographs left out not said; a movement while photographing not explained; an old version
-// number on the project; the measured check lengths not kept.
+// number on the project; the measured check lengths not kept. What is said of a moved board came the same day.
 #include "core/CarriedCamera.h"
 #include "core/Project.h"
 #include "core/TwoCameras.h"
@@ -96,6 +96,30 @@ private slots:
         QVERIFY(!d.isMovement() && driftStatement(d).contains("stood still, sure to 0.0010"));
         d.by[1] = -0.0031;
         QVERIFY(d.isMovement() && driftStatement(d).contains("MOVED by 0.0020, -0.0031"));
+    }
+
+    void a_board_that_was_moved_is_said_and_who_saw_it()
+    {
+        BoardStill b;
+        QVERIFY(boardStatement(b).contains("No code marker"));
+        b.markers = {{3, 0.004, 0.002, false}, {7, 0.31, 0.003, true}};
+        b.verdict = BoardStill::Stood;
+        QVERIFY2(boardStatement(b).contains("as marker 3 beside it shows, sure to 0.002 mm") && boardStatement(b).contains("What did move is marker 7"),
+                 qPrintable(boardStatement(b)));
+        b.markers[0].moved = true;
+        b.verdict = BoardStill::Moved;
+        QVERIFY2(boardStatement(b).contains("THE BOARD WAS MOVED since the first state: seen from it, markers 3 and 7 went by up to 0.310 mm, sure to 0.002"),
+                 qPrintable(boardStatement(b)));
+        b.verdict = BoardStill::BoardOrMarker;
+        QVERIFY(boardStatement(b).contains("cannot be told"));
+        b.markers.removeFirst();
+        QVERIFY(boardStatement(b).contains("or marker 7 was: by 0.310 mm"));
+
+        CorrelationResult result;
+        result.converged = 1;
+        result.twoCameras.used = result.twoCameras.carried = true;
+        result.twoCameras.board = boardStatement(b);
+        QVERIFY(twoCameraReport(result).contains(boardStatement(b)));
     }
 
     void the_report_speaks_of_one_camera_and_of_the_photographs_left_out()

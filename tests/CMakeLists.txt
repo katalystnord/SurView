@@ -74,6 +74,7 @@ set(SURVIEW_UNIT_TESTS
     test_calibration_file
     test_stereo_surface
     test_view_network
+    test_board_still
     test_one_camera
     test_carried_camera
     test_volume

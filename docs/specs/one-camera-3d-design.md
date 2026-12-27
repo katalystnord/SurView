@@ -61,8 +61,10 @@ There is no calibration to do first: the board, seen from every place, calibrate
    places each time, at 430 mm: 0.001 mm along the surface and 0.002 mm toward the camera.
 3. **Done 2026-12-27.** The check that the specimen stood still (`driftOver()`): a steady movement through a state is
    solved for with where the camera stood by the board alone, 0.100 mm found as 0.100. ⚑ The first place taken again helps
-   (a third surer sideways) but is not needed, so nothing asks for it. That the *board* stood still needs a second mark
-   beside it: not built.
+   (a third surer sideways) but is not needed, so nothing asks for it. That the *board* stood still is
+   told by code markers beside it (`core/BoardStill.h`): seen from the board, they lie where they lay or they do not. A
+   board knocked by 0.100 mm was found as 0.101, on simulated photographs. ⚑ Told, never corrected for. ⚑ A marker on the board or
+   within the region says the wrong thing and is left out.
 4. **Done 2026-12-27.** The project (version 9), the screen, the files and manual chapter 22 (`core/CarriedCamera.h`).
 5. A curved specimen seen from all round, where no photograph shows every point: several reference
    photographs, joined through the points they share. After the rest works.

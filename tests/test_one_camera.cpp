@@ -7,7 +7,7 @@
 // the specimen's axes; a state of two photographs let through. Not checked by itself: that the first
 // guess takes in how far the specimen moved, since here it moved little.
 // And three more, each red: a later state that fails stops the run; the drift given along the board's
-// axes; any drift at all called a movement.
+// axes; any drift at all called a movement. And one: a marker stuck to the board speaks for it.
 #include "core/OneCamera.h"
 #include "view_photos.h"
 
@@ -97,6 +97,8 @@ private slots:
     void initTestCase()
     {
         m_job.board = board();
+        // On the table below and above the board, each a little turned; and one stuck to the board itself.
+        m_before.markers = {{3, {32, 46, 428}, {0.05, 0.1, 0.4}}, {7, {66, -48, 436}, {-0.08, 0.05, -0.2}}};
         m_after = m_before;
         m_after.specimen.stretchY = 0.004;
         m_after.specimen.middle += cv::Vec3d(0.10, -0.22, 0.15);
@@ -172,6 +174,47 @@ private slots:
             cv::projectPoints(std::vector<cv::Vec3d>{was, is}, cv::Vec3d(), cv::Vec3d(), kCamera, kLens, at);
             QVERIFY(std::hypot(p.left.x() - m_job.points.at(i).x() - (at[1].x - at[0].x), p.left.y() - m_job.points.at(i).y() - (at[1].y - at[0].y)) < 0.05);
         }
+    }
+
+    void a_board_that_was_moved_is_told_by_the_markers_beside_it()
+    {
+        QCOMPARE(m_result.boardStill.size(), 2);
+        QCOMPARE(m_result.boardStill.at(0).verdict, BoardStill::Unknown);
+        const BoardStill stood = m_result.boardStill.at(1);
+        qInfo("%d markers, the farthest %.4f mm, sure to %.4f", int(stood.markers.size()), stood.largest(), stood.sure());
+        QCOMPARE(stood.verdict, BoardStill::Stood);
+        QCOMPARE(stood.numbers(false), QVector<int>({3, 7}));
+
+        // Knocked by a tenth of a millimeter, specimen untouched. A third marker is stuck to the board and goes
+        // along: it must not speak for it.
+        OneCameraJob job = m_job;
+        job.points = m_job.points.mid(300, 200);
+        Scene before = m_before;
+        const auto stuck = [](const Scene &s) {
+            cv::Vec3d turn;
+            cv::Rodrigues(s.boardTurn, turn);
+            return Marker{11, s.boardTurn * cv::Vec3d(72, 24, 0) + s.boardAt, turn, 9.0};
+        };
+        before.markers.push_back(stuck(before));
+        Scene knocked = m_before;
+        knocked.boardAt += cv::Vec3d(0.08, 0.06, 0);
+        knocked.markers.push_back(stuck(knocked));
+        job.states = {photographs(before, "knock_before", 0), photographs(knocked, "knock_after", 2)};
+        const OneCameraResult r = measureOneCamera(job);
+        QVERIFY2(r.problem.isEmpty(), qPrintable(r.problem));
+        const BoardStill gone = r.boardStill.at(1);
+        for (const MarkerAgainstBoard &m : gone.markers)
+            qInfo("marker %d: %.4f mm, sure to %.4f", m.marker, m.by, m.sigma);
+        QCOMPARE(gone.verdict, BoardStill::Moved);
+        QCOMPARE(gone.numbers(true), QVector<int>({3, 7}));
+        QVERIFY(std::fabs(gone.largest() - 0.1) < 0.03);
+        // and the specimen, which nobody touched, seems to have moved: the reason for all this
+        double seems = 0;
+        for (const StereoMovement &p : r.states.first().points)
+            if (p.isMeasured())
+                seems = std::max(seems, std::hypot(p.movement.x, p.movement.y, p.movement.z));
+        qInfo("the specimen seems to have moved by %.3f mm", seems);
+        QVERIFY(seems > 0.08);
     }
 
     // Settling under its weight while the camera was carried around, and of one state in between nothing

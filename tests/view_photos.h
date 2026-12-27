@@ -3,6 +3,8 @@
 #include "core/CalibrationBoard.h"
 #include "stereo_photos.h"
 
+#include <opencv2/objdetect/aruco_detector.hpp>
+
 // One camera carried around a specimen with a calibration board beside it. As in stereo_photos.h
 // every sample of a picture follows its own ray, so the answer is exact.
 namespace view_photos {
@@ -66,9 +68,19 @@ inline Place place(double side, double up, double away = 430)
     return p;
 }
 
+// A code marker with its white border, on what the board stands on. Not carried along with the board.
+struct Marker
+{
+    int number = 1;
+    cv::Vec3d at;               // its middle
+    cv::Vec3d turn;
+    double side = 12.0;         // mm, the black square's
+};
+
 struct Scene
 {
     stereo_photos::Surface specimen;
+    std::vector<Marker> markers;
     // Of the board: a place on it is at boardTurn * place + boardAt.
     cv::Matx33d boardTurn;
     cv::Vec3d boardAt{14, -26, 432};
@@ -132,6 +144,31 @@ struct Studio
         cv::Mat fine, under, photo;
         cv::remap(dots, under, boardAt, cv::noArray(), cv::INTER_LINEAR, cv::BORDER_CONSTANT, 90);
         cv::remap(pattern, fine, specimenAt, cv::noArray(), cv::INTER_LINEAR, cv::BORDER_CONSTANT, 0);
+        for (const Marker &m : scene.markers) {
+            cv::Mat bits, drawing(400, 400, CV_8U, cv::Scalar(235)), on;
+            cv::aruco::generateImageMarker(cv::aruco::getPredefinedDictionary(cv::aruco::DICT_4X4_250), m.number, 6, bits);
+            cv::resize(bits, bits, cv::Size(300, 300), 0, 0, cv::INTER_NEAREST);
+            cv::max(bits, 20, bits);
+            cv::min(bits, 235, bits);
+            bits.copyTo(drawing(cv::Rect(50, 50, 300, 300)));
+            cv::Matx33d turn;
+            cv::Rodrigues(m.turn, turn);
+            const cv::Matx33d toMarker = turn.t();
+            const cv::Vec3d stoodM = toMarker * (stood - m.at);
+            const double px = 300 / m.side;
+            cv::Mat where(rays.size(), CV_32FC2);
+            cv::parallel_for_(cv::Range(0, rays.rows), [&](const cv::Range &rows) {
+                for (int y = rows.start; y < rows.end; y++)
+                    for (int x = 0; x < rays.cols; x++) {
+                        const cv::Vec2d ray = rays.at<cv::Vec2d>(y, x);
+                        const cv::Vec3d along = toMarker * (back * cv::Vec3d(ray[0], ray[1], 1));
+                        const cv::Vec3d there = stoodM - stoodM[2] / along[2] * along;
+                        where.at<cv::Point2f>(y, x) = {float(there[0] * px + 199.5), float(there[1] * px + 199.5)};
+                    }
+            });
+            cv::remap(drawing, on, where, cv::noArray(), cv::INTER_LINEAR, cv::BORDER_CONSTANT, 0);
+            on.copyTo(under, on > 0);
+        }
         under.copyTo(fine, fine == 0);
         fine.convertTo(fine, CV_32F, 170.0 / 255.0, 35.0);
         cv::resize(fine, photo, kPhoto, 0, 0, cv::INTER_AREA);

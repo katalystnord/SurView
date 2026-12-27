@@ -1382,8 +1382,8 @@ as a backlog with everything in it.
 
 - **Multi-view 3D from ONE camera, for slow or static tests. BUILT 2026-12-27**: the design is
   `docs/specs/one-camera-3d-design.md`, and it measures, on screen and into the files, since
-  2026-12-27 (`core/CarriedCamera.h`), on simulated photographs only. Left: a curved specimen seen from all
-  round, and telling a moved board from a moved specimen by a second mark beside it. ⚑ The
+  2026-12-27 (`core/CarriedCamera.h`), on simulated photographs only. Code markers beside the board tell a
+  moved board from a moved specimen. Left: a curved specimen seen from all round. ⚑ The
   matching alone would claim to be 3.4 times surer than it is. David's, and the
   qualifier is the whole idea: stereo needs two synchronised cameras only
   because the specimen is moving. Take the motion away and synchronisation stops

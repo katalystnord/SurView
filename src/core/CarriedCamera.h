@@ -44,6 +44,9 @@ QString carriedCameraLimitation();
 // How far it moved while it was photographed, and how sure that is.
 QString driftStatement(const StateDrift &drift);
 
+// Whether the board stood where it did in the first state, as told by the markers beside it.
+QString boardStatement(const BoardStill &board);
+
 // For the log and the files. Nothing unless the result is of one camera carried around.
 QStringList carriedCameraReport(const CorrelationResult &result);
 

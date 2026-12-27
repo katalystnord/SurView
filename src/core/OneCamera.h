@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/BoardStill.h"
 #include "core/CalibrationBoard.h"
 #include "core/StereoMatch.h"
 #include "core/ViewNetwork.h"
@@ -65,6 +66,9 @@ struct OneCameraResult
     // where the reference photograph would have it, taken now; both correlations are the least of all.
     QVector<StereoFrame> states;
     QVector<StateDrift> drifts;         // of every state, the reference state's first
+    // Of every state against the first one, whose own says nothing: whether the board stood where it did,
+    // by code markers beside it. Told, and never corrected for.
+    QVector<BoardStill> boardStill;
     double noise = 0.0;                 // gray levels, of the reference photograph
     double mismatch = SpacePoint::kNone;    // px, the middle one, on the reference state
 };

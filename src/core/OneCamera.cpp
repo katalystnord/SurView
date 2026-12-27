@@ -1,5 +1,6 @@
 #include "core/OneCamera.h"
 
+#include "core/CodeMarkers.h"
 #include "core/Correlation.h"
 #include "core/PatternSearch.h"
 
@@ -45,6 +46,8 @@ struct Measurer : PatternSearch
     std::vector<float> sigma;           // of a point
     QMap<int, QString> lost;            // a later state, and why it could not be measured
     ViewNetwork byBoard;                // before the specimen had a say in it
+    QVector<MarkerSight> markers;       // code markers, in every photograph with the board
+    QString family;                     // of the first of them; another family's numbers mean other markers
     QSize size;
 
     Measurer(const OneCameraJob &j, OneCameraResult &r, std::function<bool(double)> g) : job(j), result(r), goOn(std::move(g))
@@ -99,6 +102,7 @@ struct Measurer : PatternSearch
                     if (state == 0 && k == job.referencePhoto)
                         referenceView = int(boards.size());
                     viewsOf[state].append(int(boards.size()));
+                    readMarkers(photo.path, int(boards.size()));
                     photoOf.append(int(result.photos.size()));
                     boards.append(view);
                 } else {
@@ -119,6 +123,39 @@ struct Measurer : PatternSearch
         m_dots = dots;
         solve({});
         byBoard = result.network;
+    }
+
+    void readMarkers(const QString &path, int view)
+    {
+        const CodeMarkers read = readCodeMarkers(path);
+        if (read.found.isEmpty() || (!family.isEmpty() && read.family != family))
+            return;
+        family = read.family;
+        for (const CodeMarker &m : read.found) {
+            if (!m.sharp)
+                continue;
+            MarkerSight s;
+            s.view = view;
+            s.marker = m.number;
+            std::copy(std::begin(m.corner), std::end(m.corner), std::begin(s.corner));
+            markers.append(s);
+        }
+    }
+
+    // A marker goes by the table only if it is neither on the board nor on what is measured.
+    bool besideBoth(const SpacePoint &p) const
+    {
+        const CalibrationBoard &b = job.board;
+        const double edge = 2 * b.spacing;
+        if (std::fabs(p.z) < 1.0 && p.x > -edge && p.y > -edge && p.x < (b.columns - 1) * b.spacing + edge
+            && p.y < (b.rows - 1) * b.spacing + edge)
+            return false;
+        const QPointF at = seenBy(byBoard, referenceView, p);
+        const double near = 3 * settings.subsetRadius;
+        for (const QPoint &q : points)
+            if (std::fabs(q.x() - at.x()) < near && std::fabs(q.y() - at.y()) < near)
+                return false;
+        return true;
     }
 
     void solve(const QVector<Sight> &sights)
@@ -626,6 +663,12 @@ struct Measurer : PatternSearch
             }
             result.drifts.append(one);
         }
+
+        for (int state = 0; state < states; state++)
+            result.boardStill.append(state == 0 || lost.contains(state)
+                                         ? BoardStill()
+                                         : boardAgainstMarkers(byBoard, viewsOf.first(), viewsOf.at(state), markers,
+                                                               [this](const SpacePoint &p) { return besideBoth(p); }));
 
         for (int state = 1; state < states; state++) {
             StereoFrame frame;

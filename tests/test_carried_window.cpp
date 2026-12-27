@@ -227,6 +227,7 @@ private slots:
         QVERIFY(log.contains("Skipping week 1"));
         QVERIFY(log.contains("6 photographs of the first state and 6 photographs of this one"));
         QCOMPARE(log.count("it stood still"), 4);       // the first state and the other, for two frames
+        QCOMPARE(log.count("No code marker beside the board"), 2);
         QVERIFY(!log.contains("the pattern itself changed"));   // photographs from the side only look so
         QVERIFY(!log.contains("two cameras"));
 

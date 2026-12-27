@@ -1218,6 +1218,8 @@ shape, and no other picture may have them.
 
 - ⚑ **States are tied to each other by the board alone**, never laid over each other on the specimen: that takes up
   the movement asked for.
+- ⚑ **A moved board looks exactly like a moved specimen**: code markers beside it tell (`core/BoardStill.h`), except
+  one on the board or on the specimen. Said, never corrected for.
 - ⚑ **A photograph from the side always looks as if the pattern had changed**, so the report does not say it did.
 - Each later state is a target, as its first photograph, for its time and force. No target is measured by itself.
 - ⚑ **Photographs are read one at a time.** Nine copies of its test at once took the whole computer's memory: the camera

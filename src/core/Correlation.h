@@ -173,6 +173,7 @@ struct TwoCameraRecord
     double boardError = 0.0;        // px, rms, the worst photograph of the two states
     QString drift, referenceDrift;  // what moved while they were photographed, in words
     bool moved = false;             // and it was more than can be uncertainty, in either
+    QString board;                  // whether the board stood where it was in the first state, in words
 };
 
 struct CorrelationPoint

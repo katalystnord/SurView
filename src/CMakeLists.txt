@@ -29,6 +29,8 @@ add_library(surview_core STATIC
     core/SpaceResult.h
     core/CarriedCamera.cpp
     core/CarriedCamera.h
+    core/BoardStill.cpp
+    core/BoardStill.h
     core/OneCamera.cpp
     core/OneCamera.h
     core/PatternSearch.cpp
