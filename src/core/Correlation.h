@@ -13,6 +13,7 @@
 #include <QString>
 #include <QVector>
 
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <limits>
@@ -174,6 +175,11 @@ struct TwoCameraRecord
     QString drift, referenceDrift;  // what moved while they were photographed, in words
     bool moved = false;             // and it was more than can be uncertainty, in either
     QString board;                  // whether the board stood where it was in the first state, in words
+    // All round a specimen: which side this is, from 0, of how many, and how well it agrees with the others.
+    int side = 0, sides = 1;
+    QStringList overlaps;
+    // Where this side's axes are, seen from the first side's: a place p is at turn (row by row) * p + shift, mm.
+    std::array<double, 12> toFirst{1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
 };
 
 struct CorrelationPoint

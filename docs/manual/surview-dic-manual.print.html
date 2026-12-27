@@ -2454,7 +2454,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     <li>The solver is always ICGN with a second order shape, because
     perspective bends a subset. Every frame is measured from the left
     reference image, and the second pass always runs. Those controls are
-    greyed and the panel says why.</li>
+    grayed and the panel says why.</li>
     <li>A cut in the region is left out of the subsets beside it, as with one
     camera.</li>
     <li>A known length is not needed for a scale. The calibration gives the
@@ -2840,6 +2840,36 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     panel's section for the time of each frame, and the hung mass in the one for
     force (Chapter 13).
   </p>
+
+  <h2>All round a specimen</h2>
+  <p>
+    A column or a can has no photograph that shows all of it. Walk all the way
+    round it, and measure it from several <strong>sides</strong>. A side is a
+    photograph of the first state with a region of its own.
+  </p>
+  <ul>
+    <li>From behind, the board is out of sight. Fix code markers all round
+    the specimen, to what the board is fixed to, so that every photograph
+    shows several of them. Nobody has to measure where they are, but they have to
+    stay there until the last photograph. In the simulated test there were 19, above
+    and below the specimen and 30 degrees apart, and 16 photographs in each state.</li>
+    <li>In the project list, pick a photograph of the first state that faces
+    another side, and press <strong>Add This Side</strong> in the Cameras section.
+    Draw its region. Let neighboring sides show a strip of the same
+    surface.</li>
+    <li>One run measures all sides. The window shows one at a time: pick
+    another under Sides in the project list. Region, marks, curves and
+    results are those of the side shown.</li>
+    <li><strong>Analysis &gt; Show the Surface in 3D</strong> shows all of them
+    together. The sides are not fitted to each other: they lie where the camera's
+    places put them. Where two show the same spots, the report says how far apart
+    they have them, which is a check of the whole measurement.</li>
+    <li>x is the same direction on all sides. y and z are each side's own, with
+    z toward its camera.</li>
+    <li>Exporting writes the files of each side, and with <code>.vtu</code> one
+    more for each frame under the name you gave: all sides together, along
+    the first side's axes.</li>
+  </ul>
 
   <h2>How far to trust it</h2>
   <ul>

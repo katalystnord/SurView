@@ -95,6 +95,10 @@ struct SeriesFile
     double timestep = 0.0;
 };
 
+// All sides of a specimen measured from all round, in the first side's axes, to be seen as the one thing it is. Beside
+// the file of each side and not in place of it: that one has the errors and how it was measured.
+QString writeSidesVtu(const QString &path, const QVector<CorrelationResult> &sides, const FieldProvenance &provenance);
+
 // Writes the .pvd that opens a sequence's .vtu files as one animation. `note`
 // says what the timesteps are: seconds, or frame numbers and why.
 QString writeSeriesPvd(const QString &path, const QVector<SeriesFile> &files,

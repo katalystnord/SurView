@@ -62,7 +62,7 @@ QVector<CarriedState> statesIn(const QString &folder)
     return states;
 }
 
-CarriedPlan planCarried(const CalibrationBoard &board, const QVector<CarriedState> &states, const ImageRecord &reference)
+CarriedPlan planCarried(const CalibrationBoard &board, const QVector<CarriedState> &states, const QVector<ImageRecord> &sides)
 {
     CarriedPlan plan;
     if (!board.isOpen()) {
@@ -75,8 +75,19 @@ CarriedPlan planCarried(const CalibrationBoard &board, const QVector<CarriedStat
         plan.refusal = QObject::tr("The first state, %1, has %2. At least %3 are needed, from different places.")
                            .arg(states.first().name, counted(int(states.first().photos.size()))).arg(kLeastViews);
     } else {
-        plan.referencePhoto = int(states.first().paths().indexOf(reference.filePath));
-        if (plan.referencePhoto < 0)
+        const QStringList photos = states.first().paths();
+        for (int side = 0; side < sides.size() && plan.refusal.isEmpty(); side++) {
+            const int photo = int(photos.indexOf(sides.at(side).filePath)), twice = int(plan.sidePhotos.indexOf(photo));
+            if (photo < 0 && sides.size() == 1)
+                plan.refusal = QObject::tr("The reference image has to be one of the photographs of the first state, %1.").arg(states.first().name);
+            else if (photo < 0)
+                plan.refusal = QObject::tr("The picture of side %1, %2, has to be one of the photographs of the first state, %3.")
+                                   .arg(side + 1).arg(sides.at(side).fileName, states.first().name);
+            else if (twice >= 0)
+                plan.refusal = QObject::tr("Sides %1 and %2 are the same photograph. Remove one of them.").arg(twice + 1).arg(side + 1);
+            plan.sidePhotos.append(photo);
+        }
+        if (sides.isEmpty())
             plan.refusal = QObject::tr("The reference image has to be one of the photographs of the first state, %1.").arg(states.first().name);
     }
     if (!plan.refusal.isEmpty())
@@ -107,8 +118,15 @@ QString carriedCameraNote(bool on, const CarriedPlan &plan, const QVector<Carrie
                 .arg(plan.order.size() == 1 ? QObject::tr("1 state") : QObject::tr("%1 states").arg(plan.order.size()), states.first().name);
     if (!plan.skipped.isEmpty())
         text << QObject::tr("%1 will be skipped; the project list says why.").arg(plan.skipped.size());
-    text << QObject::tr("The region is drawn on %1. Only what that photograph shows is measured, so take one that faces the "
-                        "specimen: open another of the first state as the reference image to use it instead.").arg(reference.fileName);
+    if (plan.sidePhotos.size() > 1) {
+        text << QObject::tr("%1 sides are measured, each with a region of its own on its own photograph. One is shown at a time, now the "
+                            "one of %2: pick another in the project list.").arg(plan.sidePhotos.size()).arg(reference.fileName);
+    } else {
+        text << QObject::tr("The region is drawn on %1. Only what that photograph shows is measured, so take one that faces the "
+                            "specimen: open another of the first state as the reference image to use it instead.").arg(reference.fileName);
+        text << QObject::tr("To measure all round a specimen, pick a photograph of the first state that faces another side, and press "
+                            "Add This Side.");
+    }
     text << carriedCameraLimitation();
     return text.join(QLatin1Char(' '));
 }
@@ -117,7 +135,7 @@ QString carriedCameraSettingsNote()
 {
     return QObject::tr("In 3D the solver is ICGN with a second order shape, because perspective bends a subset, and every "
                        "photograph is searched from the reference image. The second pass always runs. Re-anchoring, "
-                       "separate sessions and those choices are therefore greyed below.");
+                       "separate sessions and those choices are therefore grayed below.");
 }
 
 QString boardNote(const CalibrationBoard &board)
@@ -178,6 +196,15 @@ QString boardStatement(const BoardStill &board)
     return QObject::tr("No code marker beside the board was seen well enough in both states to tell whether it was moved.");
 }
 
+QString overlapStatement(const SideOverlap &overlap, int side, int state)
+{
+    const int other = overlap.first == side ? overlap.second : overlap.first;
+    const double moved = overlap.movedApart.value(state, std::nan(""));
+    const QString text = QObject::tr("Side %1 shows %2 of the same spots: the middle one lies %3 mm from where this side has it")
+                             .arg(other + 1).arg(overlap.points).arg(overlap.apart, 0, 'f', 4);
+    return std::isfinite(moved) ? QObject::tr("%1, and moved %2 mm differently.").arg(text).arg(moved, 0, 'f', 4) : text + QLatin1Char('.');
+}
+
 QStringList carriedCameraReport(const CorrelationResult &result)
 {
     const TwoCameraRecord &one = result.twoCameras;
@@ -187,6 +214,12 @@ QStringList carriedCameraReport(const CorrelationResult &result)
     lines << QObject::tr("One camera carried around: %1 of the first state and %2 of this one. Where it stood was found from the "
                          "board, whose dots fit to %3 px or better.")
                  .arg(counted(one.referencePhotographs), counted(one.photographs)).arg(one.boardError, 0, 'f', 3);
+    if (one.sides > 1) {
+        lines << QObject::tr("This is side %1 of %2.").arg(one.side + 1).arg(one.sides);
+        lines << one.overlaps;
+        if (one.overlaps.isEmpty())
+            lines << QObject::tr("No other side shows the same spots as this one, so nothing checks that it lies right to the others.");
+    }
     lines << carriedCameraLimitation();
     if (!one.board.isEmpty())
         lines << one.board;
@@ -201,26 +234,41 @@ QStringList carriedCameraReport(const CorrelationResult &result)
     return lines;
 }
 
-CarriedRunner::CarriedRunner(CorrelationSettings settings, RegionOfInterest roi, OneCameraJob job, QSize photograph, QObject *parent)
-    : SequenceRunner(twoCameraSettings(settings), std::move(roi), QString(), {}, ReferenceUpdatePolicy(), parent)
+CarriedRunner::CarriedRunner(CorrelationSettings settings, QVector<Side> sides, OneCameraJob job, QObject *parent)
+    : SequenceRunner(twoCameraSettings(settings), sides.first().roi, QString(), {}, ReferenceUpdatePolicy(), parent)
     , m_job(std::move(job))
-    , m_photograph(photograph)
+    , m_sides(std::move(sides))
 {
 }
 
 void CarriedRunner::run()
 {
-    const PoiGrid grid = buildPoiGrid(m_photograph.width(), m_photograph.height(), m_settings.subsetRadius, m_settings.gridStep, m_roi,
-                                      regionInsideTest(m_roi));
-    if (!grid.isValid()) {
-        emit failed(grid.refusal);
-        return;
+    QVector<PoiGrid> grids;
+    QVector<CorrelationResult> bases;
+    m_job.sides.clear();
+    for (int k = 0; k < m_sides.size(); k++) {
+        const Side &side = m_sides.at(k);
+        const PoiGrid grid = buildPoiGrid(side.photograph.width(), side.photograph.height(), m_settings.subsetRadius, m_settings.gridStep,
+                                          side.roi, regionInsideTest(side.roi));
+        if (!grid.isValid()) {
+            emit failed(m_sides.size() == 1 ? grid.refusal : tr("Side %1: %2").arg(k + 1).arg(grid.refusal));
+            return;
+        }
+        OneCameraSideJob one;
+        one.referencePhoto = side.referencePhoto;
+        one.points = pointsOf(grid);
+        StereoMatchSettings settings;
+        CorrelationResult base = spaceBase(m_settings, side.roi, grid, settings);
+        one.cuts = settings.cuts;
+        settings.cuts = {};
+        m_job.settings = settings;
+        base.twoCameras.carried = true;
+        base.twoCameras.side = k;
+        base.twoCameras.sides = int(m_sides.size());
+        m_job.sides.append(one);
+        grids.append(grid);
+        bases.append(base);
     }
-    CorrelationResult base = spaceBase(m_settings, m_roi, grid, m_job.settings);
-    base.twoCameras.carried = true;
-    if (m_job.sides.isEmpty())
-        m_job.sides.resize(1);
-    m_job.sides.first().points = pointsOf(grid);
 
     QElapsedTimer clock;
     clock.start();
@@ -239,37 +287,44 @@ void CarriedRunner::run()
         emit failed(tr("The photographs could not be measured. %1").arg(seen.problem));
         return;
     }
-    const OneCameraSide &side = seen.sides.first();
-    base.referenceNoise = side.noise;
-    base.twoCameras.referenceMismatch = std::isfinite(side.mismatch) ? side.mismatch : 0.0;
-    base.twoCameras.axes = side.axes;
-    base.twoCameras.referenceDrift = driftStatement(seen.drifts.first());
 
-    const int states = int(side.states.size());
-    const double each = double(clock.elapsed()) / 1000.0 / std::max(1, states);
-    for (int i = 0; i < states; i++) {
-        const StereoFrame &state = side.states.at(i);
-        CorrelationResult result = spaceResult(base, grid, side.reference, side.axes, state);
-        TwoCameraRecord &record = result.twoCameras;
-        record.mismatch = std::isfinite(state.mismatch) ? state.mismatch : 0.0;
-        for (const OneCameraPhoto &photo : seen.photos) {
-            if (photo.state != 0 && photo.state != i + 1)
-                continue;
-            if (!photo.problem.isEmpty()) {
-                const QFileInfo file(photo.path);
-                record.leftOut << QObject::tr("%1/%2: %3").arg(file.dir().dirName(), file.fileName(), photo.problem);
-                continue;
+    const int states = int(seen.sides.first().states.size());
+    const double each = double(clock.elapsed()) / 1000.0 / std::max<qsizetype>(1, states * m_sides.size());
+    for (int k = 0; k < m_sides.size(); k++) {
+        const OneCameraSide &side = seen.sides.at(k);
+        CorrelationResult &base = bases[k];
+        base.referenceNoise = side.noise;
+        base.twoCameras.referenceMismatch = std::isfinite(side.mismatch) ? side.mismatch : 0.0;
+        base.twoCameras.axes = side.axes;
+        base.twoCameras.toFirst = toFirstSide(seen, k);
+        base.twoCameras.referenceDrift = driftStatement(seen.drifts.first());
+        for (int i = 0; i < states; i++) {
+            const StereoFrame &state = side.states.at(i);
+            CorrelationResult result = spaceResult(base, grids.at(k), side.reference, side.axes, state);
+            TwoCameraRecord &record = result.twoCameras;
+            record.mismatch = std::isfinite(state.mismatch) ? state.mismatch : 0.0;
+            for (const SideOverlap &overlap : seen.overlaps)
+                if (overlap.first == k || overlap.second == k)
+                    record.overlaps << overlapStatement(overlap, k, i);
+            for (const OneCameraPhoto &photo : seen.photos) {
+                if (photo.state != 0 && photo.state != i + 1)
+                    continue;
+                if (!photo.problem.isEmpty()) {
+                    const QFileInfo file(photo.path);
+                    record.leftOut << QObject::tr("%1/%2: %3").arg(file.dir().dirName(), file.fileName(), photo.problem);
+                    continue;
+                }
+                (photo.state == 0 ? record.referencePhotographs : record.photographs)++;
+                record.boardError = std::max(record.boardError, photo.boardError);
             }
-            (photo.state == 0 ? record.referencePhotographs : record.photographs)++;
-            record.boardError = std::max(record.boardError, photo.boardError);
+            if (state.problem.isEmpty()) {
+                record.drift = driftStatement(seen.drifts.at(i + 1));
+                record.board = boardStatement(seen.boardStill.at(i + 1));
+            }
+            record.moved = seen.drifts.first().isMovement() || seen.drifts.at(i + 1).isMovement();
+            result.secondsElapsed = each;
+            emit frameFinished(i, result);
         }
-        if (state.problem.isEmpty())
-            record.drift = driftStatement(seen.drifts.at(i + 1));
-        if (state.problem.isEmpty())
-            record.board = boardStatement(seen.boardStill.at(i + 1));
-        record.moved = seen.drifts.first().isMovement() || seen.drifts.at(i + 1).isMovement();
-        result.secondsElapsed = each;
-        emit frameFinished(i, result);
     }
     emit finished(states, false);
 }

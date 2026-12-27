@@ -54,6 +54,17 @@ struct Project
     QString boardPath;
     double checkLengthX = 0.0, checkLengthY = 0.0;      // mm, as measured on the board
 
+    // All round a specimen: the sides after the first, whose reference, region and marks are the project's own.
+    struct Side
+    {
+        QString referencePath;
+        RegionOfInterest roi;
+        QVector<Extensometer> extensometers;
+        LineProbe probe;
+        QVector<Landmark> landmarks;
+    };
+    QVector<Side> otherSides;
+
     RegionOfInterest roi;
     CorrelationSettings settings;
     ReferenceUpdatePolicy referenceUpdate;

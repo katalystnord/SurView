@@ -58,7 +58,7 @@ It measures, on photographs you import:
 - **With two cameras**, calibrated in SurView on a printed board: shape, movement in all three
   directions, and strain of the surface, in millimeters.
 - **With one camera carried around** a specimen that stands still, such as one under a weight for
-  months: the same, with a calibration board beside it.
+  months: the same, with a calibration board beside it, and all round it if need be.
 - **Inside a specimen**, from two CT scans or a series of them: movement and strain in the volume.
 - **Separate marks**: dots, code markers and patches of pattern, with one camera or two.
 

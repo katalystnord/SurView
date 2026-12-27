@@ -6,6 +6,8 @@
 // were not noticed: no marker ties the states (each state's own markers place its photographs as well, here);
 // every photograph used for every side (it only takes longer); only the first side's points help place the
 // photographs; and a marker behind the specimen taken for one on it, since none here lies behind a point.
+// Later the same day, three more red: the cuts of a side not used; a side turned the other way to the first; the
+// camera's shift left out of where a side lies.
 #include "core/OneCamera.h"
 #include "view_photos.h"
 
@@ -110,6 +112,17 @@ private slots:
                     if (std::fabs(at[1]) < 26 && cv::normalize(out).dot(cv::normalize(to)) > std::cos(55 * CV_PI / 180))
                         one.points.append({x, y});
                 }
+            // A little hole in the third side's region, in the middle of its picture.
+            if (side == 2) {
+                RegionShape whole, hole;
+                whole.kind = RegionShape::Rectangle;
+                whole.points = {{0, 0}, {kPhoto.width - 1, kPhoto.height - 1}};
+                hole.kind = RegionShape::Ellipse;
+                hole.role = RegionShape::Cut;
+                const QPoint middle = one.points.at(one.points.size() / 2);
+                hole.points = {middle - QPoint(6, 6), middle + QPoint(6, 6)};
+                one.cuts.shapes = {whole, hole};
+            }
             m_job.sides.append(one);
         }
         if (qEnvironmentVariableIsSet("KEEP_PHOTOS"))
@@ -191,6 +204,49 @@ private slots:
             qInfo("side %d: %d strains, exx %.5f eyy %.5f", s + 1, n, exx / n, eyy / n);
             QVERIFY(n > 0.85 * side.reference.size());
             QVERIFY(std::fabs(exx / n - 0.004) < 1e-4 && std::fabs(eyy / n) < 1e-4);
+        }
+    }
+
+    void a_cut_belongs_to_the_side_it_was_drawn_on()
+    {
+        for (int s = 0; s < 4; s++) {
+            int reached = 0;
+            for (const StereoMatch &point : m_result.sides.at(s).reference)
+                reached += point.validShare < 1.f;
+            QVERIFY2(s == 2 ? reached > 5 && reached < 60 : reached == 0, qPrintable(QString("side %1: %2").arg(s + 1).arg(reached)));
+        }
+    }
+
+    // For a picture and a file that hold them all. Checked against the board, which is where places are known: a
+    // camera's own distance is not, by 0.4 mm here, since a longer lens from farther away sees much the same.
+    void every_side_is_told_where_it_lies_to_the_first()
+    {
+        const OneCameraSide &one = m_result.sides.at(0);
+        const ViewPlace &v = m_result.network.views.at(one.view);
+        cv::Matx33d turn;
+        cv::Rodrigues(cv::Vec3d(v.turn[0], v.turn[1], v.turn[2]), turn);
+        for (int s = 0; s < 4; s++) {
+            const std::array<double, 12> to = toFirstSide(m_result, s);
+            const OneCameraSide &side = m_result.sides.at(s);
+            double worst = 0;
+            int n = 0;
+            for (int i = 0; i < side.reference.size(); i += 10) {
+                cv::Vec3d was, is;
+                if (!side.reference.at(i).isMatched()
+                    || !m_studio.moved(m_job.sides.at(s).points.at(i), reference(s), m_before, m_before, was, is))
+                    continue;
+                const SpacePoint own = side.axes.place(side.reference.at(i).place);
+                const Eigen::Vector3d p(own.x, own.y, own.z);
+                const Eigen::Vector3d there(vec(&to[0]).dot(p) + to[9], vec(&to[3]).dot(p) + to[10], vec(&to[6]).dot(p) + to[11]);
+                const Eigen::Vector3d seen = vec(one.axes.origin) + there[0] * vec(one.axes.x) + there[1] * vec(one.axes.y)
+                                             + there[2] * vec(one.axes.z);
+                const cv::Vec3d found = turn.t() * (cv::Vec3d(seen[0], seen[1], seen[2]) - cv::Vec3d(v.shift[0], v.shift[1], v.shift[2]));
+                const cv::Vec3d truth = m_before.boardTurn.t() * (reference(s).turn.t() * (was - reference(s).shift) - m_before.boardAt);
+                worst = std::max(worst, cv::norm(found - truth));
+                n++;
+            }
+            qInfo("side %d: %.4f mm at worst of %d", s + 1, worst, n);
+            QVERIFY(n > 30 && worst < 0.06);
         }
     }
 

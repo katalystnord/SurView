@@ -159,7 +159,7 @@ constexpr int kRecordKindRole  = Qt::UserRole;
 constexpr int kRecordIndexRole = Qt::UserRole + 1;
 constexpr int kStateRole = Qt::UserRole + 40;      // of a photograph of a state: which state
 
-enum RecordKind { None = 0, Reference = 1, Target = 2, Frame = 3, RightReference = 4, RightTarget = 5, StatePhoto = 6 };
+enum RecordKind { None = 0, Reference = 1, Target = 2, Frame = 3, RightReference = 4, RightTarget = 5, StatePhoto = 6, SideRow = 7 };
 
 }  // namespace
 
@@ -619,6 +619,9 @@ void MainWindow::createMenus()
         if (!path.isEmpty())
             addStates(path);
     });
+    m_carriedActions << around->addAction(tr("Add This Side")) << around->addAction(tr("Remove This Side"));
+    connect(m_carriedActions.at(2), &QAction::triggered, this, &MainWindow::addSelectedSide);
+    connect(m_carriedActions.at(3), &QAction::triggered, this, &MainWindow::removeSide);
 
     fileMenu->addSeparator();
     // ⚑ Before the Import entries, not after the exports: opening an example is
@@ -793,7 +796,6 @@ void MainWindow::buildExampleMenu(QMenu *menu)
 Project MainWindow::currentProject() const
 {
     Project project;
-    project.referencePath = m_referenceRecord.filePath;
     for (const ImageRecord &target : m_targetRecords)
         project.targetPaths << target.filePath;
     if (twoCameras()) {
@@ -813,15 +815,21 @@ Project MainWindow::currentProject() const
         project.checkLengthX = m_board.isOpen() ? m_boardLengthX->value() : 0.0;
         project.checkLengthY = m_board.isOpen() ? m_boardLengthY->value() : 0.0;
     }
-    project.roi = m_roi;
+    // Whichever side is on screen, the project's own is the first.
+    const QVector<Side> sides = carriedCamera() ? allSides() : QVector<Side>{allSides().at(m_side)};
+    const Side &first = sides.first();
+    project.referencePath = first.reference.filePath;
+    for (const Side &side : sides.mid(1))
+        project.otherSides.append({side.reference.filePath, side.roi, side.gauges, side.probe, side.landmarks});
+    project.roi = first.roi;
     project.settings = currentSettings();
     project.referenceUpdate = currentReferencePolicy();
     project.frameTimes = currentFrameTimeSettings();
     project.frameForces = currentFrameForceSettings();
-    project.extensometers = m_gauges;
-    project.landmarks = m_landmarks;
+    project.extensometers = first.gauges;
+    project.landmarks = first.landmarks;
     project.markerSideMm = m_markerSideMm;
-    project.probe = m_probe;
+    project.probe = first.probe;
     if (m_marks) {
         project.marks = m_marks->marks();
         project.markGauges = m_marks->gauges();
@@ -938,6 +946,8 @@ void MainWindow::clearSession()
     m_boardSha256.clear();
     if (m_carriedCamera->isChecked())
         m_carriedCamera->setChecked(false);
+    m_sides = QVector<Side>(1);
+    m_side = 0;
     m_roi = RegionOfInterest();
     m_frames.clear();
     m_plannedFrames.clear();
@@ -1059,6 +1069,17 @@ bool MainWindow::openProjectFrom(const QString &path)
         else
             log(tr("A landmark in the project was left out: %1").arg(problem));
     }
+    for (const Project::Side &side : loaded.project.otherSides) {
+        if (!addSide(side.referencePath))
+            continue;
+        m_gauges = side.extensometers;
+        m_probe = side.probe;
+        m_landmarks = side.landmarks;
+        if (side.roi.hasShapes())
+            onRoiDrawn(side.roi);
+    }
+    if (m_side != 0)
+        showSide(0);
     m_markerSideMm = loaded.project.markerSideMm;
     if (!loaded.project.marks.isEmpty())
         marksWindow()->setMarks(loaded.project.marks, loaded.project.markGauges);
@@ -1241,6 +1262,8 @@ QWidget *MainWindow::createProjectPanel()
     m_statesItem = new QTreeWidgetItem(tree);
     m_statesItem->setText(0, tr("States, photographed with one camera"));
     m_statesItem->setHidden(true);
+    m_sidesItem = new QTreeWidgetItem(tree);
+    m_sidesItem->setHidden(true);
 
     m_roiItem = new QTreeWidgetItem(tree);
     m_roiItem->setText(0, tr("Region of interest - none (whole image)"));
@@ -1285,12 +1308,12 @@ QWidget *MainWindow::createAnalysisPanel()
     camerasColumn->addWidget(m_carriedCamera);
     auto *carriedRow = new QHBoxLayout;
     camerasColumn->addLayout(carriedRow);
-    for (const QString &text : {tr("Board…"), tr("Add States…")}) {
+    for (const QString &text : {tr("Board…"), tr("Add States…"), tr("Add This Side"), tr("Remove Side")}) {
         m_carriedButtons.append(new QPushButton(text));
         carriedRow->addWidget(m_carriedButtons.last());
         connect(m_carriedButtons.last(), &QPushButton::clicked, m_carriedActions.at(m_carriedButtons.size() - 1), &QAction::trigger);
     }
-    m_carriedButtons.last()->setToolTip(tr("A folder with the photographs of one state, or a folder that holds one such folder for each"));
+    m_carriedButtons.at(1)->setToolTip(tr("A folder with the photographs of one state, or a folder that holds one such folder for each"));
     m_boardLengths = new QWidget(cameras);
     auto *lengths = new QFormLayout(m_boardLengths);
     lengths->setContentsMargins(0, 0, 0, 0);
@@ -2762,7 +2785,13 @@ bool MainWindow::twoCameras() const { return m_twoCameras && m_twoCameras->isChe
 
 bool MainWindow::carriedCamera() const { return m_carriedCamera && m_carriedCamera->isChecked(); }
 bool MainWindow::inSpace() const { return twoCameras() || carriedCamera(); }
-CarriedPlan MainWindow::carriedPlan() const { return planCarried(m_board, m_states, m_referenceRecord); }
+CarriedPlan MainWindow::carriedPlan() const
+{
+    QVector<ImageRecord> references;
+    for (const Side &side : allSides())
+        references.append(side.reference);
+    return planCarried(m_board, m_states, references);
+}
 
 bool MainWindow::acrossSessions() const
 {
@@ -2946,10 +2975,146 @@ void MainWindow::setStates(QVector<CarriedState> states)
     // The region is drawn on a photograph of the first state. One chosen before stays.
     if (!m_states.isEmpty() && !m_states.first().paths().contains(m_referenceRecord.filePath))
         openReferenceImage(m_states.first().photos.first().filePath);
+    // A folder that comes before the others makes another state the first, and a side of the old one has no picture there.
+    keepSide();
+    for (int k = int(m_sides.size()) - 1; !m_states.isEmpty() && k >= 0; k--) {
+        if (k == m_side || m_states.first().paths().contains(m_sides.at(k).reference.filePath))
+            continue;
+        log(tr("Side %1, %2, was taken off: it is not a photograph of the first state, %3.")
+                .arg(k + 1).arg(m_sides.at(k).reference.fileName, m_states.first().name));
+        m_sides.removeAt(k);
+        m_side -= k < m_side;
+    }
     if (m_carriedCamera->isChecked())
         showStates();
     else
         m_carriedCamera->setChecked(true);
+}
+
+// ---------------------------------------------------------------------------
+// All round a specimen, a side at a time
+// ---------------------------------------------------------------------------
+
+QVector<MainWindow::Side> MainWindow::allSides() const
+{
+    QVector<Side> sides = m_sides;
+    sides[m_side] = {m_referenceRecord, m_roi, m_gauges, m_probe, m_landmarks, m_frames};
+    return sides;
+}
+
+void MainWindow::keepSide() { m_sides = allSides(); }
+
+int MainWindow::sideOf(const QString &photograph) const
+{
+    for (int k = 0; k < m_sides.size(); k++)
+        if ((k == m_side ? m_referenceRecord : m_sides.at(k).reference).filePath == photograph)
+            return k;
+    return -1;
+}
+
+void MainWindow::takeSide(int side)
+{
+    const int frame = m_displayedFrame;
+    m_side = side;
+    const Side one = m_sides.at(side);
+    m_referenceRecord = one.reference;
+    m_roi = one.roi;
+    m_gauges = one.gauges;
+    m_probe = one.probe;
+    m_landmarks = one.landmarks;
+    m_frames = one.frames;
+    m_speckleField = SpeckleField();
+    m_speckleFieldRadius = 0;
+    m_hasResult = false;
+    m_result = CorrelationResult();
+    m_displayedFrame = -1;
+    m_pinnedPoint = -1;
+    m_viewport->clearField();
+
+    showReferenceRow();
+    displayRecord(m_referenceRecord);
+    showRoiInProject();
+    showLandmarks();
+    m_viewport->showExtensometers(m_gauges);
+    m_plot->setProbe(m_probe);
+    updatePlot();
+    showFrameRows();
+    // The moment that was looked at, seen from here.
+    if (!m_frames.isEmpty())
+        displayFrame(frame >= 0 && frame < m_frames.size() ? frame : int(m_frames.size()) - 1);
+    updateProfileContext();
+    updateActionStates();
+}
+
+void MainWindow::showSide(int side)
+{
+    if (side < 0 || side >= m_sides.size())
+        return;
+    if (side == m_side) {
+        displayRecord(m_referenceRecord);
+        return;
+    }
+    if (m_workerThread) {
+        statusBar()->showMessage(tr("Another side can be shown when the run has finished"), 6000);
+        return;
+    }
+    keepSide();
+    takeSide(side);
+}
+
+QString MainWindow::photographForASide() const
+{
+    const QTreeWidgetItem *item = m_projectTree->currentItem();
+    if (!item || !item->isSelected() || item->data(0, kRecordKindRole).toInt() != RecordKind::StatePhoto
+        || item->data(0, kStateRole).toInt() != 0 || m_states.isEmpty())
+        return QString();
+    const QString path = m_states.first().paths().value(item->data(0, kRecordIndexRole).toInt());
+    return sideOf(path) < 0 ? path : QString();
+}
+
+void MainWindow::addSelectedSide()
+{
+    const QString path = photographForASide();
+    if (!path.isEmpty())
+        addSide(path);
+}
+
+bool MainWindow::addSide(const QString &photograph)
+{
+    Side side;
+    if (m_workerThread || m_states.isEmpty() || !m_states.first().paths().contains(photograph) || sideOf(photograph) >= 0) {
+        log(tr("%1 cannot be a side: it has to be a photograph of the first state, and not a side already.")
+                .arg(QFileInfo(photograph).fileName()));
+        return false;
+    }
+    if (decodeImage(photograph, side.reference) == nullptr) {
+        log(tr("%1 could not be read.").arg(photograph));
+        return false;
+    }
+    m_viewport->cancelRoiDrawing();
+    keepSide();
+    m_sides.append(side);
+    takeSide(int(m_sides.size()) - 1);
+    log(tr("Side %1 is seen on %2. Draw its region: it is this side's own, as are its marks and its results.")
+            .arg(m_side + 1).arg(side.reference.fileName));
+    return true;
+}
+
+void MainWindow::removeSide()
+{
+    if (m_sides.size() < 2 || m_workerThread)
+        return;
+    m_viewport->cancelRoiDrawing();
+    log(tr("Side %1, %2, was removed, with its region and marks.").arg(m_side + 1).arg(m_referenceRecord.fileName));
+    keepSide();
+    m_sides.removeAt(m_side);
+    // ⚑ What was measured names sides by number, and lies along the first one's axes.
+    const bool measured = std::any_of(m_sides.cbegin(), m_sides.cend(), [](const Side &side) { return !side.frames.isEmpty(); });
+    for (Side &side : m_sides)
+        side.frames.clear();
+    if (measured)
+        log(tr("The results of the other sides went with it: they were measured as one."));
+    takeSide(std::max(0, m_side - 1));
 }
 
 void MainWindow::showStates()
@@ -2974,6 +3139,7 @@ void MainWindow::showStates()
         QGuiApplication::restoreOverrideCursor();
     }
     m_statesItem->setHidden(!on);
+    m_sidesItem->setHidden(!on || m_states.isEmpty());
     m_targetsItem->setHidden(on);
     // Not while one of them may be handling a click: this comes from the panel and the menu only.
     qDeleteAll(m_statesItem->takeChildren());
@@ -2997,8 +3163,22 @@ void MainWindow::updateCarriedCamera()
     const bool on = carriedCamera(), free = !m_workerThread;
     const CarriedPlan plan = on ? carriedPlan() : CarriedPlan();
     m_carriedCamera->setEnabled(free);
-    for (QPushButton *button : m_carriedButtons)
-        button->setEnabled(on && free);
+    const bool open = free && !m_viewport->isDrawingRoi();
+    const QString another = on ? photographForASide() : QString();
+    for (int k = 0; k < 2; k++)
+        m_carriedButtons.at(k)->setEnabled(on && free);
+    const QString add = another.isEmpty() ? tr("To measure all round a specimen: first pick a photograph of the first state, in the project "
+                                               "list, that faces another side")
+                                          : tr("Measure the side that %1 faces as well").arg(QFileInfo(another).fileName());
+    const QString remove = m_sides.size() < 2 ? tr("There is only one side")
+                                              : tr("Take side %1 off, with its region and marks").arg(m_side + 1);
+    const std::pair<bool, QString> offered[] = {{on && open && !another.isEmpty(), add}, {on && open && m_sides.size() > 1, remove}};
+    for (int k = 0; k < 2; k++) {
+        m_carriedButtons.at(2 + k)->setEnabled(offered[k].first);
+        m_carriedButtons.at(2 + k)->setToolTip(offered[k].second);
+        m_carriedActions.at(2 + k)->setEnabled(offered[k].first);
+        m_carriedActions.at(2 + k)->setStatusTip(offered[k].second);
+    }
     m_boardLengths->setVisible(on);
     m_boardNote->setText(boardNote(m_board));
     for (QDoubleSpinBox *box : {m_boardLengthX, m_boardLengthY})
@@ -3018,11 +3198,37 @@ void MainWindow::updateCarriedCamera()
         const QString why = plan.skipped.value(i);
         item->setText(0, why.isEmpty() ? what.arg(state.name).arg(state.photos.size()) : tr("%1 - skipped: %2").arg(state.name, why));
         item->setIcon(0, why.isEmpty() ? QIcon() : style()->standardIcon(QStyle::SP_MessageBoxWarning));
-        for (int k = 0; k < item->childCount(); k++)
-            item->child(k)->setText(0, state.photos.at(k).filePath == m_referenceRecord.filePath
-                                           ? tr("%1 - the reference image").arg(state.photos.at(k).fileName)
-                                           : state.photos.at(k).fileName);
+        for (int k = 0; k < item->childCount(); k++) {
+            const int side = sideOf(state.photos.at(k).filePath);
+            item->child(k)->setText(0, side < 0 ? state.photos.at(k).fileName
+                                       : m_sides.size() == 1 ? tr("%1 - the reference image").arg(state.photos.at(k).fileName)
+                                                             : tr("%1 - side %2").arg(state.photos.at(k).fileName).arg(side + 1));
+        }
     }
+    const QVector<Side> sides = allSides();
+    m_sidesItem->setText(0, sides.size() == 1 ? tr("Sides - one") : tr("Sides - %1").arg(sides.size()));
+    // Rewritten in place: one of these rows may be handling the click that brought us here.
+    while (m_sidesItem->childCount() < sides.size())
+        new QTreeWidgetItem(m_sidesItem);
+    // ⚑ And quietly: a selected row that goes selects another, which would come back in here.
+    const QSignalBlocker blocked(m_projectTree);
+    while (m_sidesItem->childCount() > sides.size())
+        delete m_sidesItem->takeChild(m_sidesItem->childCount() - 1);
+    for (int k = 0; k < sides.size(); k++) {
+        QTreeWidgetItem *row = m_sidesItem->child(k);
+        row->setData(0, kRecordKindRole, RecordKind::SideRow);
+        row->setData(0, kRecordIndexRole, k);
+        QString text = tr("Side %1: %2").arg(k + 1).arg(sides.at(k).reference.fileName);
+        if (!sides.at(k).roi.isValid())
+            text += tr(", no region");
+        if (!sides.at(k).frames.isEmpty())
+            text += tr(", measured");
+        if (k == m_side && sides.size() > 1)
+            text += tr(" - shown");
+        row->setText(0, text);
+        row->setToolTip(0, text);
+    }
+    m_sidesItem->setExpanded(true);
 }
 
 void MainWindow::updateCameras()
@@ -3220,11 +3426,6 @@ void MainWindow::updateScale()
             .arg(m_landmarks.isEmpty()     ? tr("no landmarks")
                  : m_landmarks.size() == 1 ? tr("1 landmark")
                                            : tr("%1 landmarks").arg(m_landmarks.size())));
-}
-
-bool MainWindow::marksBelongTo(const FieldProvenance &provenance) const
-{
-    return provenance.reference.sha256 == m_referenceRecord.sha256;
 }
 
 void MainWindow::removeKnownLength()
@@ -3470,12 +3671,7 @@ void MainWindow::openReferenceImage(const QString &path)
     m_record->setRecord(record);
     updateSpeckleQuality();
 
-    m_referenceItem->setText(0, (twoCameras() ? tr("Left reference image - %1 (%2×%3)")
-                                              : tr("Reference image - %1 (%2×%3)"))
-                                    .arg(name)
-                                    .arg(record.width)
-                                    .arg(record.height));
-    m_referenceItem->setData(0, kRecordKindRole, RecordKind::Reference);
+    showReferenceRow();
     m_stageLabel->setText(tr("Reference loaded"));
     statusBar()->showMessage(tr("Loaded %1").arg(name), 4000);
     log(tr("Loaded reference image: %1 - %2×%3 px, %4, %5, no conversion")
@@ -3484,6 +3680,16 @@ void MainWindow::openReferenceImage(const QString &path)
             .arg(record.height)
             .arg(record.pixelTypeName(), record.channelsText()));
     updateActionStates();
+}
+
+void MainWindow::showReferenceRow()
+{
+    m_referenceItem->setText(0, (twoCameras() ? tr("Left reference image - %1 (%2×%3)")
+                                              : tr("Reference image - %1 (%2×%3)"))
+                                    .arg(m_referenceRecord.fileName)
+                                    .arg(m_referenceRecord.width)
+                                    .arg(m_referenceRecord.height));
+    m_referenceItem->setData(0, kRecordKindRole, RecordKind::Reference);
 }
 
 void MainWindow::importTargetImages()
@@ -3922,13 +4128,15 @@ void MainWindow::showSelectedImage()
         if (state < m_states.size() && index < m_states.at(state).photos.size()) {
             const QString path = m_states.at(state).photos.at(index).filePath;
             ImageRecord record;
-            if (path == m_referenceRecord.filePath)
-                displayRecord(m_referenceRecord);
+            if (const int side = sideOf(path); side >= 0)
+                showSide(side);
             else if (decodeImage(path, record) != nullptr)
                 showRightImage(record);
             else
                 log(tr("%1 could not be read.").arg(path));
         }
+    } else if (kind == RecordKind::SideRow) {
+        showSide(item->data(0, kRecordIndexRole).toInt());
     } else if (kind == RecordKind::Frame) {
         // A measured frame of the sequence. Picking it puts that frame's field
         // on screen: a sequence nobody can step through measured itself for
@@ -3937,6 +4145,8 @@ void MainWindow::showSelectedImage()
     }
     // Anything else (ROIs, results) has no record to show; leave the panel on
     // whatever it was showing rather than blanking it for a non-image node.
+    if (carriedCamera())
+        updateCarriedCamera();      // whether what is picked can be another side
 }
 
 // ---------------------------------------------------------------------------
@@ -3950,9 +4160,14 @@ void MainWindow::showSelectedImage()
 // yet, so nothing is lost that a re-run does not reproduce.
 void MainWindow::discardStaleResult()
 {
-    if (!m_hasResult)
+    if (!m_hasResult && m_frames.isEmpty())
         return;
 
+    // ⚑ The list with it: a frame still in it could be picked, and its field came back under the new region.
+    m_frames.clear();
+    showFrameRows();
+    updatePlot();
+    m_displayedFrame = -1;
     m_hasResult = false;
     m_result = CorrelationResult();
     m_viewport->clearField();
@@ -4366,6 +4581,7 @@ void MainWindow::runCorrelation()
                                              .arg(m_roi.originText())
                                        : tr("whole image")));
 
+    const QVector<Side> sides = allSides();
     QStringList rightPaths;
     if (two) {
         log(tr("  With two cameras, %1, and the right camera's reference %2.")
@@ -4381,9 +4597,15 @@ void MainWindow::runCorrelation()
         log(tr("  With one camera carried around and board %1. The first state, %2, has %3 photographs.")
                 .arg(m_board.id, m_states.first().name).arg(m_states.first().photos.size()));
         log(tr("  %1").arg(carriedCameraLimitation()));
+        for (int k = 0; sides.size() > 1 && k < sides.size(); k++) {
+            log(tr("  Side %1 of %2 is seen on %3. Region: %4.").arg(k + 1).arg(sides.size())
+                    .arg(sides.at(k).reference.fileName, sides.at(k).roi.isValid() ? regionSummary(sides.at(k).roi) : tr("none, the whole picture")));
+        }
     }
 
-    if (!m_roi.isValid())
+    if (carried && sides.size() > 1)
+        ;       // said for each
+    else if (!m_roi.isValid())
         log(tr("  %1").arg(wholeImageMeasuredNote()));
     else
         log(tr("  Region: %1.").arg(regionSummary(m_roi)));
@@ -4428,8 +4650,10 @@ void MainWindow::runCorrelation()
     m_hasResult = false;
     m_displayedFrame = -1;
     m_frames.clear();
+    for (Side &side : m_sides)
+        side.frames.clear();
     m_viewport->clearField();
-    m_resultsItem->takeChildren();
+    showFrameRows();
 
     // Provenance captured here, per frame, from the very values handed to the
     // runner. Read back from the panel at export time it would state, with a
@@ -4463,6 +4687,7 @@ void MainWindow::runCorrelation()
 
     m_workerThread = new QThread(this);
     OneCameraJob job;
+    QVector<CarriedRunner::Side> round;
     if (carried) {
         job.board = m_board;
         job.checkLengthX = m_boardLengthX->value();
@@ -4470,10 +4695,12 @@ void MainWindow::runCorrelation()
         job.states << m_states.first().paths();
         for (int state : around.order)
             job.states << m_states.at(state).paths();
-        job.sides.resize(1);
-        job.sides.first().referencePhoto = around.referencePhoto;
+        for (int k = 0; k < sides.size(); k++) {
+            const ImageRecord &picture = sides.at(k).reference;
+            round.append({around.sidePhotos.at(k), QSize(picture.width, picture.height), sides.at(k).roi});
+        }
     }
-    m_runner = carried ? new CarriedRunner(settings, m_roi, job, QSize(m_referenceRecord.width, m_referenceRecord.height))
+    m_runner = carried ? new CarriedRunner(settings, round, job)
                : two ? new StereoRunner(settings, m_roi, m_cameras, m_referenceRecord.filePath,
                                       m_rightReference.filePath, targetPaths, rightPaths)
                    : new SequenceRunner(settings, m_roi, m_referenceRecord.filePath,
@@ -4557,9 +4784,11 @@ void MainWindow::logFrameResult(int frame, const CorrelationResult &result)
 {
     const double share =
         result.total() > 0 ? 100.0 * result.converged / result.total() : 0.0;
-    const QString name = frame < m_plannedFrames.size()
-                             ? m_plannedFrames.at(frame).target.fileName
-                             : QString();
+    QString name = frame < m_plannedFrames.size()
+                       ? m_plannedFrames.at(frame).target.fileName
+                       : QString();
+    if (result.twoCameras.sides > 1)
+        name += tr(", side %1").arg(result.twoCameras.side + 1);
 
     log(result.cancelled
             ? tr("Frame %1 (%2) stopped after %3 s - %4 of %5 points solved (%6%)")
@@ -4712,6 +4941,13 @@ void MainWindow::onFrameFinished(int frame, const CorrelationResult &result)
     MeasuredFrame arrived;
     arrived.result = result;
     arrived.provenance = m_plannedFrames.at(frame);
+    if (const int side = result.twoCameras.side; result.twoCameras.carried && side != m_side) {
+        // Of a side that is not on screen: kept with it.
+        arrived.provenance.reference = m_sides.at(side).reference;
+        m_sides[side].frames.append(arrived);
+        logFrameResult(frame, result);
+        return;
+    }
     m_frames.append(arrived);
     logFrameResult(frame, result);
 
@@ -4722,8 +4958,31 @@ void MainWindow::onFrameFinished(int frame, const CorrelationResult &result)
     updatePlot();
 
     // Listed as it arrives, so a long sequence fills in rather than staying
-    // empty until the end. Each entry carries the frame it measured and enough
-    // of the answer to choose between them without opening each one.
+    // empty until the end.
+    addFrameRow(frame);
+
+    // The newest frame goes on screen as it lands, so a sequence can be watched
+    // rather than waited for.
+    displayFrame(frame);
+}
+
+void MainWindow::showFrameRows()
+{
+    const QSignalBlocker blocked(m_projectTree);    // a row that goes must not choose what is shown next
+    qDeleteAll(m_resultsItem->takeChildren());
+    for (int frame = 0; frame < m_frames.size(); frame++)
+        addFrameRow(frame);
+    m_resultsItem->setText(0, m_frames.isEmpty()       ? tr("Results - none")
+                              : m_frames.size() == 1 ? tr("Results - 1 frame measured")
+                                                     : tr("Results - %1 frames measured").arg(m_frames.size()));
+}
+
+// Each entry carries the frame it measured and enough of the answer to choose
+// between them without opening each one.
+void MainWindow::addFrameRow(int frame)
+{
+    const CorrelationResult &result = m_frames.at(frame).result;
+    const QString target = m_frames.at(frame).provenance.target.fileName;
     double lowest = 0.0;
     double highest = 0.0;
     const bool measured =
@@ -4735,7 +4994,7 @@ void MainWindow::onFrameFinished(int frame, const CorrelationResult &result)
     const QString summary =
         measured ? tr("Frame %1: %2 - %3 of %4 points, %5 to %6 %7")
                        .arg(frame + 1)
-                       .arg(m_plannedFrames.at(frame).target.fileName)
+                       .arg(target)
                        .arg(result.converged)
                        .arg(result.total())
                        .arg(lowest, 0, 'f', 2)
@@ -4743,14 +5002,10 @@ void MainWindow::onFrameFinished(int frame, const CorrelationResult &result)
                        .arg(result.twoCameras.used ? tr("mm") : tr("px"))
                  : tr("Frame %1: %2 - nothing could be solved")
                        .arg(frame + 1)
-                       .arg(m_plannedFrames.at(frame).target.fileName);
+                       .arg(target);
     item->setText(0, summary);
     item->setToolTip(0, summary);
     m_resultsItem->setExpanded(true);
-
-    // The newest frame goes on screen as it lands, so a sequence can be watched
-    // rather than waited for.
-    displayFrame(frame);
 }
 
 KnownAnswer MainWindow::knownAnswerForDisplayedFrame() const
@@ -4817,10 +5072,12 @@ void MainWindow::updateSurface()
         m_surface->clear();
         return;
     }
-    const FieldProvenance &made = m_frames.at(m_displayedFrame).provenance;
-    m_surface->setPhotograph(made.reference.filePath);
-    m_surface->showFrame(m_result, m_viewport->fieldChannel(),
-                         tr("Frame %1, %2").arg(m_displayedFrame + 1).arg(made.target.fileName));
+    QVector<SurfaceWindow::Side> shown;
+    for (const Side &side : allSides())
+        if (m_displayedFrame < side.frames.size())
+            shown.append({side.frames.at(m_displayedFrame).result, side.frames.at(m_displayedFrame).provenance.reference.filePath});
+    m_surface->showFrame(shown, m_viewport->fieldChannel(),
+                         tr("Frame %1, %2").arg(m_displayedFrame + 1).arg(m_frames.at(m_displayedFrame).provenance.target.fileName));
 }
 
 void MainWindow::compareWithKnownAnswer()
@@ -4979,7 +5236,28 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
                                 "field to write."));
         return false;
     }
+    const QVector<Side> sides = allSides();
+    if (sides.size() < 2)
+        return exportSide(path, format, sides.first(), {});
+    // Each side whole, in files of its own. What is opened under the name that was chosen is all of them as one.
+    const QFileInfo chosen(path);
+    QVector<Side> measured;
+    for (int k = 0; k < sides.size(); k++) {
+        if (sides.at(k).frames.isEmpty()) {
+            log(tr("Side %1 was left out of the export: it has not been measured with its region as it is now.").arg(k + 1));
+            continue;
+        }
+        const QString own = QStringLiteral("%1/%2_side%3.%4").arg(chosen.absolutePath(), chosen.completeBaseName()).arg(k + 1).arg(chosen.suffix());
+        if (!exportSide(own, format, sides.at(k), {}))
+            return false;
+        measured.append(sides.at(k));
+    }
+    return format == FieldFormat::Csv || exportSide(path, format, measured.first(), measured);
+}
 
+bool MainWindow::exportSide(const QString &path, FieldFormat format, const Side &side, const QVector<Side> &together)
+{
+    const QVector<MeasuredFrame> &frames = side.frames;
     const QFileInfo chosen(path);
     const QString folder = chosen.absolutePath();
     const QString stem = chosen.completeBaseName();
@@ -4995,18 +5273,28 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
 
     // The scale and landmarks marked now, unless the reference has been changed
     // since the run: they would then describe another picture.
-    const bool marked = hasScale() || !m_landmarks.isEmpty();
-    const bool marksApply = marked && marksBelongTo(m_frames.first().provenance);
+    const bool marked = hasScale() || !side.landmarks.isEmpty();
+    const bool marksApply = marked && frames.first().provenance.reference.sha256 == side.reference.sha256;
     if (marked && !marksApply) {
         log(tr("The scale and landmarks were left out of the export: they are marked on %1, "
                "and this field was measured on %2.")
-                .arg(m_referenceRecord.fileName,
-                     m_frames.first().provenance.reference.fileName));
+                .arg(side.reference.fileName,
+                     frames.first().provenance.reference.fileName));
     }
 
+    const auto sidesAt = [&together](int frame) {
+        QVector<CorrelationResult> results;
+        for (const Side &one : together)
+            if (frame < one.frames.size())
+                results.append(one.frames.at(frame).result);
+        return results;
+    };
+    if (!together.isEmpty())
+        log(tr("All sides together, in the first side's axes:"));
+
     QStringList written;
-    for (int frame = 0; frame < m_frames.size(); frame++) {
-        FieldProvenance provenance = m_frames.at(frame).provenance;
+    for (int frame = 0; frame < frames.size(); frame++) {
+        FieldProvenance provenance = frames.at(frame).provenance;
         provenance.time = times.frames.at(frame);
         provenance.timeSource = times.source;
         provenance.timeStatement = times.statement;
@@ -5017,11 +5305,11 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
         provenance.forceRecord = forces.record;
         provenance.forceStatement = forces.statement;
         if (marksApply) {
-            if (!m_frames.at(frame).result.twoCameras.used) {
-                provenance.scale = m_roi.knownLength;
+            if (!frames.at(frame).result.twoCameras.used) {
+                provenance.scale = side.roi.knownLength;
                 provenance.markerScale = currentMarkerScale();
             }
-            provenance.landmarks = m_landmarks;
+            provenance.landmarks = side.landmarks;
         }
 
         // ⚑ One file per frame, NUMBERED AND PADDED. A single file holding the
@@ -5032,23 +5320,24 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
         // ordering itself had to solve. Numbered from 1, so a file and the run
         // log call the same frame by the same number.
         const QString framePath =
-            m_frames.size() == 1
+            frames.size() == 1
                 ? folder + QLatin1Char('/') + stem + extension
                 : folder + QLatin1Char('/') + stem
                       + QStringLiteral("_%1").arg(frame + 1, 4, 10, QLatin1Char('0'))
                       + extension;
 
         const QString refusal =
-            format == FieldFormat::Vtu
-                ? writeFieldVtu(framePath, m_frames.at(frame).result, provenance)
-                : writeFieldCsv(framePath, m_frames.at(frame).result, provenance);
+            !together.isEmpty() ? writeSidesVtu(framePath, sidesAt(frame), provenance)
+            : format == FieldFormat::Vtu
+                ? writeFieldVtu(framePath, frames.at(frame).result, provenance)
+                : writeFieldCsv(framePath, frames.at(frame).result, provenance);
         if (!refusal.isEmpty()) {
             // Stopped at the first failure rather than pressing on: whatever
             // stopped this frame stops the rest, and the files already written
             // are named so the user knows exactly how far it got.
             log(tr("Export failed on frame %1 of %2: %3")
                     .arg(frame + 1)
-                    .arg(m_frames.size())
+                    .arg(frames.size())
                     .arg(refusal));
             if (!written.isEmpty()) {
                 log(tr("  %1 file(s) were written before that: %2")
@@ -5064,7 +5353,7 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
     // The file that opens them as one animation. Last, so it never names a
     // frame that was not written.
     QString series;
-    if (format == FieldFormat::Vtu && written.size() > 1) {
+    if (format == FieldFormat::Vtu && written.size() > 1 && (m_sides.size() == 1 || !together.isEmpty())) {
         const bool inSeconds = times.usableAsAxis();
         const QString axis =
             inSeconds ? tr("Its time axis is in seconds. %1").arg(times.statement)
@@ -5097,13 +5386,15 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
     // disappears: files written to a path chosen in a dialog that has since
     // closed are files the user cannot find again.
     if (written.size() == 1) {
-        log(tr("Exported the measured field to %1 - %2 points, %3 of them "
+        const CorrelationResult &result = frames.first().result;
+        log(!together.isEmpty() ? tr("Exported them to %1").arg(folder + QLatin1Char('/') + written.first())
+            : tr("Exported the measured field to %1 - %2 points, %3 of them "
                "solved%4")
                 .arg(folder + QLatin1Char('/') + written.first())
-                .arg(m_result.total())
-                .arg(m_result.converged)
-                .arg(m_result.hasStrain()
-                         ? tr(", with strain at %1").arg(m_result.strainFitted)
+                .arg(result.total())
+                .arg(result.converged)
+                .arg(result.hasStrain()
+                         ? tr(", with strain at %1").arg(result.strainFitted)
                          : QString()));
     } else {
         log(tr("Exported %1 frames to %2, as %3 through %4")

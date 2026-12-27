@@ -8,6 +8,11 @@
 // states; states in the order of the alphabet; flipping offered; photographs of every state counted in
 // each; movement while a state was photographed not said (not caught until the case counted the
 // sentences); a pattern said to have changed that was seen from the side.
+//
+// Several sides, the same day, eight, each red: a region not kept with its side; the side on screen saved as the
+// first; every result given to the side on screen; the wrong reference photograph in a file, and the other sides'
+// results kept when one is removed (neither caught until the case looked at the side that is NOT on screen); frames
+// of an old region left in the list; one side in 3D; another moment shown when the side changes.
 
 #include "core/CarriedCamera.h"
 #include "gui/MarksWindow.h"
@@ -39,6 +44,11 @@
 #include <QtTest>
 
 #include <vtkCamera.h>
+#include <vtkDataArray.h>
+#include <vtkNew.h>
+#include <vtkPointData.h>
+#include <vtkUnstructuredGrid.h>
+#include <vtkXMLUnstructuredGridReader.h>
 #include <vtkRenderer.h>
 
 using namespace stereo_photos;
@@ -115,16 +125,21 @@ class TestCarriedWindow : public QObject
     QStringList m_messages;
     const QString m_board = QStringLiteral(SURVIEW_TEST_FIXTURES "/board-BA0670A5.json");
 
+    static void draw(MainWindow &window, QPoint from, QPoint to)
+    {
+        RegionShape box;
+        box.kind = RegionShape::Rectangle;
+        box.points = {from, to};
+        RegionOfInterest region;
+        region.shapes = {box};
+        QVERIFY(QMetaObject::invokeMethod(&window, "onRoiDrawn", Q_ARG(RegionOfInterest, region)));
+    }
+
     void fill(MainWindow &window)
     {
         window.openBoardFile(m_board);
         window.addStates(m_dir.filePath("creep"));
-        RegionShape box;
-        box.kind = RegionShape::Rectangle;
-        box.points = {{230, 200}, {440, 600}};
-        RegionOfInterest region;
-        region.shapes = {box};
-        QVERIFY(QMetaObject::invokeMethod(&window, "onRoiDrawn", Q_ARG(RegionOfInterest, region)));
+        draw(window, {230, 200}, {440, 600});
         for (QSpinBox *spin : window.findChildren<QSpinBox *>()) {
             if (spin->suffix().contains("px") && spin->value() == 5)
                 spin->setValue(16);
@@ -256,6 +271,147 @@ private slots:
         QVERIFY(text.contains("check lengths as measured, mm: 64 and 48"));
         QVERIFY(!text.contains("right target image") && !text.contains("camera calibration"));
         QVERIFY(window.exportFieldTo(m_dir.filePath("out.pvd")));
+    }
+
+    // Picked from the list, given a region of its own, and measured with the first in one run.
+    void another_side_is_measured_with_the_first_and_shown_with_it()
+    {
+        MainWindow window;
+        window.resize(1500, 1000);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        fill(window);
+        auto *view = window.findChild<ImageViewport *>();
+        auto *add = showing<QPushButton>(&window, "Add This Side"), *remove = showing<QPushButton>(&window, "Remove Side");
+        QVERIFY(showing<QLabel>(&window, "To measure all round a specimen"));
+        QVERIFY(!add->isEnabled() && add->toolTip().contains("first pick a photograph of the first state"));
+        QVERIFY(!remove->isEnabled());
+        QCOMPARE(projectRows(&window).filter("Side 1: shot_1.png").size(), 1);
+        pick(&window, "shot_6.png");
+        QVERIFY2(add->isEnabled() && add->toolTip().contains("shot_6.png"), qPrintable(add->toolTip()));
+        add->click();
+        QCOMPARE(view->record().fileName, QString("shot_6.png"));
+        QVERIFY(!add->isEnabled());                     // it is one now
+        QVERIFY(!window.roi().isValid());               // and nothing of the other's is on it
+        QCOMPARE(projectRows(&window).filter("Side 2: shot_6.png, no region - shown").size(), 1);
+        draw(window, {260, 220}, {460, 580});
+        QVERIFY(showing<QLabel>(&window, "2 sides are measured"));
+        pick(&window, "Side 1:");
+        QCOMPARE(view->record().fileName, QString("shot_1.png"));
+        QCOMPARE(window.roi().bounds().left(), 230);
+        pick(&window, "Side 2:");
+        QCOMPARE(window.roi().bounds().left(), 260);
+
+        QAction *run = action(&window, "Run Correlation");
+        run->trigger();
+        QVERIFY(QTest::qWaitFor([&] { return run->isEnabled() && window.measuredFrames() == 2; }, 120000));
+        QCOMPARE(window.lastResult().twoCameras.side, 1);
+        QCOMPARE(window.lastResult().twoCameras.sides, 2);
+        const auto right = [&window] {
+            int n = 0;
+            for (const CorrelationPoint &point : window.lastResult().points)
+                n += point.converged && std::fabs(point.space.movement() - 0.5) < 0.02;
+            return n > 0.95 * window.lastResult().total();
+        };
+        QVERIFY(right());
+        const QString log = logText(&window);
+        QVERIFY(log.contains("Side 1 of 2 is seen on shot_1.png") && log.contains("Side 2 of 2 is seen on shot_6.png"));
+        QCOMPARE(log.count("This is side 1 of 2."), 2);
+        QCOMPARE(log.count(QRegularExpression("Side 1 shows [0-9]+ of the same spots")), 2);
+
+        // Both at once in 3D, lying in one surface where both show it.
+        action(&window, "Show the Surface in 3D")->trigger();
+        auto *surface = window.findChild<SurfaceWindow *>();
+        QCOMPARE(surface->sides(), 2);
+        QVERIFY(showing<QLabel>(surface, "2 sides of it"));
+        int near = 0;
+        for (const auto &a : surface->shape(0).at)
+            for (const auto &b : surface->shape(1).at)
+                near += std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1.0;
+        QVERIFY2(near > 50, qPrintable(QString::number(near)));
+
+        // The same moment from the other side, on its own photograph.
+        pick(&window, "Frame 1:");
+        pick(&window, "Side 1:");
+        QCOMPARE(view->record().fileName, QString("shot_1.png"));
+        QVERIFY(view->hasField());
+        QCOMPARE(window.lastResult().twoCameras.side, 0);
+        QVERIFY(std::fabs(window.lastResult().points.first().space.movement() - 0.3) < 0.02);
+        QCOMPARE(projectRows(&window).filter(QRegularExpression("^Frame [12]:")).size(), 2);
+
+        // A file for each side, and one of them all under the name that was given.
+        QVERIFY(window.exportFieldTo(m_dir.filePath("round.pvd")));
+        QFile series(m_dir.filePath("round.pvd"));
+        QVERIFY(series.open(QIODevice::ReadOnly));
+        const QByteArray listed = series.readAll();
+        QVERIFY(listed.contains("round_0002.vtu") && !listed.contains("side"));
+        QVERIFY(QFile::exists(m_dir.filePath("round_side1_0002.vtu")) && QFile::exists(m_dir.filePath("round_side2_0001.vtu")));
+        vtkNew<vtkXMLUnstructuredGridReader> reader;
+        reader->SetFileName(qPrintable(m_dir.filePath("round_0002.vtu")));
+        reader->Update();
+        vtkUnstructuredGrid *all = reader->GetOutput();
+        vtkDataArray *whose = all->GetPointData()->GetArray("side"), *moved = all->GetPointData()->GetArray("displacement_magnitude");
+        QVERIFY(whose && moved);
+        QCOMPARE(whose->GetRange()[0], 1.0);
+        QCOMPARE(whose->GetRange()[1], 2.0);
+        QVERIFY(all->GetNumberOfPoints() > window.lastResult().total() + 100 && all->GetNumberOfCells() > 200);
+        QVERIFY(std::fabs(moved->GetTuple1(all->GetNumberOfPoints() - 1) - 0.5) < 0.02);
+        double box[6];
+        all->GetBounds(box);
+        QVERIFY(box[5] - box[4] < 40);          // one specimen, not two that lie across each other
+        QVERIFY(window.exportFieldCsvTo(m_dir.filePath("round.csv")));
+        QFile table(m_dir.filePath("round_side2_0001.csv"));
+        QVERIFY(table.open(QIODevice::ReadOnly));
+        const QByteArray text = table.readAll();
+        QVERIFY(text.contains("reference image: " + m_dir.filePath("creep/week 0/shot_6.png").toUtf8()));
+        QVERIFY(text.contains("This is side 2 of 2.") && text.contains("from this side's axes to the first side's"));
+        QVERIFY(!QFile::exists(m_dir.filePath("round_0001.csv")));
+        QFile first(m_dir.filePath("round_side1_0001.csv"));    // measured while the other was on screen
+        QVERIFY(first.open(QIODevice::ReadOnly));
+        QVERIFY(first.readAll().contains("reference image: " + m_dir.filePath("creep/week 0/shot_1.png").toUtf8()));
+
+        // ⚑ Another region: what was measured over the old one is gone, from the list too. The other side keeps its own.
+        pick(&window, "Side 2:");
+        draw(window, {250, 210}, {430, 590});
+        QVERIFY(projectRows(&window).filter(QRegularExpression("^Frame ")).isEmpty());
+        QVERIFY(!view->hasField());
+        pick(&window, "Side 1:");
+        QCOMPARE(window.measuredFrames(), 2);
+        pick(&window, "Side 2:");
+        QVERIFY(remove->isEnabled());
+        remove->click();
+        // The other's results as well: they say which side of how many they are.
+        QCOMPARE(window.measuredFrames(), 0);
+        QCOMPARE(view->record().fileName, QString("shot_1.png"));
+        QCOMPARE(window.roi().bounds().left(), 230);
+        QVERIFY(projectRows(&window).filter("Side 2").isEmpty());
+        QVERIFY(run->isEnabled());
+    }
+
+    void a_project_keeps_its_sides_whichever_is_shown()
+    {
+        const QString path = m_dir.filePath("round.svproj");
+        {
+            MainWindow window;
+            fill(window);
+            QVERIFY(window.addSide(m_dir.filePath("creep/week 0/shot_4.png")));
+            draw(window, {260, 220}, {460, 580});
+            QVERIFY(!window.addSide(m_dir.filePath("creep/week 0/shot_4.png")));        // twice
+            QVERIFY(!window.addSide(m_dir.filePath("creep/week 9/shot_2.png")));        // another state's
+            QVERIFY(window.saveProjectTo(path));
+        }
+        MainWindow other;
+        QVERIFY(other.openProjectFrom(path));
+        QVERIFY(action(&other, "Run Correlation")->isEnabled());
+        QCOMPARE(projectRows(&other).filter("Side 1: shot_1.png - shown").size(), 1);
+        QCOMPARE(projectRows(&other).filter("Side 2: shot_4.png").size(), 1);
+        QCOMPARE(other.roi().bounds().left(), 230);
+        pick(&other, "Side 2:");
+        QCOMPARE(other.roi().bounds().left(), 260);
+        action(&other, "New Project")->trigger();
+        QVERIFY(projectRows(&other).filter("Side ").isEmpty());
+        other.addStates(m_dir.filePath("creep"));
+        QCOMPARE(projectRows(&other).filter("Side ").size(), 1);
     }
 
     void a_project_with_states_is_ready_again_after_reopening()

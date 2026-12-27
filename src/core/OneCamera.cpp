@@ -627,6 +627,7 @@ struct Measurer : Common
             sides.push_back(std::make_unique<Side>(*this));
             sides.back()->points = one.points;
             sides.back()->settings = job.settings;
+            sides.back()->settings.cuts = one.cuts;
             sides.back()->threads = threads;
         }
     }
@@ -965,6 +966,34 @@ bool StateDrift::isMovement() const
         if (std::fabs(by[k]) > 3 * sigma[k])
             return true;
     return false;
+}
+
+std::array<double, 12> toFirstSide(const OneCameraResult &result, int side)
+{
+    struct Frame { Eigen::Matrix3d turn, axes; Eigen::Vector3d shift, origin; };
+    const auto frame = [&](int k) {
+        const OneCameraSide &one = result.sides.at(k);
+        const ViewPlace &v = result.network.views.at(one.view);
+        cv::Matx33d turn;
+        cv::Rodrigues(cv::Vec3d(v.turn[0], v.turn[1], v.turn[2]), turn);
+        Frame f;
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+                f.turn(i, j) = turn(i, j);
+                f.axes(i, j) = (i == 0 ? one.axes.x : i == 1 ? one.axes.y : one.axes.z)[j];
+            }
+        f.shift = Eigen::Map<const Eigen::Vector3d>(v.shift.data());
+        f.origin = Eigen::Map<const Eigen::Vector3d>(one.axes.origin);
+        return f;
+    };
+    const Frame first = frame(0), its = frame(side);
+    const Eigen::Matrix3d across = first.turn * its.turn.transpose();       // from one camera's frame to the other's
+    const Eigen::Matrix<double, 3, 3, Eigen::RowMajor> turn = first.axes * across * its.axes.transpose();
+    const Eigen::Vector3d shift = first.axes * (across * (its.origin - its.shift) + first.shift - first.origin);
+    std::array<double, 12> to;
+    std::copy_n(turn.data(), 9, to.begin());
+    std::copy_n(shift.data(), 3, to.begin() + 9);
+    return to;
 }
 
 OneCameraResult measureOneCamera(const OneCameraJob &job, const std::function<bool(double)> &goOn)

@@ -1222,8 +1222,10 @@ shape, and no other picture may have them.
   one on the board or on the specimen. Said, never corrected for.
 - ⚑ **A photograph from the side always looks as if the pattern had changed**, so the report does not say it did.
 - Each later state is a target, as its first photograph, for its time and force. No target is measured by itself.
-- **All round a specimen** (measuring only, no screen yet): several SIDES, each a reference photograph with points of its
-  own, all in the board's frame. ⚑ Never laid over each other; how far two disagree where both show a spot is reported.
+- **All round a specimen**: several SIDES, each a reference photograph with a region and marks of its own, all in the
+  board's frame. ⚑ Never laid over each other; how far two disagree where both show a spot is reported.
+- ⚑ **The window works on one side at a time**: `m_referenceRecord`, `m_roi`, the marks and `m_frames` are the shown side's,
+  and its entry in `m_sides` is out of date: ask `allSides()`. Enlarged in 3D, all sides go about one average movement.
 - ⚑ **Photographs are read one at a time.** Nine copies of its test at once took the whole computer's memory: the camera
   tests share a lock and never run beside each other.
 

@@ -239,6 +239,39 @@ void csvNote(QTextStream &out, const QString &text)
         out << "# " << line << '\n';
 }
 
+QString writeGrid(const QString &path, vtkUnstructuredGrid *grid)
+{
+    const QString name = QFileInfo(path).fileName();
+    vtkNew<vtkXMLUnstructuredGridWriter> writer;
+    writer->SetFileName(path.toLocal8Bit().constData());
+    writer->SetInputData(grid);
+    writer->SetDataModeToBinary();
+
+    // ⚑ Write()'s RETURN VALUE IS NOT THE ANSWER. Checked against VTK 9.5
+    // directly rather than assumed: given a path in a directory that does not
+    // exist, vtkXMLUnstructuredGridWriter::Write() returns 1 -- success -- while
+    // GetErrorCode() reports 2 (CannotOpenFileError) and no file appears. A
+    // writer trusted on its return value therefore tells a user their
+    // measurement has been saved when it has not. The error code is the signal,
+    // and the file's existence is checked behind it, because "no file" is the
+    // outcome the user cares about however VTK chose to describe it.
+    writer->Write();
+
+    const unsigned long error = writer->GetErrorCode();
+    if (error != vtkErrorCode::NoError) {
+        return QObject::tr("Could not write %1: %2.")
+            .arg(name)
+            .arg(QString::fromLatin1(vtkErrorCode::GetStringFromErrorCode(error)));
+    }
+    if (!QFileInfo::exists(path)) {
+        return QObject::tr("Could not write %1. The writer reported no error and "
+                           "produced no file.")
+            .arg(name);
+    }
+
+    return QString();
+}
+
 }  // namespace
 
 QString writeFieldVtu(const QString &path, const CorrelationResult &result,
@@ -456,6 +489,15 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
         state(grid, "calibration_board_check_lengths_mm",
               QObject::tr("%1 and %2, as measured on it").arg(provenance.checkLengthX, 0, 'g', 9).arg(provenance.checkLengthY, 0, 'g', 9));
         state(grid, "one_camera", twoCameraReport(result).join(QLatin1Char(' ')));
+        if (result.twoCameras.sides > 1) {
+            stateInt(grid, "side", result.twoCameras.side + 1);
+            stateInt(grid, "sides", result.twoCameras.sides);
+            vtkNew<vtkDoubleArray> to;
+            to->SetName("side_to_first_side");
+            to->SetNumberOfComponents(12);
+            to->InsertNextTuple(result.twoCameras.toFirst.data());
+            grid->GetFieldData()->AddArray(to);
+        }
     } else if (twoCameras) {
         state(grid, "right_reference_image", provenance.rightReference.filePath);
         state(grid, "right_reference_image_sha256", provenance.rightReference.sha256);
@@ -638,35 +680,88 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
         stateFloat(grid, "strain_fit_zncc_floor", double(kStrainFitCorrelationFloor));
     }
 
-    // --- write --------------------------------------------------------------
-    vtkNew<vtkXMLUnstructuredGridWriter> writer;
-    writer->SetFileName(path.toLocal8Bit().constData());
-    writer->SetInputData(grid);
-    writer->SetDataModeToBinary();
+    return writeGrid(path, grid);
+}
 
-    // ⚑ Write()'s RETURN VALUE IS NOT THE ANSWER. Checked against VTK 9.5
-    // directly rather than assumed: given a path in a directory that does not
-    // exist, vtkXMLUnstructuredGridWriter::Write() returns 1 -- success -- while
-    // GetErrorCode() reports 2 (CannotOpenFileError) and no file appears. A
-    // writer trusted on its return value therefore tells a user their
-    // measurement has been saved when it has not. The error code is the signal,
-    // and the file's existence is checked behind it, because "no file" is the
-    // outcome the user cares about however VTK chose to describe it.
-    writer->Write();
+QString writeSidesVtu(const QString &path, const QVector<CorrelationResult> &sides, const FieldProvenance &provenance)
+{
+    int count = 0;
+    for (const CorrelationResult &side : sides)
+        count += int(buildFieldMesh(side).pointSource.size());
+    if (count == 0)
+        return QObject::tr("There is no measured field to write to %1. Run a correlation first.").arg(QFileInfo(path).fileName());
+    const float nothing = std::numeric_limits<float>::quiet_NaN();
+    const bool withStrain = sides.first().strainRequested;
 
-    const unsigned long error = writer->GetErrorCode();
-    if (error != vtkErrorCode::NoError) {
-        return QObject::tr("Could not write %1: %2.")
-            .arg(name)
-            .arg(QString::fromLatin1(vtkErrorCode::GetStringFromErrorCode(error)));
+    vtkNew<vtkUnstructuredGrid> grid;
+    vtkNew<vtkPoints> points;
+    vtkNew<vtkCellArray> cells;
+    auto displacement = namedArray("displacement", 3, count), magnitude = namedArray("displacement_magnitude", 1, count);
+    auto zncc = namedArray("zncc", 1, count);
+    auto exx = namedArray("strain_exx", 1, count), eyy = namedArray("strain_eyy", 1, count), exy = namedArray("strain_exy", 1, count);
+    vtkNew<vtkUnsignedCharArray> solved, whose;
+    solved->SetName("solved");
+    solved->SetNumberOfTuples(count);
+    whose->SetName("side");
+    whose->SetNumberOfTuples(count);
+
+    vtkIdType i = 0;
+    for (const CorrelationResult &side : sides) {
+        const FieldMesh mesh = buildFieldMesh(side);
+        const std::array<double, 12> &to = side.twoCameras.toFirst;
+        const vtkIdType start = i;
+        for (int source : mesh.pointSource) {
+            const CorrelationPoint &point = side.points.at(source);
+            const SpaceReading &s = point.space;
+            const bool has = point.converged;
+            double at[3], by[3];
+            for (int k = 0; k < 3; k++) {
+                by[k] = to[size_t(3 * k)] * s.dx + to[size_t(3 * k + 1)] * s.dy + to[size_t(3 * k + 2)] * s.dz;
+                at[k] = to[size_t(3 * k)] * s.x + to[size_t(3 * k + 1)] * s.y + to[size_t(3 * k + 2)] * s.z + to[size_t(9 + k)];
+            }
+            points->InsertNextPoint(at);
+            displacement->SetTuple3(i, has ? by[0] : nothing, has ? by[1] : nothing, has ? by[2] : nothing);
+            magnitude->SetTuple1(i, has ? s.movement() : nothing);
+            zncc->SetTuple1(i, has ? point.zncc : nothing);
+            solved->SetValue(i, has ? 1 : 0);
+            whose->SetValue(i, static_cast<unsigned char>(side.twoCameras.side + 1));
+            exx->SetTuple1(i, point.strainFitted ? point.exx : nothing);
+            eyy->SetTuple1(i, point.strainFitted ? point.eyy : nothing);
+            exy->SetTuple1(i, point.strainFitted ? point.exy : nothing);
+            i++;
+        }
+        for (const FieldMeshQuad &quad : mesh.quads) {
+            const vtkIdType corners[4] = {start + quad.a, start + quad.b, start + quad.c, start + quad.d};
+            cells->InsertNextCell(4, corners);
+        }
     }
-    if (!QFileInfo::exists(path)) {
-        return QObject::tr("Could not write %1. The writer reported no error and "
-                           "produced no file.")
-            .arg(name);
-    }
+    grid->SetPoints(points);
+    grid->SetCells(VTK_QUAD, cells);
+    for (vtkDataArray *array : std::initializer_list<vtkDataArray *>{displacement, magnitude, zncc, solved, whose})
+        grid->GetPointData()->AddArray(array);
+    if (withStrain)
+        for (vtkDataArray *array : std::initializer_list<vtkDataArray *>{exx, eyy, exy})
+            grid->GetPointData()->AddArray(array);
+    grid->GetPointData()->SetVectors(displacement);
+    grid->GetPointData()->SetScalars(magnitude);
 
-    return QString();
+    state(grid, "software", QObject::tr("SurView DIC %1").arg(provenance.applicationVersion));
+    state(grid, "engine", QObject::tr("OpenCorr, katalystnord fork, pinned at %1").arg(provenance.enginePin));
+    stateInt(grid, "format_version", kFormatVersion);
+    stateInt(grid, "sides", sides.first().twoCameras.sides);
+    stateInt(grid, "frame", provenance.frame);
+    state(grid, "coordinates", QStringLiteral("first_side_mm"));
+    state(grid, "coordinate_frame",
+          QObject::tr("All sides together, places and displacements in millimeters along the first side's axes. Strain is of the surface "
+                      "where each point lies, x being the same direction on all sides. How sure it is, and how it was measured, is in "
+                      "the file of each side."));
+    state(grid, "target_image", provenance.target.filePath);
+    state(grid, "target_image_sha256", provenance.target.sha256);
+    if (provenance.time.known)
+        state(grid, "frame_time", frameTimeStatement(provenance));
+    if (provenance.force.known)
+        state(grid, "force", forceStatement(provenance.force, provenance));
+    return writeGrid(path, grid);
 }
 
 QString writeSeriesPvd(const QString &path, const QVector<SeriesFile> &files,
@@ -750,6 +845,12 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
             csvNote(out, line);
     }
     if (result.twoCameras.carried) {
+        if (result.twoCameras.sides > 1) {
+            QStringList to;
+            for (double one : result.twoCameras.toFirst)
+                to << QString::number(one, 'g', 9);
+            csvNote(out, QObject::tr("from this side's axes to the first side's: turn, row by row, then shift in mm: %1").arg(to.join(QLatin1Char(' '))));
+        }
         for (const auto &[what, all] : {std::pair(QObject::tr("the first state"), &provenance.referencePhotographs),
                                         std::pair(QObject::tr("this state"), &provenance.photographs)})
             for (const ImageRecord &photo : *all)

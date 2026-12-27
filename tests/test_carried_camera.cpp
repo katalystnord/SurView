@@ -6,6 +6,9 @@
 // photographs as the disk lists them; any reference image let through; a state of two photographs let
 // through; photographs left out not said; a movement while photographing not explained; an old version
 // number on the project; the measured check lengths not kept. What is said of a moved board came the same day.
+//
+// Several sides, seven, each red: one photograph for two sides; the wrong side named; a difference that is not a
+// number said; that nothing checks a side left out; the old version number; one region for every side; marks lost.
 #include "core/CarriedCamera.h"
 #include "core/Project.h"
 #include "core/TwoCameras.h"
@@ -71,18 +74,60 @@ private slots:
         const ImageRecord reference = all.first().photos.at(2);
         QVERIFY(planCarried({}, {}, {}).refusal.contains("board"));
         QVERIFY(planCarried(board(), {}, {}).refusal.contains("photographs of each state"));
-        QVERIFY(planCarried(board(), all.mid(0, 1), reference).refusal.contains("second state"));
-        QVERIFY(planCarried(board(), all.mid(1), all.at(1).photos.first()).refusal.contains("The first state, 2, has 2 photographs"));
-        QVERIFY(planCarried(board(), all, all.at(2).photos.first()).refusal.contains("one of the photographs of the first state, 1"));
-        QVERIFY(planCarried(board(), all.mid(0, 2), reference).refusal.contains("None of the later states"));
+        QVERIFY(planCarried(board(), all.mid(0, 1), {reference}).refusal.contains("second state"));
+        QVERIFY(planCarried(board(), all.mid(1), {all.at(1).photos.first()}).refusal.contains("The first state, 2, has 2 photographs"));
+        QVERIFY(planCarried(board(), all, {all.at(2).photos.first()}).refusal.contains("one of the photographs of the first state, 1"));
+        QVERIFY(planCarried(board(), all.mid(0, 2), {reference}).refusal.contains("None of the later states"));
 
-        const CarriedPlan plan = planCarried(board(), all, reference);
+        const CarriedPlan plan = planCarried(board(), all, {reference});
         QVERIFY2(plan.refusal.isEmpty(), qPrintable(plan.refusal));
-        QCOMPARE(plan.referencePhoto, 2);
+        QCOMPARE(plan.sidePhotos, QVector<int>{2});
         QCOMPARE(plan.order, QVector<int>{2});
         QVERIFY(plan.skipped.value(1).contains("2 photographs"));
         const QString note = carriedCameraNote(true, plan, all, reference);
+        QVERIFY(!note.contains("sides") && note.contains("Add This Side"));
         QVERIFY(note.contains("shot_3.jpg") && note.contains("1 will be skipped") && note.contains(carriedCameraLimitation()));
+    }
+
+    void each_side_is_a_photograph_of_the_first_state_and_a_different_one()
+    {
+        state("round/1", 6);
+        state("round/2", 4);
+        const auto all = statesIn(m_dir.filePath("round"));
+        const auto &first = all.first().photos;
+        const CarriedPlan plan = planCarried(board(), all, QVector<ImageRecord>{first.at(1), first.at(4)});
+        QVERIFY2(plan.refusal.isEmpty(), qPrintable(plan.refusal));
+        QCOMPARE(plan.sidePhotos, (QVector<int>{1, 4}));
+        QVERIFY(carriedCameraNote(true, plan, all, first.at(1)).contains("2 sides"));
+        const QString other = planCarried(board(), all, {first.at(1), all.at(1).photos.first()}).refusal;
+        QVERIFY2(other.contains("side 2") && other.contains("shot_1.jpg") && other.contains("first state, 1"), qPrintable(other));
+        const QString twice = planCarried(board(), all, {first.at(1), first.at(3), first.at(1)}).refusal;
+        QVERIFY2(twice.contains("Sides 1 and 3"), qPrintable(twice));
+    }
+
+    void a_side_says_which_it_is_and_how_well_it_agrees_with_the_others()
+    {
+        SideOverlap both;
+        both.first = 0;
+        both.second = 2;
+        both.points = 41;
+        both.apart = 0.0066;
+        both.movedApart = {0.0042, std::numeric_limits<double>::quiet_NaN()};
+        const QString seen = overlapStatement(both, 2, 0);
+        QVERIFY2(seen.contains("Side 1 shows") && seen.contains("41") && seen.contains("0.0066 mm") && seen.contains("0.0042 mm"), qPrintable(seen));
+        QVERIFY(overlapStatement(both, 0, 0).contains("Side 3 shows"));
+        QVERIFY(!overlapStatement(both, 0, 1).contains("nan") && !overlapStatement(both, 0, 1).contains("moved"));
+
+        CorrelationResult result;
+        result.converged = 1;
+        result.twoCameras.used = result.twoCameras.carried = true;
+        QVERIFY(!carriedCameraReport(result).join(' ').contains("This is side"));
+        result.twoCameras.side = 1;
+        result.twoCameras.sides = 4;
+        QVERIFY(carriedCameraReport(result).contains("This is side 2 of 4."));
+        QVERIFY(carriedCameraReport(result).join(' ').contains("nothing checks"));
+        result.twoCameras.overlaps = QStringList{seen};
+        QVERIFY(carriedCameraReport(result).contains(seen) && !carriedCameraReport(result).join(' ').contains("nothing checks"));
     }
 
     void a_specimen_that_moved_while_photographed_is_said_and_one_that_stood_still_is_too()
@@ -141,6 +186,55 @@ private slots:
         QVERIFY(!said.contains("smaller than that"));
         result.twoCameras.moved = true;
         QVERIFY(twoCameraReport(result).join(' ').contains("smaller than that"));
+    }
+
+    void a_project_keeps_what_was_marked_on_every_side()
+    {
+        state("sides/a", 5);
+        state("sides/b", 3);
+        Project project;
+        project.referencePath = m_dir.filePath("sides/a/shot_1.jpg");
+        project.carried = true;
+        for (const CarriedState &one : statesIn(m_dir.filePath("sides")))
+            project.states << one.paths();
+        Project::Side other;
+        other.referencePath = m_dir.filePath("sides/a/shot_4.jpg");
+        RegionShape box;
+        box.kind = RegionShape::Rectangle;
+        box.points = {{20, 30}, {70, 95}};
+        RegionShape hole;
+        hole.kind = RegionShape::Ellipse;
+        hole.role = RegionShape::Cut;
+        hole.points = {{30, 40}, {44, 50}};
+        other.roi.shapes = {box, hole};
+        Extensometer gauge;
+        gauge.name = "E1";
+        gauge.ax = 21, gauge.ay = 32, gauge.bx = 60, gauge.by = 90;
+        other.extensometers = {gauge};
+        other.probe.ax = 25, other.probe.ay = 35, other.probe.bx = 66, other.probe.by = 36;
+        other.landmarks = {Landmark{"weld", 33.5, 71.25}};
+        project.otherSides = {other};
+        const QString path = m_dir.filePath("sides.svproj");
+        QCOMPARE(saveProject(path, project), QString());
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(f.readAll()).object()["version"].toInt(), 10);
+
+        const ProjectLoad back = loadProject(path);
+        QVERIFY2(back.failure.isEmpty(), qPrintable(back.failure));
+        QVERIFY(back.project.roi.shapes.isEmpty() && back.project.landmarks.isEmpty());      // the first side's own
+        QCOMPARE(back.project.otherSides.size(), 1);
+        const Project::Side &side = back.project.otherSides.first();
+        QCOMPARE(side.referencePath, other.referencePath);
+        QCOMPARE(side.roi.shapes.size(), 2);
+        QCOMPARE(side.roi.shapes.at(1).points, hole.points);
+        QVERIFY(side.roi.shapes.at(1).isCut());
+        QCOMPARE(side.extensometers.size(), 1);
+        QCOMPARE(side.extensometers.first().by, 90.0);
+        QCOMPARE(side.probe.bx, 66.0);
+        QCOMPARE(side.landmarks.size(), 1);
+        QCOMPARE(side.landmarks.first().name, QString("weld"));
+        QCOMPARE(side.landmarks.first().y, 71.25);
     }
 
     void a_project_keeps_the_states_and_an_older_surview_refuses_it()

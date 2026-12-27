@@ -84,7 +84,8 @@ A column, a can, a tooth: no photograph shows every point, and from behind the b
 - On screen, the map shows one side at a time over its own photograph, and the 3D window shows all of them.
 
 Order: (a) places of the camera from markers, on made-up numbers; (b) several sides on simulated photographs of a
-cylinder (done: four sides from 16 places, moved to 0.003 mm of the truth on each, neighbors 0.006 mm apart); (c) the project, the screen and the files.
+cylinder (done: four sides from 16 places, moved to 0.003 mm of the truth on each, neighbors 0.006 mm apart); (c) the project (version 10), the screen and the files
+(done 2026-12-27).
 
 ## Left open for David
 

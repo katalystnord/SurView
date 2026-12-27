@@ -119,7 +119,7 @@ QString twoCameraSettingsNote()
     return QObject::tr("With two cameras the solver is ICGN with a second order shape, because perspective "
                        "bends a subset, and every frame is measured from the left reference image. The second "
                        "pass always runs. Re-anchoring, separate sessions and those choices are therefore "
-                       "greyed below.");
+                       "grayed below.");
 }
 
 QString twoCamerasLabel() { return QObject::tr("Measure with two cameras"); }

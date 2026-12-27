@@ -4,7 +4,8 @@
 // NEGATIVE CHECKS (2026-12-24), six, each red: the average movement enlarged
 // with the rest; a lost point drawn; a cell kept across a lost corner; corners
 // named by their number before the gap; the movement out of the specimen left
-// out; the words silent about an enlarged movement.
+// out; the words silent about an enlarged movement. Several sides (2026-12-27), four, each red: a movement shifted
+// as a place is; the average taken wrong; a side left in its own axes; the words silent about the sides.
 
 #include "core/Correlation.h"
 #include "core/SurfaceShape.h"
@@ -83,6 +84,31 @@ private slots:
             QCOMPARE(shape.pointSource.at(quad.c) - shape.pointSource.at(quad.a), 5);
         QVERIFY(std::fabs(shape.at.at(0)[2]) < 0.03);
         QVERIFY(surfaceNote(result, shape, 1).contains("1 of 12"));
+    }
+
+    // The far side of a specimen: its z the other way, its y with it, 40 mm behind.
+    void sides_stand_where_they_are_to_the_first_and_are_enlarged_about_one_average()
+    {
+        CorrelationResult front = plate(), back = plate();
+        front.twoCameras.sides = back.twoCameras.sides = 2;
+        back.twoCameras.side = 1;
+        back.twoCameras.toFirst = {1, 0, 0, 0, -1, 0, 0, 0, -1, 7, 1, -40};
+        const QVector<SurfaceShape> shapes = surfaceShapes({front, back}, 1);
+        QCOMPARE(shapes.size(), 2);
+        QCOMPARE(shapes.at(0).at, surfaceShape(front).at);
+        QVERIFY(std::fabs(shapes.at(1).at.at(11)[0] - (3 + 5.015 + 7)) < 1e-5);
+        QVERIFY(std::fabs(shapes.at(1).at.at(11)[1] - (2 + 1)) < 1e-5);
+        QVERIFY(std::fabs(shapes.at(1).at.at(11)[2] - (-1.02 - 40)) < 1e-5);
+
+        // One that is wound tighter only on its back: each about its own average, the two would not part.
+        for (CorrelationPoint &point : back.points)
+            point.space.dx += 0.2f;
+        const QVector<SurfaceShape> enlarged = surfaceShapes({front, back}, 100);
+        QVERIFY(std::fabs(enlarged.at(0).at.at(0)[0] - (-3 + 5.1 - 0.115 * 100)) < 1e-3);
+        QVERIFY(std::fabs(enlarged.at(1).at.at(0)[0] - (-3 + 7 + 5.1 + 0.085 * 100)) < 1e-3);
+        const QString said = surfaceNote({front, back}, shapes, 1);
+        QVERIFY(said.contains("2 sides") && said.contains("first side"));
+        QVERIFY(!surfaceNote(plate(), shapes.first(), 1).contains("sides"));
     }
 
     void the_words_say_whether_it_is_the_true_shape()

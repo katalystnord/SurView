@@ -31,6 +31,11 @@ struct SurfaceShape
 // carried along would leave the picture. 1 is the shape as measured.
 SurfaceShape surfaceShape(const CorrelationResult &result, double exaggeration = 1.0);
 
+// Several sides of one specimen, one for each result and in the first side's axes. ⚑ One average over all of them:
+// each enlarged about its own, they would come apart where they meet, or seem to agree where they do not.
+QVector<SurfaceShape> surfaceShapes(const QVector<CorrelationResult> &sides, double exaggeration = 1.0);
+
 // What is on screen, in words: that it is measured shape, by how much the
 // movement is enlarged, and what is missing.
 QString surfaceNote(const CorrelationResult &result, const SurfaceShape &shape, double exaggeration);
+QString surfaceNote(const QVector<CorrelationResult> &sides, const QVector<SurfaceShape> &shapes, double exaggeration);

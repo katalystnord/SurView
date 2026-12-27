@@ -156,6 +156,13 @@ state and of this one, each with its `_sha256`; `calibration_board` with its `_s
 `calibration_board_check_lengths_mm`, a sentence; `one_camera`, a sentence. `target_image` is the first photograph of
 this state, whose time and force are the frame's.
 
+A specimen measured from several sides has a file for each, `NAME_side1_0001.vtu` and so on, in that side's own axes. x is
+the same direction on all; y and z are not. Field data: `side`, `sides`, and `side_to_first_side`, twelve
+numbers that take a place to the first side's axes: a turn, row by row, and a shift in mm.
+
+`NAME_0001.vtu` then holds all sides together and is for looking at. Its `coordinates` is `first_side_mm`: places and
+`displacement` along the first side's axes, with `side` at every point, and none of the errors, which are in each side's file.
+
 ## 3. A physical scale, when there is one
 
 Coordinates and displacements stay in pixels in every version: the

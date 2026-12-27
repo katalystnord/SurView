@@ -26,13 +26,14 @@ QVector<CarriedState> statesIn(const QString &folder);
 struct CarriedPlan
 {
     QString refusal;            // why nothing can be measured; empty when it can
-    int referencePhoto = -1;    // of the first state
+    QVector<int> sidePhotos;    // the reference photograph of each side, in the first state
     QVector<int> order;         // the later states that can be measured
     QMap<int, QString> skipped; // and those that cannot, with why
     bool isEmpty() const { return order.isEmpty(); }
 };
 
-CarriedPlan planCarried(const CalibrationBoard &board, const QVector<CarriedState> &states, const ImageRecord &reference);
+// `sides` are the reference photographs: one, or for a specimen seen from all round, one for each side.
+CarriedPlan planCarried(const CalibrationBoard &board, const QVector<CarriedState> &states, const QVector<ImageRecord> &sides);
 
 QString carriedCameraLabel();
 QString carriedCameraNote(bool on, const CarriedPlan &plan, const QVector<CarriedState> &states, const ImageRecord &reference);
@@ -47,23 +48,32 @@ QString driftStatement(const StateDrift &drift);
 // Whether the board stood where it did in the first state, as told by the markers beside it.
 QString boardStatement(const BoardStill &board);
 
+// Another side that shows the same spots as `side` does, in later state `state` (from 0).
+QString overlapStatement(const SideOverlap &overlap, int side, int state);
+
 // For the log and the files. Nothing unless the result is of one camera carried around.
 QStringList carriedCameraReport(const CorrelationResult &result);
 
 // The same signals as any other sequence, a frame for each state after the first. ⚑ All of them at the end: where the
-// camera stood is one solution over all photographs.
+// camera stood is one solution over all photographs. With several sides, every state of the first comes first, and
+// TwoCameraRecord::side says whose a result is.
 class CarriedRunner : public SequenceRunner
 {
     Q_OBJECT
 
 public:
-    // `job` without points and settings, which come from the region and from `settings`.
-    CarriedRunner(CorrelationSettings settings, RegionOfInterest roi, OneCameraJob job, QSize photograph,
-                  QObject *parent = nullptr);
+    struct Side
+    {
+        int referencePhoto = 0;     // of the first state
+        QSize photograph;
+        RegionOfInterest roi;
+    };
+    // `job` without sides, points and settings, which come from `sides` and from `settings`.
+    CarriedRunner(CorrelationSettings settings, QVector<Side> sides, OneCameraJob job, QObject *parent = nullptr);
 
     void run() override;
 
 private:
     OneCameraJob m_job;
-    QSize m_photograph;
+    QVector<Side> m_sides;
 };

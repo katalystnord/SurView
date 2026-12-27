@@ -4,6 +4,7 @@
 #include "core/FieldLayout.h"
 #include "core/SurfaceShape.h"
 
+#include <QMap>
 #include <QWidget>
 
 #include <vtkSmartPointer.h>
@@ -36,26 +37,36 @@ class SurfaceWindow : public QWidget
 public:
     explicit SurfaceWindow(QWidget *parent = nullptr);
 
-    // The left reference photograph, laid over the surface.
-    void setPhotograph(const QString &path);
-    void showFrame(const CorrelationResult &result, FieldChannel channel, const QString &name);
+    // One, or for a specimen measured from all round, one for each side.
+    struct Side
+    {
+        CorrelationResult result;
+        QString photograph;     // its reference photograph, laid over the surface
+    };
+    void showFrame(const QVector<Side> &sides, FieldChannel channel, const QString &name);
     void clear();
 
-    const SurfaceShape &shape() const { return m_shape; }
+    int sides() const { return int(m_sides.size()); }
+    SurfaceShape shape(int side = 0) const { return m_shapes.value(side); }
     vtkRenderer *renderer() const { return m_renderer; }
     FieldChannel channel() const { return m_channel; }
 
 private:
-    enum class Side { Front, Side, Above };
-    void lookFrom(Side side);
+    enum class View { Front, Side, Above };
+    void lookFrom(View view);
     void redraw();
 
-    CorrelationResult m_result;
+    struct Photograph
+    {
+        vtkSmartPointer<vtkImageData> pixels;
+        double low = 0.0, high = 1.0;
+    };
+    vtkSmartPointer<vtkActor> actorOf(int side, bool map, bool photograph) const;
+
+    QVector<Side> m_sides;
+    QMap<QString, Photograph> m_photographs;    // of the sides shown, read once
     FieldChannel m_channel = FieldChannel::Movement;
-    QString m_photographPath;
-    vtkSmartPointer<vtkImageData> m_photograph;
-    double m_low = 0.0, m_high = 1.0;
-    SurfaceShape m_shape;
+    QVector<SurfaceShape> m_shapes;
     bool m_looking = false;     // a view was chosen, and a new frame keeps it
 
     QLabel *m_heading = nullptr;
@@ -66,7 +77,6 @@ private:
     QVTKOpenGLNativeWidget *m_view = nullptr;
 
     vtkSmartPointer<vtkRenderer> m_renderer;
-    vtkSmartPointer<vtkActor> m_surface;
     vtkSmartPointer<vtkCubeAxesActor> m_axes;
     vtkSmartPointer<vtkScalarBarActor> m_scale;
     vtkSmartPointer<vtkLookupTable> m_colors;

@@ -86,6 +86,8 @@ public:
     const CorrelationResult &displayedResult() const { return m_result; }
     const CorrelationResult &lastResult() const { return m_result; }
     int measuredFrames() const { return int(m_frames.size()); }
+    // A photograph of the first state as one more side to measure, and the one worked on from now.
+    bool addSide(const QString &photograph);
     const CorrelationResult &frameResult(int frame) const;
 
     const RegionOfInterest &roi() const { return m_roi; }
@@ -252,6 +254,21 @@ private:
     void showStates();
     void updateCarriedCamera();
     void setStates(QVector<CarriedState> states);
+
+    // All round a specimen: a side is a photograph of the first state with a region of its own. ⚑ One is worked on at a
+    // time, and everything that is one picture's (the reference, the region, the marks, the frames) is then its.
+    struct Side;
+    QVector<Side> allSides() const;             // with what is on screen now in its place
+    void keepSide();
+    void takeSide(int side);
+    void showSide(int side);
+    QString photographForASide() const;         // selected in the list and not a side yet; empty if none
+    void addSelectedSide();
+    void removeSide();
+    int sideOf(const QString &photograph) const;    // -1 if it is not one's
+    void showReferenceRow();
+    void addFrameRow(int frame);
+    void showFrameRows();
     // Whether targets are from another session; never so with two cameras,
     // whose switch for it is greyed.
     bool acrossSessions() const;
@@ -311,7 +328,6 @@ private:
     // Whether the run reads the known length, or this result's did.
     bool knownLengthIsMeasuredWith() const;
     // Whether what is marked now belongs to the reference `result` was measured on.
-    bool marksBelongTo(const FieldProvenance &provenance) const;
 
     // Restate the region in the project tree and the log. One place, so a
     // region set by hand and one proposed by the detector are reported in the
@@ -328,6 +344,8 @@ private:
     // the two would drift apart.
     enum class FieldFormat { Vtu, Csv };
     bool exportFrames(const QString &path, FieldFormat format);
+    // One side's frames; or with `together`, all of theirs in one file for each frame.
+    bool exportSide(const QString &path, FieldFormat format, const Side &side, const QVector<Side> &together);
 
     // Everything one measured frame has to say about itself, in the log.
     void logFrameResult(int frame, const CorrelationResult &result);
@@ -429,6 +447,7 @@ private:
     CalibrationBoard m_board;
     QString m_boardPath, m_boardSha256;
     QTreeWidgetItem *m_statesItem = nullptr;
+    QTreeWidgetItem *m_sidesItem = nullptr;
     QCheckBox *m_carriedCamera = nullptr;
     QVector<QAction *> m_carriedActions;
     QVector<QPushButton *> m_carriedButtons;
@@ -553,6 +572,19 @@ private:
     // "done", and anything asking how far a run has got would be told the
     // answer before it started.
     QVector<MeasuredFrame> m_frames;
+
+    struct Side
+    {
+        ImageRecord reference;
+        RegionOfInterest roi;
+        QVector<Extensometer> gauges;
+        LineProbe probe;
+        QVector<Landmark> landmarks;
+        QVector<MeasuredFrame> frames;
+    };
+    // ⚑ The entry of the side on screen is out of date: ask allSides().
+    QVector<Side> m_sides = QVector<Side>(1);
+    int m_side = 0;
 
     // The gauges placed on the reference image. Owned here, not by the viewport
     // that draws them or the panel that plots them, because they are part of

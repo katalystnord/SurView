@@ -28,6 +28,7 @@ struct OneCameraSideJob
 {
     int referencePhoto = 0;     // of the first state; `points` are its pixels
     QVector<QPoint> points;
+    RegionOfInterest cuts;      // drawn on that photograph, and so this side's alone
 };
 
 struct OneCameraJob
@@ -38,7 +39,7 @@ struct OneCameraJob
     QVector<QStringList> states;
     // ⚑ In the order they were taken: that is how movement during a state is found.
     QVector<OneCameraSideJob> sides;    // the first gives the axes
-    StereoMatchSettings settings;
+    StereoMatchSettings settings;       // without cuts
 };
 
 struct OneCameraPhoto
@@ -90,6 +91,9 @@ struct OneCameraResult
     // by code markers beside it. Told, and never corrected for.
     QVector<BoardStill> boardStill;
 };
+
+// Where the axes of a side are, seen from the first side's, as TwoCameraRecord::toFirst has it.
+std::array<double, 12> toFirstSide(const OneCameraResult &result, int side);
 
 // The fewest photographs a point is placed from: with two, nothing tells a wrong match.
 inline constexpr int kLeastViews = 3;

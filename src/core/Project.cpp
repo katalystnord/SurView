@@ -49,7 +49,10 @@ constexpr const char *kMagic = "SurView DIC project";
 //
 // 9 since 2026-12-27, and only for one camera carried around: STATES of many photographs. An older
 // SurView would find a reference and nothing to measure, and save the project without them.
-constexpr int kVersion = 9;
+//
+// 10 since 2026-12-27, and only for one camera with more than one SIDE: a version 9 SurView would open the first alone.
+constexpr int kVersion = 10;
+constexpr int kVersionCarried = 9;
 constexpr int kVersionMaterial = 8;     // a scan's specimen marked
 constexpr int kVersionTilt = 7;
 constexpr int kVersionTwoCameras = 6;
@@ -164,6 +167,196 @@ VolumeScan readScan(const QDir &base, const QJsonObject &entry, QStringList &awa
     return scan;
 }
 
+// What is marked on one reference picture, which with several sides there are several of.
+
+QJsonObject regionToJson(const RegionOfInterest &region)
+{
+    // One entry per shape, in the order they apply, each its kind, whether it
+    // cuts or is ground, and its points in the [x, y] form every point here uses.
+    QJsonArray shapes;
+    for (const RegionShape &shape : region.shapes) {
+        QJsonObject entry;
+        entry[QStringLiteral("kind")] = shape.kind == RegionShape::Rectangle ? QStringLiteral("rectangle")
+                                        : shape.kind == RegionShape::Ellipse ? QStringLiteral("ellipse")
+                                                                             : QStringLiteral("polygon");
+        entry[QStringLiteral("cut")] = shape.isCut();
+        if (shape.isGround())
+            entry[QStringLiteral("ground")] = true;
+        QJsonArray points;
+        for (const QPoint &vertex : shape.points) {
+            QJsonArray point;
+            point.append(vertex.x());
+            point.append(vertex.y());
+            points.append(point);
+        }
+        entry[QStringLiteral("points")] = points;
+        shapes.append(entry);
+    }
+    QJsonObject roi;
+    roi[QStringLiteral("shapes")] = shapes;
+    roi[QStringLiteral("origin")] = int(region.origin);
+    // The detector's own caveat travels with the region it describes; reopened
+    // without it, a detected region would stop saying what it cannot represent.
+    if (!region.limitation.isEmpty())
+        roi[QStringLiteral("limitation")] = region.limitation;
+    // Its two ends, when one is marked. Version 4: a version 3 SurView would
+    // open the project without it and fit the camera's scale on the specimen.
+    if (region.knownLength.marked) {
+        const KnownLength &known = region.knownLength;
+        roi[QStringLiteral("knownLength")] =
+            QJsonArray{QJsonArray{known.a.x(), known.a.y()},
+                       QJsonArray{known.b.x(), known.b.y()}};
+        if (known.millimeters > 0.0)
+            roi[QStringLiteral("knownLengthMm")] = known.millimeters;
+    }
+    return roi;
+}
+
+RegionOfInterest regionFromJson(const QJsonObject &roi)
+{
+    RegionOfInterest region;
+    const auto pointsOf = [](const QJsonArray &array) {
+        QVector<QPoint> points;
+        for (const QJsonValue &value : array) {
+            const QJsonArray point = value.toArray();
+            points << QPoint(point.at(0).toInt(), point.at(1).toInt());
+        }
+        return points;
+    };
+    if (roi.contains(QStringLiteral("shapes"))) {
+        for (const QJsonValue &value : roi[QStringLiteral("shapes")].toArray()) {
+            const QJsonObject entry = value.toObject();
+            RegionShape shape;
+            const QString kind = entry[QStringLiteral("kind")].toString();
+            shape.kind = kind == QStringLiteral("rectangle") ? RegionShape::Rectangle
+                         : kind == QStringLiteral("ellipse") ? RegionShape::Ellipse
+                                                             : RegionShape::Polygon;
+            shape.role = entry[QStringLiteral("ground")].toBool() ? RegionShape::Ground
+                         : entry[QStringLiteral("cut")].toBool()  ? RegionShape::Cut
+                                                                  : RegionShape::Add;
+            shape.points = pointsOf(entry[QStringLiteral("points")].toArray());
+            // A shape that encloses nothing is dropped on the way in rather than
+            // carried as something to keep re-checking.
+            if (shape.isValid())
+                region.shapes.append(shape);
+        }
+    } else {
+        // ⚑ A project written before shapes existed: one outer boundary and its
+        // holes, which is exactly "+ polygon, then a cut polygon per hole".
+        // Read as that, so a saved session measures the same region it did.
+        RegionShape outline;
+        outline.points = pointsOf(roi[QStringLiteral("vertices")].toArray());
+        if (outline.isValid()) {
+            region.shapes.append(outline);
+            for (const QJsonValue &ring : roi[QStringLiteral("holes")].toArray()) {
+                RegionShape hole;
+                hole.role = RegionShape::Cut;
+                hole.points = pointsOf(ring.toArray());
+                if (hole.isValid())
+                    region.shapes.append(hole);
+            }
+        }
+    }
+    region.limitation = roi[QStringLiteral("limitation")].toString();
+    if (roi.contains(QStringLiteral("knownLength"))) {
+        const QVector<QPoint> ends = pointsOf(roi[QStringLiteral("knownLength")].toArray());
+        if (ends.size() == 2) {
+            region.knownLength.marked = true;
+            region.knownLength.a = ends.at(0);
+            region.knownLength.b = ends.at(1);
+            region.knownLength.millimeters =
+                std::max(0.0, roi[QStringLiteral("knownLengthMm")].toDouble());
+        }
+    }
+    region.origin =
+        RegionOfInterest::Origin(roi[QStringLiteral("origin")].toInt());
+    return region;
+}
+
+QJsonArray landmarksToJson(const QVector<Landmark> &marks)
+{
+    QJsonArray landmarks;
+    for (const Landmark &mark : marks) {
+        QJsonObject entry;
+        entry[QStringLiteral("name")] = mark.name;
+        entry[QStringLiteral("x")] = mark.x;
+        entry[QStringLiteral("y")] = mark.y;
+        landmarks.append(entry);
+    }
+    return landmarks;
+}
+
+QVector<Landmark> landmarksFromJson(const QJsonArray &array)
+{
+    QVector<Landmark> marks;
+    for (const QJsonValue &value : array) {
+        const QJsonObject entry = value.toObject();
+        marks.append(Landmark{entry[QStringLiteral("name")].toString(),
+                                              entry[QStringLiteral("x")].toDouble(),
+                                              entry[QStringLiteral("y")].toDouble()});
+    }
+    return marks;
+}
+
+QJsonArray gaugesToJson(const QVector<Extensometer> &placed)
+{
+    QJsonArray gauges;
+    for (const Extensometer &gauge : placed) {
+        QJsonObject entry;
+        entry[QStringLiteral("name")] = gauge.name;
+        entry[QStringLiteral("ax")] = gauge.ax;
+        entry[QStringLiteral("ay")] = gauge.ay;
+        entry[QStringLiteral("bx")] = gauge.bx;
+        entry[QStringLiteral("by")] = gauge.by;
+        gauges.append(entry);
+    }
+    return gauges;
+}
+
+QVector<Extensometer> gaugesFromJson(const QJsonArray &array)
+{
+    QVector<Extensometer> placed;
+    for (const QJsonValue &value : array) {
+        const QJsonObject entry = value.toObject();
+        Extensometer gauge;
+        gauge.name = entry[QStringLiteral("name")].toString();
+        gauge.ax = entry[QStringLiteral("ax")].toDouble();
+        gauge.ay = entry[QStringLiteral("ay")].toDouble();
+        gauge.bx = entry[QStringLiteral("bx")].toDouble();
+        gauge.by = entry[QStringLiteral("by")].toDouble();
+        // A gauge of no length divides by zero computing strain. One cannot be
+        // placed through the interface, but a file can be edited, and a bad
+        // value should cost the gauge rather than the session.
+        if (gauge.isValid())
+            placed.append(gauge);
+    }
+    return placed;
+}
+
+QJsonObject probeToJson(const LineProbe &line)
+{
+    QJsonObject probe;
+    probe[QStringLiteral("name")] = line.name;
+    probe[QStringLiteral("ax")] = line.ax;
+    probe[QStringLiteral("ay")] = line.ay;
+    probe[QStringLiteral("bx")] = line.bx;
+    probe[QStringLiteral("by")] = line.by;
+    return probe;
+}
+
+// Absent from a file written before probes existed, which then opens with none; and a probe of no length, which only
+// an edited file can hold, costs the probe rather than the session.
+LineProbe probeFromJson(const QJsonObject &probe)
+{
+    LineProbe read;
+    read.name = probe[QStringLiteral("name")].toString();
+    read.ax = probe[QStringLiteral("ax")].toDouble();
+    read.ay = probe[QStringLiteral("ay")].toDouble();
+    read.bx = probe[QStringLiteral("bx")].toDouble();
+    read.by = probe[QStringLiteral("by")].toDouble();
+    return read.isValid() ? read : LineProbe();
+}
+
 }  // namespace
 
 QString saveProject(const QString &path, const Project &project)
@@ -174,7 +367,8 @@ QString saveProject(const QString &path, const Project &project)
     QJsonObject root;
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
-    root[QStringLiteral("version")] = project.carried ? kVersion
+    root[QStringLiteral("version")] = project.carried && !project.otherSides.isEmpty() ? kVersion
+        : project.carried ? kVersionCarried
         : project.volumes.settings.material.isChosen() ? kVersionMaterial
         : !oneCamera ? kVersionTwoCameras
         : project.settings.separateSessions && project.settings.tiltAutomatic
@@ -203,6 +397,18 @@ QString saveProject(const QString &path, const Project &project)
         if (!project.boardPath.isEmpty())
             carried[QStringLiteral("board")] = imageEntry(base, project.boardPath);
         carried[QStringLiteral("checkLengths")] = QJsonArray{project.checkLengthX, project.checkLengthY};
+        QJsonArray sides;
+        for (const Project::Side &side : project.otherSides) {
+            QJsonObject entry{{QStringLiteral("reference"), imageEntry(base, side.referencePath)},
+                              {QStringLiteral("region"), regionToJson(side.roi)},
+                              {QStringLiteral("extensometers"), gaugesToJson(side.extensometers)},
+                              {QStringLiteral("landmarks"), landmarksToJson(side.landmarks)}};
+            if (side.probe.isValid())
+                entry[QStringLiteral("lineProbe")] = probeToJson(side.probe);
+            sides.append(entry);
+        }
+        if (!sides.isEmpty())
+            carried[QStringLiteral("otherSides")] = sides;
         root[QStringLiteral("carriedCamera")] = carried;
     }
 
@@ -223,45 +429,7 @@ QString saveProject(const QString &path, const Project &project)
             root[QStringLiteral("calibration")] = imageEntry(base, project.calibrationPath);
     }
 
-    // One entry per shape, in the order they apply, each its kind, whether it
-    // cuts or is ground, and its points in the [x, y] form every point here uses.
-    QJsonArray shapes;
-    for (const RegionShape &shape : project.roi.shapes) {
-        QJsonObject entry;
-        entry[QStringLiteral("kind")] = shape.kind == RegionShape::Rectangle ? QStringLiteral("rectangle")
-                                        : shape.kind == RegionShape::Ellipse ? QStringLiteral("ellipse")
-                                                                             : QStringLiteral("polygon");
-        entry[QStringLiteral("cut")] = shape.isCut();
-        if (shape.isGround())
-            entry[QStringLiteral("ground")] = true;
-        QJsonArray points;
-        for (const QPoint &vertex : shape.points) {
-            QJsonArray point;
-            point.append(vertex.x());
-            point.append(vertex.y());
-            points.append(point);
-        }
-        entry[QStringLiteral("points")] = points;
-        shapes.append(entry);
-    }
-    QJsonObject roi;
-    roi[QStringLiteral("shapes")] = shapes;
-    roi[QStringLiteral("origin")] = int(project.roi.origin);
-    // The detector's own caveat travels with the region it describes; reopened
-    // without it, a detected region would stop saying what it cannot represent.
-    if (!project.roi.limitation.isEmpty())
-        roi[QStringLiteral("limitation")] = project.roi.limitation;
-    // Its two ends, when one is marked. Version 4: a version 3 SurView would
-    // open the project without it and fit the camera's scale on the specimen.
-    if (project.roi.knownLength.marked) {
-        const KnownLength &known = project.roi.knownLength;
-        roi[QStringLiteral("knownLength")] =
-            QJsonArray{QJsonArray{known.a.x(), known.a.y()},
-                       QJsonArray{known.b.x(), known.b.y()}};
-        if (known.millimeters > 0.0)
-            roi[QStringLiteral("knownLengthMm")] = known.millimeters;
-    }
-    root[QStringLiteral("region")] = roi;
+    root[QStringLiteral("region")] = regionToJson(project.roi);
 
     root[QStringLiteral("settings")] = correlationSettingsToJson(project.settings);
     root[QStringLiteral("referenceUpdate")] = referencePolicyToJson(project.referenceUpdate);
@@ -294,14 +462,7 @@ QString saveProject(const QString &path, const Project &project)
         forces[QStringLiteral("typed")] = typed;
     root[QStringLiteral("frameForces")] = forces;
 
-    QJsonArray landmarks;
-    for (const Landmark &mark : project.landmarks) {
-        QJsonObject entry;
-        entry[QStringLiteral("name")] = mark.name;
-        entry[QStringLiteral("x")] = mark.x;
-        entry[QStringLiteral("y")] = mark.y;
-        landmarks.append(entry);
-    }
+    const QJsonArray landmarks = landmarksToJson(project.landmarks);
     if (!landmarks.isEmpty())
         root[QStringLiteral("landmarks")] = landmarks;
     if (project.markerSideMm > 0.0)
@@ -363,27 +524,10 @@ QString saveProject(const QString &path, const Project &project)
         root[QStringLiteral("volumes")] = volumes;
     }
 
-    QJsonArray gauges;
-    for (const Extensometer &gauge : project.extensometers) {
-        QJsonObject entry;
-        entry[QStringLiteral("name")] = gauge.name;
-        entry[QStringLiteral("ax")] = gauge.ax;
-        entry[QStringLiteral("ay")] = gauge.ay;
-        entry[QStringLiteral("bx")] = gauge.bx;
-        entry[QStringLiteral("by")] = gauge.by;
-        gauges.append(entry);
-    }
-    root[QStringLiteral("extensometers")] = gauges;
+    root[QStringLiteral("extensometers")] = gaugesToJson(project.extensometers);
 
-    if (project.probe.isValid()) {
-        QJsonObject probe;
-        probe[QStringLiteral("name")] = project.probe.name;
-        probe[QStringLiteral("ax")] = project.probe.ax;
-        probe[QStringLiteral("ay")] = project.probe.ay;
-        probe[QStringLiteral("bx")] = project.probe.bx;
-        probe[QStringLiteral("by")] = project.probe.by;
-        root[QStringLiteral("lineProbe")] = probe;
-    }
+    if (project.probe.isValid())
+        root[QStringLiteral("lineProbe")] = probeToJson(project.probe);
 
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -466,66 +610,23 @@ ProjectLoad loadProject(const QString &path)
         const QJsonArray lengths = carried[QStringLiteral("checkLengths")].toArray();
         out.project.checkLengthX = lengths.at(0).toDouble();
         out.project.checkLengthY = lengths.at(1).toDouble();
+        for (const QJsonValue &value : carried[QStringLiteral("otherSides")].toArray()) {
+            const QJsonObject entry = value.toObject();
+            Project::Side side;
+            side.referencePath = found(entry[QStringLiteral("reference")]);
+            side.roi = regionFromJson(entry[QStringLiteral("region")].toObject());
+            side.extensometers = gaugesFromJson(entry[QStringLiteral("extensometers")].toArray());
+            side.probe = probeFromJson(entry[QStringLiteral("lineProbe")].toObject());
+            side.landmarks = landmarksFromJson(entry[QStringLiteral("landmarks")].toArray());
+            // Without its picture there is nothing the rest belongs to. That it is gone is reported.
+            if (!side.referencePath.isEmpty())
+                out.project.otherSides.append(side);
+        }
     }
     if (root.contains(QStringLiteral("calibration")))
         out.project.calibrationPath = found(root[QStringLiteral("calibration")]);
 
-    const QJsonObject roi = root[QStringLiteral("region")].toObject();
-    const auto pointsOf = [](const QJsonArray &array) {
-        QVector<QPoint> points;
-        for (const QJsonValue &value : array) {
-            const QJsonArray point = value.toArray();
-            points << QPoint(point.at(0).toInt(), point.at(1).toInt());
-        }
-        return points;
-    };
-    if (roi.contains(QStringLiteral("shapes"))) {
-        for (const QJsonValue &value : roi[QStringLiteral("shapes")].toArray()) {
-            const QJsonObject entry = value.toObject();
-            RegionShape shape;
-            const QString kind = entry[QStringLiteral("kind")].toString();
-            shape.kind = kind == QStringLiteral("rectangle") ? RegionShape::Rectangle
-                         : kind == QStringLiteral("ellipse") ? RegionShape::Ellipse
-                                                             : RegionShape::Polygon;
-            shape.role = entry[QStringLiteral("ground")].toBool() ? RegionShape::Ground
-                         : entry[QStringLiteral("cut")].toBool()  ? RegionShape::Cut
-                                                                  : RegionShape::Add;
-            shape.points = pointsOf(entry[QStringLiteral("points")].toArray());
-            // A shape that encloses nothing is dropped on the way in rather than
-            // carried as something to keep re-checking.
-            if (shape.isValid())
-                out.project.roi.shapes.append(shape);
-        }
-    } else {
-        // ⚑ A project written before shapes existed: one outer boundary and its
-        // holes, which is exactly "+ polygon, then a cut polygon per hole".
-        // Read as that, so a saved session measures the same region it did.
-        RegionShape outline;
-        outline.points = pointsOf(roi[QStringLiteral("vertices")].toArray());
-        if (outline.isValid()) {
-            out.project.roi.shapes.append(outline);
-            for (const QJsonValue &ring : roi[QStringLiteral("holes")].toArray()) {
-                RegionShape hole;
-                hole.role = RegionShape::Cut;
-                hole.points = pointsOf(ring.toArray());
-                if (hole.isValid())
-                    out.project.roi.shapes.append(hole);
-            }
-        }
-    }
-    out.project.roi.limitation = roi[QStringLiteral("limitation")].toString();
-    if (roi.contains(QStringLiteral("knownLength"))) {
-        const QVector<QPoint> ends = pointsOf(roi[QStringLiteral("knownLength")].toArray());
-        if (ends.size() == 2) {
-            out.project.roi.knownLength.marked = true;
-            out.project.roi.knownLength.a = ends.at(0);
-            out.project.roi.knownLength.b = ends.at(1);
-            out.project.roi.knownLength.millimeters =
-                std::max(0.0, roi[QStringLiteral("knownLengthMm")].toDouble());
-        }
-    }
-    out.project.roi.origin =
-        RegionOfInterest::Origin(roi[QStringLiteral("origin")].toInt());
+    out.project.roi = regionFromJson(root[QStringLiteral("region")].toObject());
 
     out.project.settings =
         correlationSettingsFromJson(root[QStringLiteral("settings")].toObject());
@@ -574,13 +675,7 @@ ProjectLoad loadProject(const QString &path)
             frameForces.typed.insert(it.key(), it.value().toDouble());
     }
 
-    for (const QJsonValue &value : root[QStringLiteral("landmarks")].toArray()) {
-        const QJsonObject entry = value.toObject();
-        out.project.landmarks.append(Landmark{entry[QStringLiteral("name")].toString(),
-                                              entry[QStringLiteral("x")].toDouble(),
-                                              entry[QStringLiteral("y")].toDouble()});
-    }
-
+    out.project.landmarks = landmarksFromJson(root[QStringLiteral("landmarks")].toArray());
     out.project.markerSideMm = std::max(0.0, root[QStringLiteral("markerSideMm")].toDouble());
     for (const QJsonValue &value : root[QStringLiteral("marks")].toArray()) {
         const QJsonObject entry = value.toObject();
@@ -634,36 +729,8 @@ ProjectLoad loadProject(const QString &path)
         session.voxelMm = std::max(0.0, volumes[QStringLiteral("voxelMm")].toDouble());
     }
 
-    const QJsonArray gauges = root[QStringLiteral("extensometers")].toArray();
-    for (const QJsonValue &value : gauges) {
-        const QJsonObject entry = value.toObject();
-        Extensometer gauge;
-        gauge.name = entry[QStringLiteral("name")].toString();
-        gauge.ax = entry[QStringLiteral("ax")].toDouble();
-        gauge.ay = entry[QStringLiteral("ay")].toDouble();
-        gauge.bx = entry[QStringLiteral("bx")].toDouble();
-        gauge.by = entry[QStringLiteral("by")].toDouble();
-        // A gauge of no length divides by zero computing strain. One cannot be
-        // placed through the interface, but a file can be edited, and a bad
-        // value should cost the gauge rather than the session.
-        if (gauge.isValid())
-            out.project.extensometers.append(gauge);
-    }
-
-    // Absent from a file written before probes existed, which then opens with
-    // none; and a probe of no length, which only an edited file can hold, costs
-    // the probe rather than the session.
-    const QJsonObject probe = root[QStringLiteral("lineProbe")].toObject();
-    if (!probe.isEmpty()) {
-        LineProbe read;
-        read.name = probe[QStringLiteral("name")].toString();
-        read.ax = probe[QStringLiteral("ax")].toDouble();
-        read.ay = probe[QStringLiteral("ay")].toDouble();
-        read.bx = probe[QStringLiteral("bx")].toDouble();
-        read.by = probe[QStringLiteral("by")].toDouble();
-        if (read.isValid())
-            out.project.probe = read;
-    }
+    out.project.extensometers = gaugesFromJson(root[QStringLiteral("extensometers")].toArray());
+    out.project.probe = probeFromJson(root[QStringLiteral("lineProbe")].toObject());
 
     return out;
 }
