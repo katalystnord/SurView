@@ -29,10 +29,20 @@ struct VolumeMaterial
     int pores = 6;
     // File: a volume of the same size, not 0 where the specimen is. From another program.
     VolumeRecord file;
+    // The one value in it that is the specimen's; 0: every value but 0. ⚑ Programs that part a
+    // scan often number its parts, and the holder has a number as well.
+    int mark = 0;
 
     bool isChosen() const { return rule != Rule::Everything; }
     // one sentence, for the report and the file
     QString describe() const;
+};
+
+// One of the values a marking file holds, 0 left out.
+struct VolumeMark
+{
+    int value = 0;
+    qint64 count = 0;
 };
 
 struct MaterialMask
@@ -43,11 +53,18 @@ struct MaterialMask
     // what the engine asks, pulled back from the edges like a photograph's cuts
     std::shared_ptr<const opencorr::ValidVoxelMask3D> valid;
     QString trouble;                // why there is none
+    // A marking file's, by value. Empty for one with gray values in it: more than kMostMarks
+    // of them, or some that are not whole numbers.
+    std::vector<VolumeMark> marks;
+    // How much of the specimen lies clear of its edges, the only part a cube uses.
+    double usable() const;
 
     bool isValid() const { return !inside.empty(); }
     bool at(int i, int j, int k) const { return inside[(size_t(k) * size_t(y) + size_t(j)) * size_t(x) + size_t(i)] != 0; }
     double share() const { return isValid() ? double(count) / double(inside.size()) : 0.0; }
 };
+
+constexpr int kMostMarks = 100;
 
 // Not valid and without trouble where everything counts. Of the pieces of the right gray,
 // those under a hundredth of the largest are taken for noise; what a piece encloses is in it.

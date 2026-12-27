@@ -112,6 +112,12 @@ struct VolumeResult
     // correlates there. A point more than half a subset radius from where most of
     // the points right around it went is tried again, and set aside if it stays.
     int contradicted = 0;
+    // Found, and left out for matching worse than settings.leastCorrelation.
+    int tooPoor = 0;
+    // With less of the specimen in their cubes than the solver goes by.
+    int tooThin = 0;
+    // Tried, and found nowhere at all.
+    int lost() const { return tried() - solved - contradicted - tooPoor - tooThin; }
     // Where most of the specimen was found only by trying turns (TurnSearch.h), how far
     // it is turned on average. 0 where that was not needed, or found nothing.
     double turnDegrees = 0;

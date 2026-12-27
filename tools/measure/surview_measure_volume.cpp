@@ -1,12 +1,13 @@
 // Measures one scan against another, with nothing on screen, and writes a line for each
 // point. For benchmarks and for looking into a run.
 //
-//   surview_measure_volume reference.tif target.tif out.csv [radius] [step] [strain radius] [pores]
+//   surview_measure_volume reference.tif target.tif out.csv [radius] [step] [strain radius] [pores | marking file [mark]]
 //
 // SURVIEW_MEMORY, in megabytes, is what the run works within beside the volumes themselves.
 //
 // With `pores`, only the specimen is measured: from the gray value suggested up, gaps of so
-// many voxels filled.
+// many voxels filled. With a file in its place, only what that file marks, and with a number
+// after it only that mark.
 
 #include "core/VolumeCorrelation.h"
 
@@ -19,7 +20,7 @@ int main(int argc, char **argv)
     QCoreApplication app(argc, argv);
     const QStringList given = app.arguments();
     if (given.size() < 4) {
-        std::fprintf(stderr, "surview_measure_volume reference target out.csv [radius] [step] [strain radius] [pores]\n");
+        std::fprintf(stderr, "surview_measure_volume reference target out.csv [radius] [step] [strain radius] [pores | marking file [mark]]\n");
         return 2;
     }
     QString why;
@@ -37,7 +38,15 @@ int main(int argc, char **argv)
     if (given.size() > 6)
         settings.strainRadius = given[6].toDouble();
     settings.memory = qEnvironmentVariableIntValue("SURVIEW_MEMORY") * qint64(1000000);
-    if (given.size() > 7) {
+    bool number = true;
+    if (given.size() > 7)
+        given[7].toInt(&number);
+    if (!number) {
+        settings.material.rule = VolumeMaterial::Rule::File;
+        settings.material.file.files = QStringList{given[7]};
+        settings.material.file.name = given[7].section(QLatin1Char('/'), -1);
+        settings.material.mark = given.size() > 8 ? given[8].toInt() : 0;
+    } else if (given.size() > 7) {
         settings.material.rule = VolumeMaterial::Rule::GrayValues;
         settings.material.least = suggestedGrayLimit(reference);
         settings.material.most = reference.record().most;

@@ -1272,7 +1272,7 @@ workspace has a third direction. Manual chapter 20.
   comes from how far 27 blocks of the cube disagree, and is right for both.
 - ⚑ **What is not the specimen pulls at every cube that reaches it, air as much as a holder**
   (`core/VolumeMaterial.h`, 2026-12-26). By gray values or another program's volume; cubes use
-  only its voxels, 2 clear of the edge. In a series it is carried to the scan stepped from
+  only its voxels, 2 clear of the edge. ⚑ A file that numbers a scan's parts numbers the holder too: `mark`. In a series it is carried to the scan stepped from
   (`carriedMaterial()`). Anything chosen anew takes the line in the slices away until it is found.
 - **A scan is kept in its file's own bits, and a pair too large for memory goes block by block**
   (`core/VolumeBlocks.h`, 2026-12-26), each block with all its cubes can reach. ⚑ Ask a `Volume`

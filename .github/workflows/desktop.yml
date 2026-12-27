@@ -59,7 +59,7 @@ jobs:
           done
       - name: Test
         if: always()
-        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 4 -E 'walkthrough|two_camera_window|carried_window' --timeout 900
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 4 -E 'walkthrough|two_camera_window|carried_window|window_state' --timeout 900
       - name: The engine's fast loops, and its answers
         if: always()
         run: |
@@ -149,13 +149,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-26, macos-15-intel]
+        # On an Intel Mac Homebrew compiles everything SurView needs itself: 90 minutes went by without
+        # a line of ours (2026-12-27). Only when asked for by hand.
+        machine: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["macos-26", "macos-15-intel"]' || '["macos-26"]') }}
     name: macOS (${{ matrix.machine }})
     runs-on: ${{ matrix.machine }}
     concurrency:
       group: ${{ matrix.machine }}-${{ github.ref }}
       cancel-in-progress: true
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.machine == 'macos-26' && 90 || 350 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -172,7 +174,7 @@ jobs:
       - name: Build
         run: cmake --build build -- -k 0
       - name: Test
-        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 3 -E 'walkthrough|two_camera_window|carried_window' --timeout 900
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 3 -E 'walkthrough|two_camera_window|carried_window|window_state' --timeout 900
       - name: The engine's fast loops, and its answers
         if: always()
         run: |

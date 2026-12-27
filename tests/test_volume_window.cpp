@@ -8,6 +8,8 @@
 // measured all the same; a color scale for each scan; the result of another scan than the
 // chosen; times taken as seconds; results kept when a scan is taken out; a run stopped at
 // once that says nothing; whole volumes and slices mixed, or all taken for one scan.
+// Its marks (2026-12-27): the last file's mark kept for a new one; no choice shown, or not
+// followed; several marks, or walls too thin to use, not remarked on.
 // The specimen (2026-12-26): no gray value suggested; a marking file that will not do let
 // through; what was chosen kept for another volume, lost with a session or not given to a run;
 // points outside it called lost, or counted; no line in the slices, or another slice's; air
@@ -452,6 +454,22 @@ private slots:
         delete closing;
     }
 
+    void the_color_scale_tells_its_own_ends_apart()
+    {
+        // a specimen carried two voxels along, to a ten thousandth: it said 2 five times
+        ColorScale scale;
+        scale.resize(scale.sizeHint());
+        scale.show(1.99985, 2.0001, QStringLiteral("voxels"), false, [](double) { return qRgb(9, 9, 9); });
+        const QStringList labels = scale.labels();
+        QCOMPARE(QSet<QString>(labels.begin(), labels.end()).size(), 5);
+        QVERIFY(std::abs(labels.first().toDouble() - 2.0001) < 1e-5 && std::abs(labels.last().toDouble() - 1.99985) < 1e-5);
+        // and there is room for them beside the bar
+        for (const QString &one : labels)
+            QVERIFY(scale.minimumWidth() >= 30 + scale.fontMetrics().horizontalAdvance(one));
+        scale.show(-1, 1, QStringLiteral("voxels"), false, [](double) { return qRgb(9, 9, 9); });
+        QCOMPARE(scale.labels().at(1), QStringLiteral("0.5"));
+    }
+
     void what_is_not_the_specimen_is_shown_and_left_out()
     {
         // the same material as a column, 15 to 56 along x, with nothing around or below it
@@ -538,6 +556,42 @@ private slots:
         w.setMaterialFile(m_before);
         QVERIFY(found());
         QVERIFY(says(w, "99.9 % of the volume") && button(w, "Measure")->isEnabled());
+
+        // one that numbers the parts: the column 1, what is beside it 2, below it nothing, and
+        // one of thin walls, hardly a voxel of which is clear of an edge
+        const auto marking = [&](const QString &name, const auto &label) {
+            QStringList files;
+            for (int z = 0; z < kSize[2]; z++) {
+                cv::Mat slice(kSize[1], kSize[0], CV_8U, cv::Scalar(0));
+                for (int y = 0; y < kSize[1]; y++)
+                    for (int x = 0; x < kSize[0]; x++)
+                        slice.at<uchar>(y, x) = uchar(label(x, y, z));
+                files << m_dir.filePath(QStringLiteral("%1_%2.png").arg(name).arg(z + 1));
+                cv::imwrite(files.last().toStdString(), slice);
+            }
+            return files;
+        };
+        auto *mark = labelled<QComboBox>(w, "Its mark is");
+        QVERIFY(!mark->isVisible());
+        w.setMaterialFile(marking("parts", [&](int x, int y, int z) { return column({double(x), double(y), double(z)}) ? 1 : x > 56 ? 2 : 0; }));
+        QVERIFY(found());
+        QVERIFY(says(w, "The file has 2 marks, and all of them count"));
+        QVERIFY(mark->isVisible() && mark->count() == 3);
+        QVERIFY(mark->itemText(1).startsWith(QStringLiteral("1 (55.1 %")));
+        mark->setCurrentIndex(1);
+        QVERIFY(says(w, "Finding the specimen") && found());
+        QVERIFY(says(w, "55.1 % of the volume, inside") && !says(w, "all of them count") && !says(w, "clear of an edge"));
+        QVERIFY(mark->isVisible() && mark->count() == 3 && mark->currentIndex() == 1);
+        QCOMPARE(w.settings().material.mark, 1);
+        again.setSession(w.session());
+        QVERIFY(idle(again) && QTest::qWaitFor([&] { return !again.isFinding(); }, 60000));
+        QCOMPARE(again.settings().material.mark, 1);
+        QVERIFY(labelled<QComboBox>(again, "Its mark is")->isVisible());
+        w.setMaterialFile(marking("walls", [](int x, int, int) { return x % 9 < 5; }));
+        QVERIFY(found());
+        QCOMPARE(w.settings().material.mark, 0);        // the last file's says nothing of this one's
+        QVERIFY(!mark->isVisible());
+        QVERIFY(says(w, "of it lies clear of an edge") && says(w, "fill them in the marking volume"));
 
         QSignalSpy said(&w, &VolumeWindow::said);
         w.openReference(m_before);

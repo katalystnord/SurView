@@ -52,7 +52,9 @@ constexpr const char *kMagic = "SurView DIC project";
 // SurView would find a reference and nothing to measure, and save the project without them.
 //
 // 10 since 2026-12-27, and only for one camera with more than one SIDE: a version 9 SurView would open the first alone.
-constexpr int kVersion = 10;
+// 11 since 2026-12-27, and only where one mark of several is the specimen: version 10 would take all of them.
+constexpr int kVersion = 11;
+constexpr int kVersionSides = 10;
 constexpr int kVersionCarried = 9;
 constexpr int kVersionMaterial = 8;     // a scan's specimen marked
 constexpr int kVersionTilt = 7;
@@ -368,7 +370,9 @@ QString saveProject(const QString &path, const Project &project)
     QJsonObject root;
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
-    root[QStringLiteral("version")] = project.carried && !project.otherSides.isEmpty() ? kVersion
+    root[QStringLiteral("version")] = project.volumes.settings.material.rule == VolumeMaterial::Rule::File
+                                                 && project.volumes.settings.material.mark != 0 ? kVersion
+        : project.carried && !project.otherSides.isEmpty() ? kVersionSides
         : project.carried ? kVersionCarried
         : project.volumes.settings.material.isChosen() ? kVersionMaterial
         : !oneCamera ? kVersionTwoCameras
@@ -516,8 +520,11 @@ QString saveProject(const QString &path, const Project &project)
         }
         if (const VolumeMaterial &m = s.material; m.isChosen()) {
             QJsonObject material{{QStringLiteral("grayValues"), QJsonArray{m.least, m.most}}, {QStringLiteral("gaps"), m.pores}};
-            if (m.rule == VolumeMaterial::Rule::File)
+            if (m.rule == VolumeMaterial::Rule::File) {
                 material[QStringLiteral("file")] = scanEntry(base, {m.file, {}, {}});
+                if (m.mark != 0)
+                    material[QStringLiteral("mark")] = m.mark;
+            }
             volumes[QStringLiteral("specimen")] = material;
         }
         if (project.volumes.voxelMm > 0)
@@ -725,6 +732,7 @@ ProjectLoad loadProject(const QString &path)
             if (material.contains(QStringLiteral("file"))) {
                 m.rule = VolumeMaterial::Rule::File;
                 m.file = readScan(base, material[QStringLiteral("file")].toObject(), out.volumesAway).record;
+                m.mark = material[QStringLiteral("mark")].toInt();
             }
         }
         session.voxelMm = std::max(0.0, volumes[QStringLiteral("voxelMm")].toDouble());

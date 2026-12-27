@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numeric>
 
 namespace {
@@ -139,7 +140,48 @@ void eachPiece(Bytes &all, int nx, int ny, int nz, uint8_t of, uint8_t into, con
     }
 }
 
+std::vector<VolumeMark> marksIn(const Volume &file)
+{
+    const VolumeRecord &r = file.record();
+    std::map<int, qint64> counts;
+    for (int z = 0; z < r.z; z++) {
+        for (int y = 0; y < r.y; y++) {
+            for (int x = 0; x < r.x;) {
+                const float v = file.at(x, y, z);
+                int run = 1;
+                while (x + run < r.x && file.at(x + run, y, z) == v)
+                    run++;
+                x += run;
+                if (v == 0.f)
+                    continue;
+                if (!(std::abs(v) < 1e6f) || v != std::floor(v))
+                    return {};
+                counts[int(v)] += run;
+                if (counts.size() > size_t(kMostMarks))
+                    return {};
+            }
+        }
+    }
+    std::vector<VolumeMark> marks;
+    for (const auto &[value, count] : counts)
+        marks.push_back({value, count});
+    return marks;
+}
+
 } // namespace
+
+double MaterialMask::usable() const
+{
+    if (count == 0)
+        return 0;
+    qint64 clear = 0;
+#pragma omp parallel for reduction(+ : clear)
+    for (int k = 0; k < z; k++)
+        for (int j = 0; j < y; j++)
+            for (int i = 0; i < x; i++)
+                clear += valid->isValid(i, j, k);
+    return double(clear) / double(count);
+}
 
 QString VolumeMaterial::describe() const
 {
@@ -149,6 +191,9 @@ QString VolumeMaterial::describe() const
                            "voxels wide and whatever it encloses. The rest is left out of every cube, and %4 voxels more.")
             .arg(least, 0, 'g', 6).arg(most, 0, 'g', 6).arg(pores).arg(kMaskPullIn);
     case Rule::File:
+        if (mark != 0)
+            return QObject::tr("The specimen is what %1 marks with %2. The rest is left out of every cube, and %3 voxels more.")
+                .arg(file.name).arg(mark).arg(kMaskPullIn);
         return QObject::tr("The specimen is what %1 marks. The rest is left out of every cube, and %2 voxels more.")
             .arg(file.name).arg(kMaskPullIn);
     case Rule::Everything:
@@ -198,7 +243,17 @@ MaterialMask findMaterial(const Volume &volume, const VolumeMaterial &material)
                                .arg(f.name).arg(f.x).arg(f.y).arg(f.z).arg(r.x).arg(r.y).arg(r.z);
             return none;
         }
-        mark(file, [](float v) { return v != 0.f; });
+        none.marks = marksIn(file);
+        if (material.mark != 0) {
+            mark(file, [is = float(material.mark)](float v) { return v == is; });
+        } else {
+            mark(file, [](float v) { return v < 0.f || v > 0.f; });
+            if (std::find(inside.begin(), inside.end(), uint8_t(0)) == inside.end()) {
+                none.trouble = QObject::tr("%1 is 0 nowhere, so it marks everything. Is it the scan itself? What is not the "
+                                           "specimen has to be 0 in it.").arg(f.name);
+                return none;
+            }
+        }
     } else {
         mark(volume, [&](float v) { return double(v) >= material.least && double(v) <= material.most; });
         eachPiece(inside, r.x, r.y, r.z, 1, 0, [](const Piece &p, qint64 largest) { return 100 * p.size < largest; });
@@ -208,8 +263,12 @@ MaterialMask findMaterial(const Volume &volume, const VolumeMaterial &material)
         eachPiece(inside, r.x, r.y, r.z, 0, 1, [](const Piece &p, qint64) { return !p.atSide; });
     }
     MaterialMask mask = materialMask(std::move(inside), r.x, r.y, r.z);
+    mask.marks = std::move(none.marks);
     if (mask.count == 0) {
-        none.trouble = material.rule == VolumeMaterial::Rule::File
+        none.marks = std::move(mask.marks);
+        none.trouble = material.rule == VolumeMaterial::Rule::File && material.mark != 0
+                           ? QObject::tr("%1 marks nothing with %2.").arg(material.file.name).arg(material.mark)
+                       : material.rule == VolumeMaterial::Rule::File
                            ? QObject::tr("%1 marks nothing as the specimen.").arg(material.file.name)
                            : QObject::tr("Nothing in the first scan has gray values from %1 to %2.")
                                  .arg(material.least, 0, 'g', 6).arg(material.most, 0, 'g', 6);

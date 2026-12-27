@@ -1,5 +1,7 @@
 #include "gui/SliceView.h"
 
+#include "core/FieldLayout.h"
+
 #include <QMouseEvent>
 #include <QPainter>
 
@@ -319,6 +321,10 @@ void ColorScale::show(double least, double most, const QString &unit, bool flag,
     m_unit = unit;
     m_flag = flag;
     m_colors = std::move(colors);
+    int widest = 0;
+    for (const QString &one : labels())
+        widest = std::max(widest, fontMetrics().horizontalAdvance(one));
+    setFixedWidth(std::max(110, 38 + widest));
     update();
 }
 
@@ -336,10 +342,11 @@ QStringList ColorScale::labels() const
     if (m_flag)
         return {tr("second try"), tr("first try")};
     QStringList all;
+    const int digits = fieldScaleSignificantDigits(m_least, m_most);
     for (int i = 4; i >= 0; i--) {
         const double value = m_least + (m_most - m_least) * i / 4.0;
         // what rounding leaves of a zero in the middle
-        all << QString::number(std::abs(value) < 1e-9 * (std::abs(m_least) + std::abs(m_most)) ? 0.0 : value, 'g', 3);
+        all << QString::number(std::abs(value) < 1e-9 * (std::abs(m_least) + std::abs(m_most)) ? 0.0 : value, 'g', digits);
     }
     return all;
 }

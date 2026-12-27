@@ -151,6 +151,8 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
         state(grid, "specimen_rule", QStringLiteral("file"));
         state(grid, "specimen_file", s.material.file.files.join(QLatin1Char('\n')));
         state(grid, "specimen_file_sha256", s.material.file.sha256);
+        if (s.material.mark != 0)
+            number<vtkIntArray>(grid, "specimen_mark", {s.material.mark});
         break;
     }
     state(grid, "reliability",

@@ -95,6 +95,7 @@ private:
     bool anythingFound() const;
     void describe();        // what is open, and what a run would be
     void chooseMaterialFile();
+    void fillMarks(const std::vector<VolumeMark> &marks, int chosen);
     void materialChanged();     // shows what is chosen, and finds it a moment later
     void findTheMaterial();
     void setMaterial(const VolumeMaterial &material);
@@ -142,6 +143,7 @@ private:
     QDoubleSpinBox *m_grayFrom = nullptr, *m_grayTo = nullptr;
     QSpinBox *m_pores = nullptr;
     QPushButton *m_materialOpen = nullptr;
+    QComboBox *m_mark = nullptr;            // which value in the marking file
     NoteLabel *m_materialNote = nullptr;
     QFormLayout *m_form = nullptr;
     QDoubleSpinBox *m_voxel = nullptr;

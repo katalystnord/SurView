@@ -267,6 +267,9 @@ void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResul
         result.recovered += point.recovered;
         result.stepped += point.steps > 0;
         result.contradicted += point.contradicted;
+        result.tooThin += !point.outside && point.zncc == float(STATUS_TOO_FEW_VALID_PIXELS);
+        result.tooPoor += !point.solved && !point.contradicted && !point.outside && point.zncc >= 0
+                          && point.zncc < float(settings.leastCorrelation);
         result.strainFitted += point.strainFitted;
     }
 }
@@ -371,6 +374,13 @@ QString volumeReport(const VolumeResult &result)
     if (result.contradicted)
         said << QObject::tr("Set aside for being found far from where their neighbors went: %1.")
                     .arg(locale.toString(result.contradicted));
+    if (result.lost() > 0 && !result.cancelled)
+        said << QObject::tr("Found nowhere: %1.").arg(locale.toString(result.lost()));
+    if (result.tooThin)
+        said << QObject::tr("Not tried because too little of their cubes is the specimen: %1.").arg(locale.toString(result.tooThin));
+    if (result.tooPoor)
+        said << QObject::tr("Left out because the best match found for them correlates worse than %1: %2.")
+                    .arg(result.settings.leastCorrelation).arg(locale.toString(result.tooPoor));
     if (result.turnDegrees > 0) {
         said << QObject::tr("The specimen is turned by about %1 degrees against the first scan, so it was found by looking for "
                             "a few cubes turned every way, and followed from there.").arg(result.turnDegrees, 0, 'f', 1);

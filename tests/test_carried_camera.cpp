@@ -320,6 +320,7 @@ private slots:
         QFile f(path);
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(QJsonDocument::fromJson(f.readAll()).object()["version"].toInt(), 9);
+        f.close();      // Windows lets no file be replaced that is open
 
         const ProjectLoad back = loadProject(path);
         QVERIFY2(back.failure.isEmpty(), qPrintable(back.failure));

@@ -1385,6 +1385,14 @@ as a backlog with everything in it.
   | beside air | 1.81 | 0.037 |
   | beside a holder that stands still | 1.95, 48 of 63 lost | 0.051, none lost |
 
+  **Taken through tomviz, 2026-12-27.** Deciding what is specimen is tomviz's work (David); SurView
+  takes its marking and the scans as recorded. Tried with tomviz itself, its own window and files,
+  on simulated scans with air and a platen: `.emd` and TIFF both land on the right voxels. Of 759 points in
+  the specimen, off by more than 0.3 voxel: 199 with everything counted, 43 with every mark
+  counted, none (0.017 rms) with the specimen's own mark, which can be chosen since then. Not
+  tried: Otsu itself, since ITK is not in the tomviz built here; the three marks were made by a script.
+  The report now accounts for every point that was not measured.
+
 - **Multi-view 3D from ONE camera, for slow or static tests. BUILT 2026-12-27**: the design is
   `docs/specs/one-camera-3d-design.md`, and it measures, on screen and into the files, since
   2026-12-27 (`core/CarriedCamera.h`), on simulated photographs only. Code markers beside the board tell a

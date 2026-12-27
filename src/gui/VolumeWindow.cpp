@@ -238,6 +238,12 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     m_materialOpen->setToolTip(tr("From another program, of the same size as the reference: 0 where there is no specimen."));
     connect(m_materialOpen, &QPushButton::clicked, this, &VolumeWindow::chooseMaterialFile);
     form->addRow(m_materialOpen);
+    m_mark = new QComboBox;
+    m_mark->addItem(tr("Any but 0"), 0);
+    m_mark->setFocusPolicy(Qt::StrongFocus);
+    m_mark->setToolTip(tr("Other programs number the parts of a scan, and a holder has a number as well."));
+    connect(m_mark, &QComboBox::currentIndexChanged, this, &VolumeWindow::materialChanged);
+    form->addRow(tr("Its mark is"), m_mark);
     connect(m_rule, &QComboBox::currentIndexChanged, this, &VolumeWindow::materialChanged);
     m_materialNote = new NoteLabel;
     setupColumn->addWidget(m_choices);
@@ -404,6 +410,7 @@ VolumeMaterial VolumeWindow::material() const
     m.most = std::max(m_grayFrom->value(), m_grayTo->value());
     m.pores = m_pores->value();
     m.file = m_materialFile;
+    m.mark = m_mark->currentData().toInt();
     return m;
 }
 
@@ -417,8 +424,24 @@ void VolumeWindow::setMaterial(const VolumeMaterial &material)
     m_grayTo->setValue(material.most);
     m_pores->setValue(material.pores);
     m_materialFile = material.file;
+    fillMarks({}, material.mark);
     m_filling = filling;
     materialChanged();
+}
+
+void VolumeWindow::fillMarks(const std::vector<VolumeMark> &marks, int chosen)
+{
+    const bool filling = std::exchange(m_filling, true);
+    m_mark->clear();
+    m_mark->addItem(tr("Any but 0"), 0);
+    const VolumeRecord &r = m_reference.record();
+    const double all = double(r.x) * r.y * r.z;
+    for (const VolumeMark &one : marks)
+        m_mark->addItem(tr("%1 (%2 % of the volume)").arg(one.value).arg(100 * double(one.count) / all, 0, 'g', 3), one.value);
+    if (m_mark->findData(chosen) < 0)
+        m_mark->addItem(QString::number(chosen), chosen);
+    m_mark->setCurrentIndex(m_mark->findData(chosen));
+    m_filling = filling;
 }
 
 void VolumeWindow::chooseMaterialFile()
@@ -436,6 +459,7 @@ void VolumeWindow::setMaterialFile(const QStringList &files)
     m.file = {};
     m.file.files = files;
     m.file.name = QFileInfo(files.first()).fileName();
+    m.mark = 0;
     setMaterial(m);
 }
 
@@ -447,6 +471,8 @@ void VolumeWindow::materialChanged()
     m_form->setRowVisible(m_grayRow, rule == VolumeMaterial::Rule::GrayValues);
     m_form->setRowVisible(m_pores, rule == VolumeMaterial::Rule::GrayValues);
     m_form->setRowVisible(m_materialOpen, rule == VolumeMaterial::Rule::File);
+    // with one mark in the file there is nothing to choose
+    m_form->setRowVisible(m_mark, rule == VolumeMaterial::Rule::File && (m_mark->count() > 2 || m_mark->currentIndex() > 0));
     // ⚑ The line in the slices goes with the choice it was drawn for: describe() takes it away.
     m_materialAsked++;
     m_material.reset();
@@ -475,6 +501,7 @@ void VolumeWindow::findTheMaterial()
     {
         VolumeMaterial material;
         std::shared_ptr<MaterialMask> mask = std::make_shared<MaterialMask>();
+        double usable = 1;
     };
     auto found = std::make_shared<Found>();
     found->material = material();
@@ -492,6 +519,8 @@ void VolumeWindow::findTheMaterial()
                 m.file = file.record();
             }
             *found->mask = findMaterial(reference, m);
+            if (found->mask->isValid())
+                found->usable = found->mask->usable();
         } catch (const std::bad_alloc &) {
             found->mask->trouble = tr("There is not enough memory to find the specimen in a volume of this size.");
         }
@@ -513,10 +542,26 @@ void VolumeWindow::findTheMaterial()
             m_filling = false;
             m_materialFile = found->material.file;
             m_materialTrouble = found->mask->trouble;
+            const bool isFile = found->material.rule == VolumeMaterial::Rule::File;
+            if (isFile) {
+                fillMarks(found->mask->marks, found->material.mark);
+                m_form->setRowVisible(m_mark, m_mark->count() > 2 || m_mark->currentIndex() > 0);
+            }
             if (found->mask->isValid()) {
                 m_material = found->mask;
-                m_materialNote->setText(tr("%1 % of the volume, inside the line in the slices. Points are placed there only, and what "
-                                           "is darkened is left out of their cubes.").arg(100 * m_material->share(), 0, 'g', 3));
+                QString note = tr("%1 % of the volume, inside the line in the slices. Points are placed there only, and what "
+                                  "is darkened is left out of their cubes.").arg(100 * m_material->share(), 0, 'g', 3);
+                if (isFile && found->material.mark == 0 && m_material->marks.size() > 1)
+                    note += QLatin1Char(' ') + tr("The file has %1 marks, and all of them count. If one is a holder, choose the "
+                                                  "specimen's own.").arg(m_material->marks.size());
+                // ⚑ A foam marked without its pores: hardly a voxel of it is clear of an edge.
+                if (found->usable < 0.5) {
+                    note += QLatin1Char(' ') + (isFile ? tr("Only %1 % of it lies clear of an edge and can be used. If it has pores, fill them in the "
+                                                            "marking volume: they are part of what is followed.")
+                                                       : tr("Only %1 % of it lies clear of an edge and can be used. If it has pores, let wider "
+                                                            "gaps belong to it.")).arg(100 * found->usable, 0, 'g', 2);
+                }
+                m_materialNote->setText(note);
             } else {
                 m_materialNote->setText(m_materialTrouble);
             }

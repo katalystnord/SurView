@@ -402,8 +402,8 @@ from how far the parts of a cube disagree. `displacement_noise_floor` counts noi
 
 Where the user said what the specimen is, the file has `specimen` (the sentence of the
 report), `specimen_rule` = `gray_values` or `file`, and `specimen_gray_values` (two) with
-`specimen_gaps_voxels`, or `specimen_file` with `specimen_file_sha256`; and the point arrays
-`in_specimen` (0: outside it, so never tried) and `cube_share`, the part of the point's cube
+`specimen_gaps_voxels`, or `specimen_file` with `specimen_file_sha256`, and
+`specimen_mark` where only one of its values is the specimen; and the point arrays `in_specimen` (0: outside it, so never tried) and `cube_share`, the part of the point's cube
 that was used.
 
 One scan of a series also has `scan_number` (from 1), the point array `scans_between` (how

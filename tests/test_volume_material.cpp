@@ -7,6 +7,10 @@
 // told; points outside tried; the whole shift taken from the holder; noise floor, expected
 // error, mean or share over the whole cube; the specimen not carried on to a later scan,
 // left where it was, turned the wrong way, or carried from lost points.
+// Several marks and the account of what was not measured (2026-12-27), each red as well: the mark
+// not heeded, said, or written; a file that is 0 nowhere taken; voxels miscounted; gray values or
+// fractions offered as marks; the usable part counted without the pull-back; each kind of
+// point that was not measured left out of the account, or taken for another.
 // Not caught: the search for a start not told, which the solver and the second pass make
 // good; an expected error asked of too few parts, which comes out as none anyway; a voxel
 // carried by another point than the nearest, since the movement here is alike everywhere.
@@ -344,6 +348,127 @@ private slots:
         QVERIFY(series.size() == 1 && series.first().failure.contains(QStringLiteral("not the file it was")));
     }
 
+    void of_several_marks_the_specimens_own_is_chosen()
+    {
+        // as programs that part a scan leave it: air 0, specimen 1, holder 2
+        QTemporaryDir dir;
+        const auto written = [&](const QString &name, const auto &label) {
+            QFile file(dir.filePath(name));
+            if (!file.open(QIODevice::WriteOnly))
+                return VolumeRecord();
+            const int sides[3] = {kSize[0], kSize[1], kSize[2]};
+            file.write(reinterpret_cast<const char *>(sides), sizeof sides);
+            for (int z = 0; z < kSize[2]; z++)
+                for (int y = 0; y < kSize[1]; y++)
+                    for (int x = 0; x < kSize[0]; x++) {
+                        const float v = label(x, y, z);
+                        file.write(reinterpret_cast<const char *>(&v), sizeof v);
+                    }
+            file.close();
+            return Volume::read({file.fileName()}, nullptr).record();
+        };
+        const auto part = [](int x, int y, int z) { return float(partAt({double(x), double(y), double(z)})); };
+        const Volume a = made(false, true, 80, 1), b = made(true, true, 80, 2);
+        VolumeSettings s = settings();
+        s.material.rule = VolumeMaterial::Rule::File;
+        s.material.file = written(QStringLiteral("parts.bin"), part);
+        const MaterialMask all = findMaterial(a, s.material);
+        QCOMPARE(all.marks.size(), size_t(2));
+        qint64 of[3] = {};
+        for (int z = 0; z < kSize[2]; z++)
+            for (int y = 0; y < kSize[1]; y++)
+                for (int x = 0; x < kSize[0]; x++)
+                    of[int(part(x, y, z))]++;
+        for (int i : {0, 1}) {
+            QCOMPARE(all.marks[size_t(i)].value, i + 1);
+            QCOMPARE(all.marks[size_t(i)].count, of[i + 1]);
+        }
+        QCOMPARE(all.count, of[1] + of[2]);
+        s.material.mark = 1;
+        const MaterialMask own = findMaterial(a, s.material);
+        QCOMPARE(own.count, of[1]);
+        QCOMPARE(own.marks.size(), size_t(2));
+        qint64 clear = 0;
+        for (int z = 0; z < kSize[2]; z++)
+            for (int y = 0; y < kSize[1]; y++)
+                for (int x = 0; x < kSize[0]; x++)
+                    clear += own.valid->isValid(x, y, z);
+        QCOMPARE(own.usable(), double(clear) / double(of[1]));
+        QVERIFY(own.usable() > 0.7 && own.usable() < 1);
+
+        const VolumeResult r = measureVolume(a, b, s);
+        for (const VolumePoint &p : r.points) {
+            QCOMPARE(p.outside, partAt({p.x, p.y, p.z}) != Specimen);
+            QVERIFY(p.outside || (p.solved && offBy(p) < 0.2));
+        }
+        QVERIFY(volumeReport(r).contains(QStringLiteral("what parts.bin marks with 1.")));
+        const QString path = dir.filePath(QStringLiteral("r.vtu"));
+        QVERIFY(writeVolumeResult(path, r, {}).isEmpty());
+        vtkNew<vtkXMLUnstructuredGridReader> reader;
+        reader->SetFileName(qPrintable(path));
+        reader->Update();
+        auto *mark = reader->GetOutput()->GetFieldData()->GetArray("specimen_mark");
+        QVERIFY(mark && mark->GetTuple1(0) == 1);
+
+        s.material.mark = 7;
+        QVERIFY(findMaterial(a, s.material).trouble.contains(QStringLiteral("parts.bin marks nothing with 7")));
+        QCOMPARE(findMaterial(a, s.material).marks.size(), size_t(2));
+        // a scan whose air was made 0 marks its specimen as well, and its gray values are no marks
+        s.material.mark = 0;
+        s.material.file = written(QStringLiteral("cleaned.bin"), [&](int x, int y, int z) { return part(x, y, z) == 1 ? std::round(a.at(x, y, z)) : 0.f; });
+        const MaterialMask cleaned = findMaterial(a, s.material);
+        QVERIFY(cleaned.count == of[1] && cleaned.marks.empty());
+        s.material.file = written(QStringLiteral("shares.bin"), [&](int x, int y, int z) { return part(x, y, z) / 4; });
+        QVERIFY(findMaterial(a, s.material).count == of[1] + of[2] && findMaterial(a, s.material).marks.empty());
+        // the scan itself does not
+        s.material.file = written(QStringLiteral("scan.bin"), [&](int x, int y, int z) { return a.at(x, y, z) + 5000; });
+        QVERIFY(!findMaterial(a, s.material).isValid());
+        QVERIFY(measureVolume(a, b, s).failure.contains(QStringLiteral("scan.bin is 0 nowhere, so it marks everything")));
+    }
+
+    void every_point_not_measured_is_accounted_for()
+    {
+        const Volume a = made(false, true, 90, 1), b = made(true, true, 90, 2);
+        VolumeSettings s = settings();
+        s.leastCorrelation = 0.9;       // so that air, the holder's edge and the specimen's all fall short
+        const auto poor = [](const VolumeResult &r) {
+            int count = 0;
+            for (const VolumePoint &p : r.points)
+                count += !p.solved && !p.contradicted && p.zncc >= 0 && p.zncc < float(r.settings.leastCorrelation);
+            return count;
+        };
+        const VolumeResult r = measureVolume(a, b, s);
+        // each kind is there, and in another number, or one could stand for another
+        const int lost = int(std::count_if(r.points.begin(), r.points.end(), [](const VolumePoint &p) { return p.zncc < 0; }));
+        QVERIFY2(poor(r) > 3 && lost > 20, qPrintable(QStringLiteral("%1, %2").arg(poor(r)).arg(lost)));
+        QCOMPARE(r.tooPoor, poor(r));
+        QCOMPARE(r.lost(), lost);
+        QCOMPARE(r.solved + r.contradicted + r.tooPoor + r.lost(), r.tried());
+        QVERIFY(volumeReport(r).contains(QStringLiteral("Found nowhere: %1.").arg(lost)));
+        QVERIFY(volumeReport(r).contains(QStringLiteral("correlates worse than 0.9: %1.").arg(poor(r))));
+        s.material = gray();
+        s.leastCorrelation = 0.5;
+        const VolumeResult own = measureVolume(a, b, s);
+        QCOMPARE(own.tooPoor, 0);
+        QCOMPARE(own.lost(), 0);
+        // a thin plate of it: near its rim little of a cube is left
+        VolumeMaterial plate = gray();
+        Volume thin = a;
+        for (int z = 0; z < kSize[2]; z++)
+            for (int y = 0; y < kSize[1]; y++)
+                for (int x = 0; x < kSize[0]; x++)
+                    if (z < 24 || z > 32)
+                        thin.set(x, y, z, 0);
+        s.material = plate;
+        s.step = 4;
+        const VolumeResult slim = measureVolume(thin, b, s);
+        const auto under = std::count_if(slim.points.begin(), slim.points.end(), [](const VolumePoint &p) { return !p.outside && !p.solved && p.share < 0.25f; });
+        QVERIFY(under > 5);
+        QCOMPARE(slim.tooThin, int(under));
+        QVERIFY(slim.lost() == 0 && volumeReport(slim).contains(QStringLiteral("too little of their cubes is the specimen: %1.").arg(under)));
+        QVERIFY(!volumeReport(own).contains(QStringLiteral("correlates worse")) && !volumeReport(own).contains(QStringLiteral("nowhere")));
+    }
+
     void a_grid_that_misses_the_specimen_is_said()
     {
         const Volume a = made(false, true, 0, 1);
@@ -461,6 +586,12 @@ private slots:
         QVERIFY(back.rule == VolumeMaterial::Rule::File && back.file.files == m.file.files && back.file.sha256 == m.file.sha256
                 && back.file.name == m.file.name);
         QCOMPARE(loaded.volumesAway.size(), 2);
+        QCOMPARE(back.mark, 0);
+        QCOMPARE(version(), 8);
+        m.mark = 2;
+        QVERIFY(saveProject(path, project).isEmpty());
+        QCOMPARE(version(), 11);        // an older SurView would take every mark
+        QCOMPARE(loadProject(path).project.volumes.settings.material.mark, 2);
     }
 
     void the_memory_stated_counts_what_marks_the_specimen()

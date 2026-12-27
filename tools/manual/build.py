@@ -2894,7 +2894,8 @@ part5_body = """
     width to be more than its pores. Loose specks are dropped.</li>
     <li><strong>What another volume marks</strong> takes a volume of the same size from
     another program, tomviz for instance: 0 where there is no specimen, anything else
-    where there is.</li>
+    where there is. If the file has several marks, <strong>Its mark is</strong> says which
+    one is the specimen.</li>
   </ul>
   <p>
     The slices show at once what was found: a line along its edge, and the rest darkened.
@@ -2902,6 +2903,34 @@ part5_body = """
     in the specimen only, and each cube uses only the voxels that belong to it and
     lie 2 voxels or more from its edge. A cube with less than a quarter left is not
     measured. A point at the edge has less to go by, and its expected error says so.
+  </p>
+
+  <h2>Marking the specimen in tomviz</h2>
+  <p>
+    Where gray values alone will not do, let <a href="https://tomviz.org">tomviz</a> say
+    what the specimen is. It has far more ways to do so.
+  </p>
+  <ol>
+    <li>Open the first scan in tomviz. Do not crop, turn or resample it: the marking has to
+    have the same voxels as the scan.</li>
+    <li>Mark the specimen. <strong>Segmentation</strong> has <strong>Thresholding</strong>:
+    <strong>Binary Threshold</strong> marks one range of gray values, and
+    <strong>Otsu Multiple Threshold</strong> finds the ranges itself and numbers them: with
+    two thresholds usually 0 for air, 1 for the specimen and 2 for a brighter holder.</li>
+    <li>If the specimen has pores, as a foam has, fill them with
+    <strong>Morphology &gt; Binary Close</strong>. They are part of what is
+    followed, and without them hardly a voxel lies clear of an edge.</li>
+    <li>Choose <strong>File &gt; Save Data</strong> and save the marking as EMD or TIFF.</li>
+    <li>In SurView open <strong>the scans as they were recorded</strong>, choose
+    <strong>What another volume marks</strong>, and open the marking. If it has several
+    marks, choose the specimen's.</li>
+  </ol>
+  <p>
+    Do not clean the scans themselves. If the air is made black, its edge still pulls at
+    every cube that reaches it; SurView has to be told which voxels to leave out.
+    In a simulated scan with air and a platen, taken through tomviz, 199 of the 759
+    points in the specimen were wrong by more than 0.3 voxels with nothing left out, 43
+    with every mark counted, and none with the specimen's own mark chosen.
   </p>
 
   <h2>What it does</h2>
@@ -3105,9 +3134,6 @@ part5_body = """
     peeled away from the surface it was put on.
   </p>
 
-  {nav}
-</main>
-
   <h1 id="one-camera-in-3d">22. In 3D with one camera</h1>
   <p class="lede">
     A specimen that stands still does not need two cameras. One, carried
@@ -3223,6 +3249,8 @@ part5_body = """
     that is the check lengths'.</li>
   </ul>
 
+  {nav}
+</main>
 """
 
 # ======================================================== appendix ===
@@ -3431,6 +3459,8 @@ for i, (slug, navlabel, title, desc, body, current_key) in enumerate(pages):
         nslug, nlabel = pages[i+1][0], pages[i+1][1]
         nxt = (f"{nslug}.html", nlabel)
     nav_html = chapter_nav(prev, nxt)
+    # A chapter added after the end of its part has no layout, and no page of its own in print.
+    assert body.rstrip().endswith("</main>"), f"{slug}: something stands after its </main>"
     filled = body.replace("{nav}", nav_html)
     filled = filled.replace("VERSION_TOKEN", VERSION).replace("VERSION_DATE_TOKEN", VERSION_DATE)
     full = page(title, desc, slug, filled)
