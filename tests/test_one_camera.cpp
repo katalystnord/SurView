@@ -154,6 +154,59 @@ private slots:
         }
         qInfo("with the cameras %.3f times the matching alone", std::sqrt(whole / matching));
         QVERIFY(whole > 1.02 * matching);
+        // It stood still both times, and that is what is said.
+        QCOMPARE(m_result.drifts.size(), 2);
+        for (const StateDrift &d : m_result.drifts) {
+            qInfo("while photographed %.4f %.4f %.4f, sure to %.4f %.4f %.4f mm", d.by[0], d.by[1], d.by[2], d.sigma[0], d.sigma[1], d.sigma[2]);
+            QVERIFY(d.isKnown() && !d.isMovement());
+        }
+        // Where the reference photograph would have it now.
+        for (int i = 0; i < m_job.points.size(); i += 40) {
+            cv::Vec3d was, is;
+            const StereoMovement &p = m_result.states.first().points.at(i);
+            if (!p.isMeasured() || !m_studio.moved(m_job.points.at(i), m_reference, m_before, m_after, was, is))
+                continue;
+            std::vector<cv::Point2d> at;
+            cv::projectPoints(std::vector<cv::Vec3d>{was, is}, cv::Vec3d(), cv::Vec3d(), kCamera, kLens, at);
+            QVERIFY(std::hypot(p.left.x() - m_job.points.at(i).x() - (at[1].x - at[0].x), p.left.y() - m_job.points.at(i).y() - (at[1].y - at[0].y)) < 0.05);
+        }
+    }
+
+    // Settling under its weight while the camera was carried around, and of one state in between nothing
+    // to be made: the board is hidden in all but two photographs of it.
+    void a_state_that_moved_while_it_was_photographed_is_told_and_one_that_failed_costs_only_itself()
+    {
+        OneCameraJob job = m_job;
+        job.points = m_job.points.mid(300, 300);
+        const cv::Vec3d by(0.03, 0.10, -0.02);
+        QStringList paths;
+        for (int k = 0; k < 8; k++) {
+            Scene now = m_after;
+            now.specimen.middle += by * (k / 7.0 - 0.5);
+            const int at = k == 7 ? 0 : k;      // the first place once more
+            paths.append(m_dir.filePath(QString("settling_%1.png").arg(k)));
+            cv::imwrite(paths.last().toStdString(), m_studio.photograph(now, place(-24 + 8 * at, at % 2 ? 11 : -10, 428), 40 + k));
+        }
+        job.states = {m_job.states.first(), m_job.states.at(1).mid(0, 2), paths};
+        const OneCameraResult r = measureOneCamera(job);
+        QVERIFY2(r.problem.isEmpty(), qPrintable(r.problem));
+        QCOMPARE(r.states.size(), 2);
+        QVERIFY(r.states.at(0).problem.contains("State 2"));
+        QVERIFY(!r.drifts.at(1).isKnown());
+        QVERIFY(r.states.at(1).measured > 0.95 * job.points.size());
+        const StateDrift &d = r.drifts.at(2);
+        // the board is turned against the camera; its axes in the reference photograph's frame
+        const cv::Vec3d seen = m_reference.turn * by;
+        double off = 0;
+        for (int k = 0; k < 3; k++) {
+            const double *axis = k == 0 ? r.axes.x : k == 1 ? r.axes.y : r.axes.z;
+            const double truth = axis[0] * seen[0] + axis[1] * seen[1] + axis[2] * seen[2];
+            qInfo("%.4f mm, was %.4f, sure to %.4f", d.by[k], truth, d.sigma[k]);
+            off = std::max(off, std::fabs(d.by[k] - truth) / d.sigma[k]);
+        }
+        QVERIFY(d.isMovement());
+        QVERIFY(off < 4);
+        QVERIFY(!r.drifts.at(0).isMovement());
     }
 
     void strain_is_that_of_the_surface()

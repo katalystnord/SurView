@@ -32,7 +32,30 @@ permissions:
   contents: write   # needed to create the release a tag build attaches to
 
 jobs:
+  needed:
+    # Publishing a draft makes its tag, and the tag starts this job again: what is already public is
+    # neither replaced nor built a second time.
+    name: Is it public already
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          build=true
+          if [ "$GITHUB_REF_TYPE" = tag ] \
+             && [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then
+            echo "$GITHUB_REF_NAME is published already; left as it is."
+            build=false
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   appimage:
+    needs: needed
+    if: needs.needed.outputs.build == 'true'
     name: AppImage (x86_64)
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -105,8 +128,7 @@ jobs:
           cd SurView
           # The version the package itself states, never the branch it was built from.
           tag="v$(sed -n 's/^project(SurView VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
-          # Publishing a draft makes its tag, and the tag starts this job again: what is
-          # already public is never replaced.
+          # Asked again: a build by hand can carry the number of a release that is out.
           if [ "$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then
             echo "$tag is published already; left as it is."
             exit 0

@@ -59,8 +59,11 @@ There is no calibration to do first: the board, seen from every place, calibrate
 2. **Done 2026-12-27.** Points found in every photograph of a state, movement and strain
    (`core/OneCamera.h`), on simulated photographs with a board in them (`tests/view_photos.h`). From eight
    places each time, at 430 mm: 0.001 mm along the surface and 0.002 mm toward the camera.
-3. The check that the specimen stood still, and that the board did.
-4. The project: folders of states, and the screen. Files and the manual with it.
+3. **Done 2026-12-27.** The check that the specimen stood still (`driftOver()`): a steady movement through a state is
+   solved for with where the camera stood by the board alone, 0.100 mm found as 0.100. ⚑ The first place taken again helps
+   (a third surer sideways) but is not needed, so nothing asks for it. That the *board* stood still needs a second mark
+   beside it: not built.
+4. **Done 2026-12-27.** The project (version 9), the screen, the files and manual chapter 22 (`core/CarriedCamera.h`).
 5. A curved specimen seen from all round, where no photograph shows every point: several reference
    photographs, joined through the points they share. After the rest works.
 

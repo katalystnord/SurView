@@ -1131,7 +1131,7 @@ cv::Mat rigWithMarkers(int sheet, int marker)
     const cv::Mat bench = cv::imread(fixture("marker_reference.tif").toStdString(), cv::IMREAD_GRAYSCALE);
     const cv::Mat rig = cv::imread(fixture("session_reference.tif").toStdString(), cv::IMREAD_GRAYSCALE);
     cv::Mat out;
-    const cv::Mat move = (cv::Mat_<double>(2, 3) << 1, 0, sheet, 0, 1, 0);
+    const cv::Mat move = cv::Mat(cv::Matx<double, 2, 3>(1, 0, sheet, 0, 1, 0));
     cv::warpAffine(rig, out, move, rig.size(), cv::INTER_NEAREST, cv::BORDER_REFLECT);
     const cv::Rect specimen(55, 35, 130, 130);
     rig(specimen).copyTo(out(specimen));

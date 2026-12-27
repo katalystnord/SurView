@@ -8,6 +8,7 @@
 #include "core/SpeckleQuality.h"
 #include "core/ReferenceUpdate.h"
 #include "core/SequenceRunner.h"
+#include "core/CarriedCamera.h"
 #include "core/TwoCameras.h"
 #include "core/ImageRecord.h"
 #include "core/ImagePairing.h"
@@ -67,6 +68,10 @@ public:
     // The right camera's photographs, and the calibration that relates the two
     // cameras. Each turns measuring with two cameras on.
     void openCameraCalibration(const QString &path);
+    // One camera carried around: the board beside the specimen, and a folder of photographs for each
+    // state (or one folder holding those).
+    void openBoardFile(const QString &path);
+    void addStates(const QString &folder);
     void openRightReferenceImage(const QString &path);
     void addRightTargetImages(const QStringList &paths);
 
@@ -116,6 +121,7 @@ private slots:
     void importTargetImages();
     void runCorrelation();
     void onTwoCamerasToggled(bool on);
+    void onCarriedCameraToggled(bool on);
     void showSurface();
     // The frame and the map on screen, also in the surface's window.
     void updateSurface();
@@ -240,6 +246,12 @@ private:
     void updateActionStates();
 
     bool twoCameras() const;
+    bool carriedCamera() const;
+    bool inSpace() const;       // either of the two: mm, and settings of its own
+    CarriedPlan carriedPlan() const;
+    void showStates();
+    void updateCarriedCamera();
+    void setStates(QVector<CarriedState> states);
     // Whether targets are from another session; never so with two cameras,
     // whose switch for it is greyed.
     bool acrossSessions() const;
@@ -411,6 +423,18 @@ private:
     QVector<QPushButton *> m_cameraButtons;
     NoteLabel *m_camerasNote = nullptr;
     NoteLabel *m_twoCameraSettingsNote = nullptr;
+
+    // One camera carried around (core/CarriedCamera.h).
+    QVector<CarriedState> m_states;
+    CalibrationBoard m_board;
+    QString m_boardPath, m_boardSha256;
+    QTreeWidgetItem *m_statesItem = nullptr;
+    QCheckBox *m_carriedCamera = nullptr;
+    QVector<QAction *> m_carriedActions;
+    QVector<QPushButton *> m_carriedButtons;
+    QWidget *m_boardLengths = nullptr;
+    NoteLabel *m_boardNote = nullptr;
+    QDoubleSpinBox *m_boardLengthX = nullptr, *m_boardLengthY = nullptr;
 
     // The region the next run will measure inside. Held here rather than in the
     // viewport: it is part of the project, and the viewport only draws it.

@@ -349,35 +349,35 @@ QString fieldChannelNote(FieldChannel channel)
                            "same as one that deformed.");
     case FieldChannel::MovementX:
         return QObject::tr("Movement along the specimen's x: along its length, or along "
-                           "the left picture's horizontal when it is not clearly longer "
+                           "the reference picture's horizontal when it is not clearly longer "
                            "one way. The axes are set on the reference and kept.");
     case FieldChannel::MovementY:
         return QObject::tr("Movement along the specimen's y, square to its x and in its "
                            "plane.");
     case FieldChannel::MovementZ:
         return QObject::tr("Movement out of the specimen's plane, positive toward the "
-                           "cameras. The least certain of the three.");
+                           "camera. The least certain of the three.");
     case FieldChannel::Height:
         return QObject::tr("How far the surface stands out, now, from the flat plane fitted "
-                           "to the specimen on the reference, positive toward the cameras. "
+                           "to the specimen on the reference, positive toward the camera. "
                            "Its shape and its movement together.");
     case FieldChannel::MovementNoiseFloor:
         return QObject::tr("The finest movement the pattern can resolve against the image "
                            "noise, one standard deviation, the three directions together. "
-                           "A lower bound on error: nothing of the calibration's is in it. "
-                           "Larger is worse.");
+                           "A lower bound on error: with two cameras, nothing of the "
+                           "calibration's is in it. Larger is worse.");
     case FieldChannel::MovementExpectedError:
         return QObject::tr("How far off each movement may be, one standard deviation, the three "
                            "directions together, from how much the parts of its subsets disagree "
-                           "in both cameras. Where it is many times the movement noise, the "
-                           "pattern itself changed. Nothing of the calibration's error is in it. "
-                           "Larger is worse.");
+                           "in all photographs. Where it is many times the movement noise, the "
+                           "pattern itself changed. With two cameras, nothing of the calibration's "
+                           "error is in it. Larger is worse.");
     case FieldChannel::CameraMismatch:
-        return QObject::tr("How far the two cameras' sights of a point miss each other, in "
-                           "the photographs. Raised everywhere, a camera has moved since "
-                           "the calibration. A match that slid along the line the cameras "
-                           "allow gives a wrong depth and does not show here. Larger is "
-                           "worse.");
+        return QObject::tr("How far the sights of a point miss each other, in the "
+                           "photographs. With two cameras, raised everywhere it means that a "
+                           "camera has moved since the calibration, and a match that slid along "
+                           "the line the cameras allow gives a wrong depth and does not show "
+                           "here. Larger is worse.");
     }
     return QString();
 }

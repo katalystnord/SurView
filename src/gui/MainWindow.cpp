@@ -157,8 +157,9 @@ protected:
 // selection can be resolved back to the record it names.
 constexpr int kRecordKindRole  = Qt::UserRole;
 constexpr int kRecordIndexRole = Qt::UserRole + 1;
+constexpr int kStateRole = Qt::UserRole + 40;      // of a photograph of a state: which state
 
-enum RecordKind { None = 0, Reference = 1, Target = 2, Frame = 3, RightReference = 4, RightTarget = 5 };
+enum RecordKind { None = 0, Reference = 1, Target = 2, Frame = 3, RightReference = 4, RightTarget = 5, StatePhoto = 6 };
 
 }  // namespace
 
@@ -535,7 +536,7 @@ void MainWindow::createActions()
         m_flipWindow->activateWindow();
     });
     m_actSurface = new QAction(tr("Show the Surface in 3D…"), this);
-    m_actSurface->setStatusTip(tr("Turn the surface two cameras measured, and look at it from any side"));
+    m_actSurface->setStatusTip(tr("Turn the surface that was measured in 3D, and look at it from any side"));
     connect(m_actSurface, &QAction::triggered, this, &MainWindow::showSurface);
     m_actRelief = new QAction(tr("Show Strain as a Relief…"), this);
     m_actRelief->setStatusTip(tr("The strain map as a graph that can be turned: the more strain, the taller"));
@@ -605,6 +606,18 @@ void MainWindow::createMenus()
     connect(m_cameraActions.at(2), &QAction::triggered, this, [this, images] {
         addRightTargetImages(
             QFileDialog::getOpenFileNames(this, tr("Import the right camera's target images"), QString(), images));
+    });
+    QMenu *around = fileMenu->addMenu(tr("One Camera, Carried Around"));
+    m_carriedActions << around->addAction(tr("Open Calibration Board…")) << around->addAction(tr("Add States from a Folder…"));
+    connect(m_carriedActions.at(0), &QAction::triggered, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Open calibration board"), QString(), tr("Calibration boards (*.json)"));
+        if (!path.isEmpty())
+            openBoardFile(path);
+    });
+    connect(m_carriedActions.at(1), &QAction::triggered, this, [this] {
+        const QString path = QFileDialog::getExistingDirectory(this, tr("Add a folder of photographs, or one with a folder for each state"));
+        if (!path.isEmpty())
+            addStates(path);
     });
 
     fileMenu->addSeparator();
@@ -791,6 +804,15 @@ Project MainWindow::currentProject() const
         project.otherViews = {right};
         project.calibrationPath = m_camerasPath;
     }
+    if (carriedCamera()) {
+        project.carried = true;
+        project.targetPaths.clear();
+        for (const CarriedState &state : m_states)
+            project.states.append(state.paths());
+        project.boardPath = m_boardPath;
+        project.checkLengthX = m_board.isOpen() ? m_boardLengthX->value() : 0.0;
+        project.checkLengthY = m_board.isOpen() ? m_boardLengthY->value() : 0.0;
+    }
     project.roi = m_roi;
     project.settings = currentSettings();
     project.referenceUpdate = currentReferencePolicy();
@@ -910,6 +932,12 @@ void MainWindow::clearSession()
     m_camerasSha256.clear();
     m_rightShown = false;
     m_twoCameras->setChecked(false);
+    m_states.clear();
+    m_board = CalibrationBoard();
+    m_boardPath.clear();
+    m_boardSha256.clear();
+    if (m_carriedCamera->isChecked())
+        m_carriedCamera->setChecked(false);
     m_roi = RegionOfInterest();
     m_frames.clear();
     m_plannedFrames.clear();
@@ -991,6 +1019,29 @@ bool MainWindow::openProjectFrom(const QString &path)
             openRightReferenceImage(right.referencePath);
         addRightTargetImages(right.targetPaths);
         displayRecord(m_referenceRecord);
+    }
+    if (loaded.project.carried) {
+        if (!loaded.project.boardPath.isEmpty()) {
+            openBoardFile(loaded.project.boardPath);
+            if (loaded.project.checkLengthX > 0 && loaded.project.checkLengthY > 0) {
+                m_boardLengthX->setValue(loaded.project.checkLengthX);
+                m_boardLengthY->setValue(loaded.project.checkLengthY);
+            }
+        }
+        QVector<CarriedState> states;
+        for (const QStringList &paths : loaded.project.states) {
+            CarriedState state;
+            for (const QString &path : paths)
+                state.photos.append(ImageRecord::fromFile(path));
+            if (paths.isEmpty())
+                continue;
+            state.folder = QFileInfo(paths.first()).absolutePath();
+            state.name = QFileInfo(state.folder).fileName();
+            states.append(state);
+        }
+        m_carriedCamera->setChecked(true);
+        if (!states.isEmpty())
+            setStates(states);
     }
     // ⚑ Any shape, ground included, or a known length: ground and a known
     // length each need no region (the whole image is measured), and a test of
@@ -1089,6 +1140,7 @@ void MainWindow::openExample()
         return;
 
     m_twoCameras->setChecked(false);
+    m_carriedCamera->setChecked(false);
     openReferenceImage(frames.first());
     addTargetImages(frames.mid(1));
     log(tr("Opened the %1 example: %2").arg(action->text(), action->toolTip()));
@@ -1186,6 +1238,9 @@ QWidget *MainWindow::createProjectPanel()
     m_rightItem = new QTreeWidgetItem(tree);
     m_rightItem->setText(0, tr("Right camera"));
     m_rightItem->setHidden(true);
+    m_statesItem = new QTreeWidgetItem(tree);
+    m_statesItem->setText(0, tr("States, photographed with one camera"));
+    m_statesItem->setHidden(true);
 
     m_roiItem = new QTreeWidgetItem(tree);
     m_roiItem->setText(0, tr("Region of interest - none (whole image)"));
@@ -1226,6 +1281,33 @@ QWidget *MainWindow::createAnalysisPanel()
         connect(m_cameraButtons.last(), &QPushButton::clicked,
                 m_cameraActions.at(m_cameraButtons.size() - 1), &QAction::trigger);
     }
+    m_carriedCamera = new QCheckBox(carriedCameraLabel());
+    camerasColumn->addWidget(m_carriedCamera);
+    auto *carriedRow = new QHBoxLayout;
+    camerasColumn->addLayout(carriedRow);
+    for (const QString &text : {tr("Board…"), tr("Add States…")}) {
+        m_carriedButtons.append(new QPushButton(text));
+        carriedRow->addWidget(m_carriedButtons.last());
+        connect(m_carriedButtons.last(), &QPushButton::clicked, m_carriedActions.at(m_carriedButtons.size() - 1), &QAction::trigger);
+    }
+    m_carriedButtons.last()->setToolTip(tr("A folder with the photographs of one state, or a folder that holds one such folder for each"));
+    m_boardLengths = new QWidget(cameras);
+    auto *lengths = new QFormLayout(m_boardLengths);
+    lengths->setContentsMargins(0, 0, 0, 0);
+    m_boardNote = new NoteLabel;
+    lengths->addRow(m_boardNote);
+    const auto length = [&](const QString &label) {
+        auto *box = new QDoubleSpinBox(m_boardLengths);
+        box->setRange(1.0, 100000.0);
+        box->setDecimals(3);
+        box->setSuffix(tr(" mm"));
+        box->setKeyboardTracking(false);
+        lengths->addRow(label, box);
+        return box;
+    };
+    m_boardLengthX = length(tr("Long check length, as measured"));
+    m_boardLengthY = length(tr("Short check length, as measured"));
+    camerasColumn->addWidget(m_boardLengths);
     m_camerasNote = new NoteLabel;
     camerasColumn->addWidget(m_camerasNote);
     m_camerasSection = new CollapsibleSection(tr("Cameras"), panel);
@@ -1233,6 +1315,7 @@ QWidget *MainWindow::createAnalysisPanel()
     m_camerasSection->setCollapsed(true);
     column->addWidget(m_camerasSection);
     connect(m_twoCameras, &QCheckBox::toggled, this, &MainWindow::onTwoCamerasToggled);
+    connect(m_carriedCamera, &QCheckBox::toggled, this, &MainWindow::onCarriedCameraToggled);
 
     auto *correlation = new QWidget(panel);
     auto *form = new QFormLayout(correlation);
@@ -2114,7 +2197,7 @@ void MainWindow::updateReferenceUpdateControls()
 {
     // Across sessions the reference never re-anchors, and the panel says why
     // beside the switch it greys rather than leaving it to be discovered.
-    const bool two = twoCameras();
+    const bool two = inSpace();
     m_separateSessions->setEnabled(!two);
     const bool across = acrossSessions();
     m_reanchorEnabled->setEnabled(!across && !two);
@@ -2258,7 +2341,7 @@ void MainWindow::updateSectionSummaries()
     if (!m_correlationSection)
         return;
 
-    const bool two = twoCameras();
+    const bool two = inSpace();
     const CorrelationSettings settings = two ? twoCameraSettings(currentSettings()) : currentSettings();
 
     // Folded, the section still governs the run, and leaving cuts out changes
@@ -2280,7 +2363,7 @@ void MainWindow::updateSectionSummaries()
 
     const ReferenceUpdatePolicy policy = currentReferencePolicy();
     m_referenceSection->setSummary(
-        two ? tr("always the left camera's reference")
+        two ? tr("always the reference image")
         : settings.separateSessions
             ? (m_roi.hasGround() ? (settings.perspective
                                         ? tr("separate sessions, tilted, aligned on the ground marked")
@@ -2329,8 +2412,8 @@ void MainWindow::updateSolverConstraints()
 
 void MainWindow::updateRecoveryControls()
 {
-    m_recoveryEnabled->setEnabled(!twoCameras());
-    const bool on = m_recoveryEnabled->isChecked() && !twoCameras();
+    m_recoveryEnabled->setEnabled(!inSpace());
+    const bool on = m_recoveryEnabled->isChecked() && !inSpace();
     m_recoveryRetryBelow->setEnabled(on);
     m_recoveryReliable->setEnabled(on);
     m_recoveryRounds->setEnabled(on);
@@ -2403,6 +2486,11 @@ void MainWindow::updateMarks()
             const int right = plan.partnerOf(i);
             cameras.targets << (right >= 0 ? m_rightTargets.at(right).filePath : QString());
         }
+    }
+    if (carriedCamera()) {
+        targets.clear();
+        cameras.on = true;
+        cameras.problem = tr("Separate marks cannot be followed with one camera carried around.");
     }
     m_marks->setCameras(cameras);
     m_marks->setPhotographs(m_referenceRecord, targets);
@@ -2672,9 +2760,13 @@ void MainWindow::showReferenceToMark()
 
 bool MainWindow::twoCameras() const { return m_twoCameras && m_twoCameras->isChecked(); }
 
+bool MainWindow::carriedCamera() const { return m_carriedCamera && m_carriedCamera->isChecked(); }
+bool MainWindow::inSpace() const { return twoCameras() || carriedCamera(); }
+CarriedPlan MainWindow::carriedPlan() const { return planCarried(m_board, m_states, m_referenceRecord); }
+
 bool MainWindow::acrossSessions() const
 {
-    return m_separateSessions && m_separateSessions->isChecked() && !twoCameras();
+    return m_separateSessions && m_separateSessions->isChecked() && !inSpace();
 }
 
 TwoCameraPlan MainWindow::twoCameraPlan() const
@@ -2706,9 +2798,10 @@ void MainWindow::leaveRightImage()
 
 void MainWindow::onTwoCamerasToggled(bool on)
 {
-    if (on)
+    if (on) {
+        m_carriedCamera->setChecked(false);
         m_camerasSection->setCollapsed(false);
-    else if (!m_rightTargets.isEmpty() || m_rightReference.isValid())
+    } else if (!m_rightTargets.isEmpty() || m_rightReference.isValid())
         log(tr("Measuring with one camera. The right camera's images stay until the project is closed, and are "
                "not saved with it while the switch is off."));
     if (!on)
@@ -2784,6 +2877,154 @@ void MainWindow::addRightTargetImages(const QStringList &paths)
     updateActionStates();
 }
 
+// ---------------------------------------------------------------------------
+// One camera, carried around
+// ---------------------------------------------------------------------------
+
+void MainWindow::onCarriedCameraToggled(bool on)
+{
+    if (on) {
+        m_twoCameras->setChecked(false);
+        m_camerasSection->setCollapsed(false);
+    } else if (!m_states.isEmpty()) {
+        log(tr("No longer measuring with one camera carried around. The states stay until the project is closed, and are not "
+               "saved with it while the switch is off."));
+    }
+    leaveRightImage();
+    showStates();
+}
+
+void MainWindow::openBoardFile(const QString &path)
+{
+    CalibrationBoard board;
+    const QString problem = readCalibrationBoard(path, board);
+    if (!problem.isEmpty()) {
+        QMessageBox::warning(this, tr("Could not open the board"), problem);
+        log(problem);
+        return;
+    }
+    QFile file(path);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (file.open(QIODevice::ReadOnly))
+        hash.addData(&file);
+    m_board = board;
+    m_boardPath = QFileInfo(path).absoluteFilePath();
+    m_boardSha256 = QString::fromLatin1(hash.result().toHex());
+    m_boardLengthX->setValue(board.checkLengthX);
+    m_boardLengthY->setValue(board.checkLengthY);
+    log(tr("Opened calibration board %1.").arg(board.id));
+    m_carriedCamera->setChecked(true);
+    updateActionStates();
+}
+
+void MainWindow::addStates(const QString &folder)
+{
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    const QVector<CarriedState> found = statesIn(folder);
+    QGuiApplication::restoreOverrideCursor();
+    if (found.isEmpty()) {
+        const QString why = tr("There are no photographs in %1, nor in the folders right inside it.").arg(QFileInfo(folder).fileName());
+        QMessageBox::warning(this, tr("No photographs"), why);
+        log(why);
+        return;
+    }
+    QVector<CarriedState> all = m_states;
+    for (const CarriedState &state : found) {
+        const bool listed = std::any_of(all.cbegin(), all.cend(), [&](const CarriedState &one) { return one.folder == state.folder; });
+        log(listed ? tr("Already listed: %1").arg(state.name) : tr("Added state %1: %2 photographs.").arg(state.name).arg(state.photos.size()));
+        if (!listed)
+            all.append(state);
+    }
+    setStates(all);
+}
+
+void MainWindow::setStates(QVector<CarriedState> states)
+{
+    std::stable_sort(states.begin(), states.end(),
+                     [](const CarriedState &a, const CarriedState &b) { return precedesInSequence(a.folder, b.folder); });
+    m_states = std::move(states);
+    // The region is drawn on a photograph of the first state. One chosen before stays.
+    if (!m_states.isEmpty() && !m_states.first().paths().contains(m_referenceRecord.filePath))
+        openReferenceImage(m_states.first().photos.first().filePath);
+    if (m_carriedCamera->isChecked())
+        showStates();
+    else
+        m_carriedCamera->setChecked(true);
+}
+
+void MainWindow::showStates()
+{
+    const bool on = carriedCamera();
+    // ⚑ Each later state is a target, as its first photograph: that gives a frame its time and its
+    // force, and its place in every list. None of them is measured as a target by itself.
+    if (on || !m_states.isEmpty()) {
+        if (on && !m_states.isEmpty() && m_statesItem->isHidden() && !m_targetRecords.isEmpty())
+            log(tr("The target images were taken off the list: each state is one now."));
+        m_targetRecords.clear();
+        m_targetsItem->takeChildren();
+        m_targetsItem->setText(0, tr("Target images - none"));
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        for (int i = 1; on && i < m_states.size(); i++) {
+            ImageRecord record;
+            if (decodeImage(m_states.at(i).photos.first().filePath, record) == nullptr)
+                log(tr("%1 could not be read.").arg(m_states.at(i).photos.first().filePath));
+            record.fileName = m_states.at(i).name;
+            m_targetRecords.append(record);
+        }
+        QGuiApplication::restoreOverrideCursor();
+    }
+    m_statesItem->setHidden(!on);
+    m_targetsItem->setHidden(on);
+    // Not while one of them may be handling a click: this comes from the panel and the menu only.
+    qDeleteAll(m_statesItem->takeChildren());
+    new QTreeWidgetItem(m_statesItem);      // the board
+    for (int i = 0; i < m_states.size(); i++) {
+        auto *item = new QTreeWidgetItem(m_statesItem);
+        for (int k = 0; k < m_states.at(i).photos.size(); k++) {
+            auto *photo = new QTreeWidgetItem(item);
+            photo->setText(0, m_states.at(i).photos.at(k).fileName);
+            photo->setData(0, kRecordKindRole, RecordKind::StatePhoto);
+            photo->setData(0, kStateRole, i);
+            photo->setData(0, kRecordIndexRole, k);
+        }
+    }
+    m_statesItem->setExpanded(true);
+    updateActionStates();
+}
+
+void MainWindow::updateCarriedCamera()
+{
+    const bool on = carriedCamera(), free = !m_workerThread;
+    const CarriedPlan plan = on ? carriedPlan() : CarriedPlan();
+    m_carriedCamera->setEnabled(free);
+    for (QPushButton *button : m_carriedButtons)
+        button->setEnabled(on && free);
+    m_boardLengths->setVisible(on);
+    m_boardNote->setText(boardNote(m_board));
+    for (QDoubleSpinBox *box : {m_boardLengthX, m_boardLengthY})
+        box->setEnabled(free && m_board.isOpen());
+    if (!on)
+        return;
+    m_camerasNote->setText(carriedCameraNote(true, plan, m_states, m_referenceRecord));
+    m_camerasSection->setSummary(plan.refusal.isEmpty() ? tr("one camera carried around, %1 states").arg(m_states.size())
+                                                        : tr("one camera carried around, not ready"));
+    if (m_statesItem->childCount() != m_states.size() + 1)
+        return;
+    m_statesItem->child(0)->setText(0, m_board.isOpen() ? tr("Calibration board - %1").arg(m_board.id) : tr("Calibration board - none"));
+    for (int i = 0; i < m_states.size(); i++) {
+        QTreeWidgetItem *item = m_statesItem->child(i + 1);
+        const CarriedState &state = m_states.at(i);
+        const QString what = i == 0 ? tr("%1 - the first state, %2 photographs") : tr("%1 - %2 photographs");
+        const QString why = plan.skipped.value(i);
+        item->setText(0, why.isEmpty() ? what.arg(state.name).arg(state.photos.size()) : tr("%1 - skipped: %2").arg(state.name, why));
+        item->setIcon(0, why.isEmpty() ? QIcon() : style()->standardIcon(QStyle::SP_MessageBoxWarning));
+        for (int k = 0; k < item->childCount(); k++)
+            item->child(k)->setText(0, state.photos.at(k).filePath == m_referenceRecord.filePath
+                                           ? tr("%1 - the reference image").arg(state.photos.at(k).fileName)
+                                           : state.photos.at(k).fileName);
+    }
+}
+
 void MainWindow::updateCameras()
 {
     const bool two = twoCameras();
@@ -2791,13 +3032,15 @@ void MainWindow::updateCameras()
     for (QPushButton *button : m_cameraButtons)
         button->setEnabled(two && !m_workerThread);
     m_twoCameras->setEnabled(!m_workerThread);
-    m_camerasNote->setText(twoCamerasNote(two, plan));
+    m_camerasNote->setText(twoCamerasNote(two, plan) + (two ? QString() : QStringLiteral("\n\n") + carriedCameraNote(false, {}, {}, {})));
     m_camerasSection->setSummary(!two                     ? tr("one camera")
                                  : plan.refusal.isEmpty() ? tr("two cameras, %1").arg(QFileInfo(m_camerasPath).fileName())
                                                           : tr("two cameras, not ready"));
-    m_twoCameraSettingsNote->setVisible(two);
-    m_solver->setEnabled(!two);
-    m_shape->setEnabled(!two);
+    updateCarriedCamera();
+    m_twoCameraSettingsNote->setText(carriedCamera() ? carriedCameraSettingsNote() : twoCameraSettingsNote());
+    m_twoCameraSettingsNote->setVisible(inSpace());
+    m_solver->setEnabled(!inSpace());
+    m_shape->setEnabled(!inSpace());
     updateReferenceUpdateControls();
     updateRecoveryControls();
     updateSectionSummaries();
@@ -2922,7 +3165,7 @@ void MainWindow::showLandmarks()
 
 MarkerScale MainWindow::currentMarkerScale()
 {
-    if (m_markerSideMm <= 0.0 || !m_referenceRecord.isValid() || twoCameras())
+    if (m_markerSideMm <= 0.0 || !m_referenceRecord.isValid() || inSpace())
         return MarkerScale();
     return markerScale(referenceMarkers(), m_roi, m_markerSideMm);
 }
@@ -2959,9 +3202,10 @@ void MainWindow::updateScale()
         const QSignalBlocker blocked(m_markerSide);
         m_markerSide->setValue(m_markerSideMm);
     }
-    m_markerSide->setEnabled(m_referenceRecord.isValid() && !twoCameras());
+    m_markerSide->setEnabled(m_referenceRecord.isValid() && !inSpace());
     const MarkerScale markers = currentMarkerScale();
-    m_scaleNote->setText(twoCameras() ? tr("With two cameras the calibration gives the millimeters, so a known "
+    m_scaleNote->setText(carriedCamera() ? tr("The calibration board gives the millimeters, so a known length is not used.")
+                         : twoCameras() ? tr("With two cameras the calibration gives the millimeters, so a known "
                                            "length is not used.")
                          : markers.isValid()    ? scaleNote(markers)
                          : m_markerSideMm > 0.0 ? noMarkerScaleNote(referenceMarkers())
@@ -2970,7 +3214,8 @@ void MainWindow::updateScale()
     const double scale = markers.isValid() ? mmPerPixel(markers) : mmPerPixel(known);
     m_scaleSection->setSummary(
         tr("%1, %2")
-            .arg(twoCameras() ? tr("mm from the calibration")
+            .arg(carriedCamera() ? tr("mm from the board")
+                 : twoCameras() ? tr("mm from the calibration")
                  : scale > 0.0 ? tr("1 px = %1 mm").arg(scale, 0, 'g', 4) : tr("no scale"))
             .arg(m_landmarks.isEmpty()     ? tr("no landmarks")
                  : m_landmarks.size() == 1 ? tr("1 landmark")
@@ -3252,6 +3497,12 @@ void MainWindow::addTargetImages(const QStringList &paths)
 {
     if (paths.isEmpty())
         return;
+    if (carriedCamera()) {
+        QMessageBox::information(this, tr("Measuring with states"),
+                                 tr("With one camera carried around, the later photographs are added as states: Add States on the "
+                                    "Analysis panel."));
+        return;
+    }
 
     // Each target is decoded and recorded on the way in, exactly as the
     // reference is. Reading every file costs time on a long sequence, and that
@@ -3666,6 +3917,18 @@ void MainWindow::showSelectedImage()
         const int index = item->data(0, kRecordIndexRole).toInt();
         if (index >= 0 && index < m_rightTargets.size())
             showRightImage(m_rightTargets.at(index));
+    } else if (kind == RecordKind::StatePhoto) {
+        const int state = item->data(0, kStateRole).toInt(), index = item->data(0, kRecordIndexRole).toInt();
+        if (state < m_states.size() && index < m_states.at(state).photos.size()) {
+            const QString path = m_states.at(state).photos.at(index).filePath;
+            ImageRecord record;
+            if (path == m_referenceRecord.filePath)
+                displayRecord(m_referenceRecord);
+            else if (decodeImage(path, record) != nullptr)
+                showRightImage(record);
+            else
+                log(tr("%1 could not be read.").arg(path));
+        }
     } else if (kind == RecordKind::Frame) {
         // A measured frame of the sequence. Picking it puts that frame's field
         // on screen: a sequence nobody can step through measured itself for
@@ -4031,7 +4294,15 @@ void MainWindow::runCorrelation()
     const bool two = twoCameras();
     SequencePlan plan;
     TwoCameraPlan pairs;
-    if (two) {
+    const bool carried = carriedCamera();
+    CarriedPlan around;
+    if (carried) {
+        around = carriedPlan();
+        for (int state : around.order)
+            plan.order << state - 1;        // the first state is nobody's target
+        for (auto it = around.skipped.cbegin(); it != around.skipped.cend(); ++it)
+            plan.skipped.insert(it.key() - 1, it.value());
+    } else if (two) {
         pairs = twoCameraPlan();
         plan.order = pairs.order;
         plan.skipped = pairs.skipped;
@@ -4042,7 +4313,8 @@ void MainWindow::runCorrelation()
     if (plan.isEmpty()) {
         QMessageBox::warning(
             this, tr("Nothing to correlate"),
-            two ? pairs.refusal
+            carried ? around.refusal
+            : two ? pairs.refusal
             : m_targetRecords.isEmpty()
                 ? tr("No target image has been imported. Correlation compares "
                      "the same pixel grid before and after deformation.")
@@ -4056,7 +4328,7 @@ void MainWindow::runCorrelation()
         return;
     }
 
-    const CorrelationSettings settings = two ? twoCameraSettings(currentSettings()) : currentSettings();
+    const CorrelationSettings settings = inSpace() ? twoCameraSettings(currentSettings()) : currentSettings();
     if (!settings.isAvailable()) {
         QMessageBox::warning(this, tr("Settings not available"),
                              settings.unavailableReason());
@@ -4103,6 +4375,12 @@ void MainWindow::runCorrelation()
             rightPaths << right.filePath;
             log(tr("  %1 with %2").arg(frameNames.at(i), right.fileName));
         }
+    }
+
+    if (carried) {
+        log(tr("  With one camera carried around and board %1. The first state, %2, has %3 photographs.")
+                .arg(m_board.id, m_states.first().name).arg(m_states.first().photos.size()));
+        log(tr("  %1").arg(carriedCameraLimitation()));
     }
 
     if (!m_roi.isValid())
@@ -4168,6 +4446,14 @@ void MainWindow::runCorrelation()
             provenance.calibrationPath = m_camerasPath;
             provenance.calibrationSha256 = m_camerasSha256;
         }
+        if (carried) {
+            provenance.referencePhotographs = m_states.first().photos;
+            provenance.photographs = m_states.at(index + 1).photos;
+            provenance.boardPath = m_boardPath;
+            provenance.boardSha256 = m_boardSha256;
+            provenance.checkLengthX = m_boardLengthX->value();
+            provenance.checkLengthY = m_boardLengthY->value();
+        }
         provenance.frame = int(m_plannedFrames.size()) + 1;
         provenance.imagePlace = index + 1;
         provenance.applicationVersion = QStringLiteral(SURVIEW_VERSION);
@@ -4176,7 +4462,18 @@ void MainWindow::runCorrelation()
     }
 
     m_workerThread = new QThread(this);
-    m_runner = two ? new StereoRunner(settings, m_roi, m_cameras, m_referenceRecord.filePath,
+    OneCameraJob job;
+    if (carried) {
+        job.board = m_board;
+        job.checkLengthX = m_boardLengthX->value();
+        job.checkLengthY = m_boardLengthY->value();
+        job.states << m_states.first().paths();
+        for (int state : around.order)
+            job.states << m_states.at(state).paths();
+        job.referencePhoto = around.referencePhoto;
+    }
+    m_runner = carried ? new CarriedRunner(settings, m_roi, job, QSize(m_referenceRecord.width, m_referenceRecord.height))
+               : two ? new StereoRunner(settings, m_roi, m_cameras, m_referenceRecord.filePath,
                                       m_rightReference.filePath, targetPaths, rightPaths)
                    : new SequenceRunner(settings, m_roi, m_referenceRecord.filePath,
                                         targetPaths, currentReferencePolicy());
@@ -4248,7 +4545,7 @@ void MainWindow::onFrameProgress(int frame, int frameCount, int done, int total,
     // A stage of one step (aligning two sessions) is not a count of points,
     // and "0 of 1 points" read as a run that had found one point to measure.
     // Two cameras report how far along they are, not points.
-    const QString where = total == 1 || qobject_cast<StereoRunner *>(m_runner) ? stage
+    const QString where = total == 1 || qobject_cast<StereoRunner *>(m_runner) || qobject_cast<CarriedRunner *>(m_runner) ? stage
                                      : tr("%1 - %2 of %3 points").arg(stage).arg(done).arg(total);
     statusBar()->showMessage(
         frameCount == 1 ? where
@@ -4336,7 +4633,7 @@ void MainWindow::logFrameResult(int frame, const CorrelationResult &result)
         double typical = 0.0;
         noiseFloorSpread(result, lowest, typical);
         log(tr("  Noise floor %1 to %2 px for 95 per cent of measured points, "
-               "against an estimated %3 grey levels of noise in the reference "
+               "against an estimated %3 gray levels of noise in the reference "
                "image. A lower bound on error, not a total error bar.")
                 .arg(lowest, 0, 'g', 3)
                 .arg(typical, 0, 'g', 3)
@@ -4353,7 +4650,8 @@ void MainWindow::logFrameResult(int frame, const CorrelationResult &result)
         if (!result.twoCameras.used)
             log(tr("  Expected error %1 px for the middle one of the measured points, under %2 px for 95 per cent.")
                 .arg(typical, 0, 'g', 2).arg(highest, 0, 'g', 2));
-        if (times >= kNotNoiseAbove) {
+        // Not with one camera carried around: seen from the side, a pattern always differs that much.
+        if (times >= kNotNoiseAbove && !result.twoCameras.carried) {
             log(tr("  That is %1 times what image noise would give: the pattern itself changed since the reference, or it "
                    "moved in ways a subset cannot follow. Show \"%2\" to see where.")
                     .arg(times, 0, 'f', 0)
@@ -4476,7 +4774,7 @@ void MainWindow::updateFlip()
 {
     if (!m_flipWindow || !m_flipWindow->isVisible())
         return;
-    if (!m_hasResult || m_displayedFrame < 0 || m_displayedFrame >= m_frames.size()) {
+    if (!m_hasResult || m_result.twoCameras.carried || m_displayedFrame < 0 || m_displayedFrame >= m_frames.size()) {
         m_flipWindow->clear();
         return;
     }
@@ -4872,8 +5170,10 @@ void MainWindow::updateActionStates()
     // for a project the run would then refuse, nor disabled for one it would
     // accept. Before this there were two answers to the same question.
     const TwoCameraPlan pairs = twoCameras() ? twoCameraPlan() : TwoCameraPlan();
+    const CarriedPlan around = carriedCamera() ? carriedPlan() : CarriedPlan();
     const bool hasPair =
-        twoCameras() ? !pairs.isEmpty()
+        carriedCamera() ? !around.isEmpty()
+        : twoCameras() ? !pairs.isEmpty()
                      : hasReference
                            && !planSequence(m_referenceRecord, m_targetRecords, acrossSessions()).isEmpty();
 
@@ -4957,6 +5257,8 @@ void MainWindow::updateActionStates()
         m_actRun->setToolTip(tr("Close or cancel the region being defined first"));
     else if (running)
         m_actRun->setToolTip(tr("A correlation is already running"));
+    else if (carriedCamera() && !hasPair)
+        m_actRun->setToolTip(around.refusal);
     else if (twoCameras() && !hasPair)
         m_actRun->setToolTip(pairs.refusal);
     else if (!hasReference)
@@ -4989,12 +5291,14 @@ void MainWindow::updateActionStates()
     m_actRelief->setToolTip(strain        ? tr("The strain map as a graph that can be turned: the more strain, the taller")
                             : m_hasResult ? tr("Strain was not fitted in this frame")
                                           : tr("Measure a frame first"));
-    m_actFlip->setEnabled(m_hasResult && m_displayedFrame >= 0);
+    const bool elsewhere = m_hasResult && m_result.twoCameras.carried;
+    m_actFlip->setEnabled(m_hasResult && m_displayedFrame >= 0 && !elsewhere);
     m_actFlip->setToolTip(m_actFlip->isEnabled() ? tr("See the reference and the target one at a time")
+                          : elsewhere            ? tr("The photographs of a later state are taken from other places")
                                                  : tr("Measure a frame first"));
     m_actSurface->setToolTip(surface       ? tr("Turn the measured surface and look at it from any side")
                              : m_hasResult ? tr("One camera measures no depth, so there is no surface to show")
-                                           : tr("Measure with two cameras first"));
+                                           : tr("Measure in 3D first, with two cameras or with one carried around"));
     updateSurface();
     m_actCompare->setToolTip(
         running      ? tr("Wait for the correlation to finish")

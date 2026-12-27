@@ -62,6 +62,14 @@ struct FieldProvenance
     QString calibrationPath;
     QString calibrationSha256;
 
+    // With one camera carried around (core/CarriedCamera.h): every photograph of the first state and
+    // of this one, and the board beside the specimen with its lengths as measured, mm.
+    QVector<ImageRecord> referencePhotographs;
+    QVector<ImageRecord> photographs;
+    QString boardPath;
+    QString boardSha256;
+    double checkLengthX = 0.0, checkLengthY = 0.0;
+
     QString applicationVersion;
     QString enginePin;   // the OpenCorr commit this build is pinned to
 };

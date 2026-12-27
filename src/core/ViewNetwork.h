@@ -74,3 +74,20 @@ SpacePoint locate(const ViewNetwork &network, const QVector<Sight> &sights);
 
 // Where a photograph shows a place; not-a-number behind the camera.
 QPointF seenBy(const ViewNetwork &network, int view, const SpacePoint &place);
+
+// How far the specimen moved between the first and the last of some photographs that should all show it in
+// one place, if it moved steadily; mm, in the board's frame. `views` in the order they were taken.
+//
+// ⚑ `byBoard` MUST HAVE BEEN SOLVED WITHOUT THE SPECIMEN: places of the camera found with its points
+// have taken up part of what moved.
+//
+// ⚑ A camera carried one way around a specimen that drifts sideways sees much what it would see of one that
+// lies nearer. Taking the first place again at the end is what tells the two apart, and the uncertainty says
+// how well.
+struct Drift
+{
+    bool known = false;
+    Eigen::Vector3d by = Eigen::Vector3d::Zero();
+    Eigen::Matrix3d spread = Eigen::Matrix3d::Zero();
+};
+Drift driftOver(const ViewNetwork &byBoard, const QVector<int> &views, const QVector<Sight> &sights);

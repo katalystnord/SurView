@@ -163,6 +163,16 @@ struct TwoCameraRecord
     double mismatch = 0.0;
     double referenceMismatch = 0.0;
     SpecimenAxes axes;
+
+    // One camera carried around the specimen instead of two (core/CarriedCamera.h). The rest above
+    // means the same; what follows is empty with two.
+    bool carried = false;
+    int photographs = 0;            // used, of this state
+    int referencePhotographs = 0;   // and of the first one
+    QStringList leftOut;            // "name: why", of both
+    double boardError = 0.0;        // px, rms, the worst photograph of the two states
+    QString drift, referenceDrift;  // what moved while they were photographed, in words
+    bool moved = false;             // and it was more than can be uncertainty, in either
 };
 
 struct CorrelationPoint

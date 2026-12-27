@@ -1,0 +1,160 @@
+// One camera carried around, without measuring: which photographs make a state, what is still missing,
+// what is said of a result, and the project. The measuring is test_one_camera, the window
+// test_carried_window.
+//
+// NEGATIVE CHECKS (2026-12-27), nine, each red: one state only from a folder of folders; states or
+// photographs as the disk lists them; any reference image let through; a state of two photographs let
+// through; photographs left out not said; a movement while photographing not explained; an old version
+// number on the project; the measured check lengths not kept.
+#include "core/CarriedCamera.h"
+#include "core/Project.h"
+#include "core/TwoCameras.h"
+
+#include <QJsonDocument>
+#include <QTemporaryDir>
+#include <QtTest>
+
+class TestCarriedCamera : public QObject
+{
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+
+    QString file(const QString &path)
+    {
+        const QString whole = m_dir.filePath(path);
+        QDir().mkpath(QFileInfo(whole).absolutePath());
+        QFile f(whole);
+        if (f.open(QIODevice::WriteOnly))
+            f.write(path.toUtf8());
+        return whole;
+    }
+    void state(const QString &folder, int photographs)
+    {
+        for (int i = 1; i <= photographs; i++)
+            file(QString("%1/shot_%2.jpg").arg(folder).arg(i));
+    }
+    static CalibrationBoard board()
+    {
+        CalibrationBoard b;
+        b.id = "ABCDEF01";
+        return b;
+    }
+
+private slots:
+    void a_folder_of_photographs_is_a_state_and_a_folder_of_those_is_several()
+    {
+        state("creep/week 10", 3);
+        state("creep/week 2", 11);
+        file("creep/notes.txt");
+        QVERIFY(QDir().mkpath(m_dir.filePath("creep/empty")));
+        const auto one = statesIn(m_dir.filePath("creep/week 2"));
+        QCOMPARE(one.size(), 1);
+        QCOMPARE(one.first().name, QString("week 2"));
+        QCOMPARE(one.first().photos.size(), 11);
+        QCOMPARE(one.first().photos.at(1).fileName, QString("shot_2.jpg"));     // not shot_10
+        QVERIFY(!one.first().photos.at(1).sha256.isEmpty());
+
+        const auto all = statesIn(m_dir.filePath("creep"));
+        QCOMPARE(all.size(), 2);
+        QCOMPARE(all.at(0).name, QString("week 2"));
+        QCOMPARE(all.at(1).name, QString("week 10"));
+        QVERIFY(statesIn(m_dir.filePath("creep/empty")).isEmpty());
+    }
+
+    void what_is_missing_is_named_in_the_order_it_is_needed()
+    {
+        state("plan/1", 4);
+        state("plan/2", 2);
+        state("plan/3", 3);
+        const auto all = statesIn(m_dir.filePath("plan"));
+        const ImageRecord reference = all.first().photos.at(2);
+        QVERIFY(planCarried({}, {}, {}).refusal.contains("board"));
+        QVERIFY(planCarried(board(), {}, {}).refusal.contains("photographs of each state"));
+        QVERIFY(planCarried(board(), all.mid(0, 1), reference).refusal.contains("second state"));
+        QVERIFY(planCarried(board(), all.mid(1), all.at(1).photos.first()).refusal.contains("The first state, 2, has 2 photographs"));
+        QVERIFY(planCarried(board(), all, all.at(2).photos.first()).refusal.contains("one of the photographs of the first state, 1"));
+        QVERIFY(planCarried(board(), all.mid(0, 2), reference).refusal.contains("None of the later states"));
+
+        const CarriedPlan plan = planCarried(board(), all, reference);
+        QVERIFY2(plan.refusal.isEmpty(), qPrintable(plan.refusal));
+        QCOMPARE(plan.referencePhoto, 2);
+        QCOMPARE(plan.order, QVector<int>{2});
+        QVERIFY(plan.skipped.value(1).contains("2 photographs"));
+        const QString note = carriedCameraNote(true, plan, all, reference);
+        QVERIFY(note.contains("shot_3.jpg") && note.contains("1 will be skipped") && note.contains(carriedCameraLimitation()));
+    }
+
+    void a_specimen_that_moved_while_photographed_is_said_and_one_that_stood_still_is_too()
+    {
+        StateDrift d;
+        QVERIFY(driftStatement(d).contains("cannot be told"));
+        for (int k = 0; k < 3; k++) {
+            d.by[k] = 0.002;
+            d.sigma[k] = 0.001;
+        }
+        QVERIFY(!d.isMovement() && driftStatement(d).contains("stood still, sure to 0.0010"));
+        d.by[1] = -0.0031;
+        QVERIFY(d.isMovement() && driftStatement(d).contains("MOVED by 0.0020, -0.0031"));
+    }
+
+    void the_report_speaks_of_one_camera_and_of_the_photographs_left_out()
+    {
+        CorrelationResult result;
+        result.twoCameras.used = true;
+        QVERIFY(carriedCameraReport(result).isEmpty());
+        QVERIFY(twoCameraReport(result).join(' ').contains("two cameras"));
+        result.converged = 1;
+        result.twoCameras.carried = true;
+        result.twoCameras.photographs = 7;
+        result.twoCameras.referencePhotographs = 8;
+        result.twoCameras.leftOut = QStringList{"week 2/shot_4.jpg: no board"};
+        const QString said = twoCameraReport(result).join(' ');
+        QVERIFY(said.contains("8 photographs of the first state and 7 photographs of this one"));
+        QVERIFY(said.contains("Left out: week 2/shot_4.jpg: no board"));
+        QVERIFY(said.contains(carriedCameraLimitation()));
+        QVERIFY(!said.contains("two cameras") && !said.contains("since the calibration") && !said.contains("calibration's"));
+        QVERIFY(!said.contains("smaller than that"));
+        result.twoCameras.moved = true;
+        QVERIFY(twoCameraReport(result).join(' ').contains("smaller than that"));
+    }
+
+    void a_project_keeps_the_states_and_an_older_surview_refuses_it()
+    {
+        state("kept/a", 3);
+        state("kept/b", 4);
+        Project project;
+        project.referencePath = m_dir.filePath("kept/a/shot_2.jpg");
+        project.carried = true;
+        for (const CarriedState &one : statesIn(m_dir.filePath("kept")))
+            project.states << one.paths();
+        project.boardPath = file("kept/board.json");
+        project.checkLengthX = 110.12;
+        project.checkLengthY = 79.95;
+        const QString path = m_dir.filePath("creep.svproj");
+        QCOMPARE(saveProject(path, project), QString());
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(f.readAll()).object()["version"].toInt(), 9);
+
+        const ProjectLoad back = loadProject(path);
+        QVERIFY2(back.failure.isEmpty(), qPrintable(back.failure));
+        QVERIFY(back.project.carried);
+        QCOMPARE(back.project.states, project.states);
+        QCOMPARE(back.project.referencePath, project.referencePath);
+        QCOMPARE(back.project.boardPath, project.boardPath);
+        QCOMPARE(back.project.checkLengthX, 110.12);
+        QCOMPARE(back.project.checkLengthY, 79.95);
+
+        // Any other project is as it was.
+        QCOMPARE(saveProject(path, Project()), QString());
+        QFile plain(path);
+        QVERIFY(plain.open(QIODevice::ReadOnly));
+        const QJsonObject o = QJsonDocument::fromJson(plain.readAll()).object();
+        QCOMPARE(o["version"].toInt(), 5);
+        QVERIFY(!o.contains("carriedCamera"));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestCarriedCamera)
+#include "test_carried_camera.moc"

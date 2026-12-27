@@ -147,6 +147,15 @@ axes lie in the left camera's frame (x right, y down, z away from it); and
 `landmark_mm` beside `landmark_px`, not-a-number where the ground around the
 landmark was not measured.
 
+### 2.2 A surface measured by one camera carried around
+
+Added 2026-12-27. As section 2.1, `coordinates` included, with the reference photograph's camera in place
+of the left one, and with where the camera stood in both stated errors. In place of the right images and the camera
+calibration, field data: `reference_state_images` and `state_images`, a value for each photograph of the first
+state and of this one, each with its `_sha256`; `calibration_board` with its `_sha256`, and
+`calibration_board_check_lengths_mm`, a sentence; `one_camera`, a sentence. `target_image` is the first photograph of
+this state, whose time and force are the frame's.
+
 ## 3. A physical scale, when there is one
 
 Coordinates and displacements stay in pixels in every version: the

@@ -54,7 +54,7 @@ QString surfaceNote(const CorrelationResult &result, const SurfaceShape &shape, 
         return QObject::tr("One camera measures no depth, so there is no surface to show.");
     if (shape.isEmpty())
         return QObject::tr("Too few points were found in this frame to make a surface.");
-    QString text = QObject::tr("The surface as two cameras measured it in this frame, in mm along the specimen.");
+    QString text = QObject::tr("The surface as it was measured in this frame, in mm along the specimen.");
     if (exaggeration != 1.0) {
         text += QLatin1Char(' ')
                 + QObject::tr("NOT its true shape: differences in movement are drawn %1 times as large. The "

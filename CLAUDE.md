@@ -1209,6 +1209,20 @@ shape, and no other picture may have them.
 - There is no stereo rig: test on `tests/stereo_photos.h` and on the engine's
   published pairs in `examples/3d_dic`.
 
+### Measuring in 3D with one camera carried around (2026-12-27)
+
+`core/ViewNetwork.h` (where the camera stood), `core/OneCamera.h` (the measuring), `core/CarriedCamera.h`
+(states, sentences, the runner). The Cameras section of the Analysis panel; manual chapter 22; design and rules in
+`docs/specs/one-camera-3d-design.md`. The result is a `CorrelationResult` with `twoCameras.carried`, filled by the same
+`core/SpaceResult.h` as two cameras' is.
+
+- ⚑ **States are tied to each other by the board alone**, never laid over each other on the specimen: that takes up
+  the movement asked for.
+- ⚑ **A photograph from the side always looks as if the pattern had changed**, so the report does not say it did.
+- Each later state is a target, as its first photograph, for its time and force. No target is measured by itself.
+- ⚑ **Photographs are read one at a time.** Nine copies of its test at once took the whole computer's memory: the camera
+  tests share a lock and never run beside each other.
+
 ### Measuring inside a specimen (2026-12-24)
 
 *Analysis > Measure Inside a Specimen*: `core/Volume.h` (reading),

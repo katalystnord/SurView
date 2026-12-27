@@ -19,7 +19,7 @@ struct Camera
     cv::Mat rays; // where each sample of the picture looks, lens undone
 
     Camera(double f, double cx, double cy, const std::vector<double> &distortion)
-        : matrix((cv::Mat_<double>(3, 3) << f, 0, cx, 0, f, cy, 0, 0, 1)),
+        : matrix(cv::Mat(cv::Matx<double, 3, 3>(f, 0, cx, 0, f, cy, 0, 0, 1))),
           lens(cv::Mat(distortion, true).reshape(1, 1))
     {
         std::vector<cv::Point2f> samples;

@@ -25,6 +25,10 @@ add_library(surview_core STATIC
     core/StereoMatch.h
     core/StereoRunner.cpp
     core/StereoRunner.h
+    core/SpaceResult.cpp
+    core/SpaceResult.h
+    core/CarriedCamera.cpp
+    core/CarriedCamera.h
     core/OneCamera.cpp
     core/OneCamera.h
     core/PatternSearch.cpp

@@ -47,6 +47,13 @@ struct Project
     QVector<View> otherViews;
     QString calibrationPath;    // what relates the cameras; empty with one
 
+    // One camera carried around instead (core/CarriedCamera.h): the photographs of each state, the
+    // first one's with the reference among them. The targets above are then not written.
+    bool carried = false;
+    QVector<QStringList> states;
+    QString boardPath;
+    double checkLengthX = 0.0, checkLengthY = 0.0;      // mm, as measured on the board
+
     RegionOfInterest roi;
     CorrelationSettings settings;
     ReferenceUpdatePolicy referenceUpdate;

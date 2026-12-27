@@ -1,0 +1,35 @@
+{
+  "format": "calibration-board",
+  "format_version": 1,
+  "id": "BA0670A5",
+  "columns": 9,
+  "rows": 7,
+  "spacing_mm": 8.0,
+  "dot_diameter_mm": 4.8,
+  "ring_hole_diameter_mm": 2.0,
+  "origin_ring": [
+    2,
+    1
+  ],
+  "x_ring": [
+    6,
+    1
+  ],
+  "y_ring": [
+    2,
+    5
+  ],
+  "first_dot_mm": [
+    8.0,
+    8.0
+  ],
+  "board_size_mm": [
+    80.0,
+    64.0
+  ],
+  "check_lengths_mm": [
+    64.0,
+    48.0
+  ],
+  "producer": "test_carried_window"
+}

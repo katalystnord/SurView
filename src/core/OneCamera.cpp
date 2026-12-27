@@ -3,6 +3,7 @@
 #include "core/Correlation.h"
 #include "core/PatternSearch.h"
 
+#include <QMap>
 #include <QObject>
 #include <QThread>
 
@@ -42,6 +43,8 @@ struct Measurer : PatternSearch
     QVector<BoardView> boards;
     std::vector<Seen> seen;             // of a view
     std::vector<float> sigma;           // of a point
+    QMap<int, QString> lost;            // a later state, and why it could not be measured
+    ViewNetwork byBoard;                // before the specimen had a say in it
     QSize size;
 
     Measurer(const OneCameraJob &j, OneCameraResult &r, std::function<bool(double)> g) : job(j), result(r), goOn(std::move(g))
@@ -50,6 +53,14 @@ struct Measurer : PatternSearch
         settings = j.settings;
         threads = solverThreadCount(QThread::idealThreadCount());
         omp_set_num_threads(threads);
+    }
+
+    // A test over months must not be lost for one state that went wrong. Without the first there is nothing.
+    void lose(int state, const QString &why)
+    {
+        if (state == 0)
+            throw why;
+        lost[state] = why;
     }
 
     static QString wrongSize() { return QObject::tr("The photographs are not all of one size. One camera with one setting takes them all."); }
@@ -99,14 +110,15 @@ struct Measurer : PatternSearch
                 step(double(++done) / double(all));
             }
             if (viewsOf.at(state).size() < kLeastViews)
-                throw QObject::tr("State %1 has %2 photographs the board could be read in. At least %3 are needed.")
-                    .arg(state + 1).arg(viewsOf.at(state).size()).arg(kLeastViews);
+                lose(state, QObject::tr("State %1 has %2 photographs the board could be read in. At least %3 are needed.")
+                                .arg(state + 1).arg(viewsOf.at(state).size()).arg(kLeastViews));
         }
         if (referenceView < 0)
             throw QObject::tr("There is no reference photograph.");
         size = left ? QSize(left->width, left->height) : QSize();
         m_dots = dots;
         solve({});
+        byBoard = result.network;
     }
 
     void solve(const QVector<Sight> &sights)
@@ -524,8 +536,17 @@ struct Measurer : PatternSearch
         sigma.assign(size_t(points.size()), 0.f);
         seen.resize(size_t(boards.size()));
         std::vector<Known> depth;
-        for (int state = 0; state < states; state++)
-            searchState(state, depth, part(goOn, 0.2 + 0.65 * state / states, 0.2 + 0.65 * (state + 1) / states));
+        for (int state = 0; state < states; state++) {
+            if (lost.contains(state))
+                continue;
+            try {
+                searchState(state, depth, part(goOn, 0.2 + 0.65 * state / states, 0.2 + 0.65 * (state + 1) / states));
+            } catch (const QString &why) {
+                lose(state, why);
+            }
+        }
+        if (lost.size() == states - 1)
+            throw lost.first();
 
         // Again with the specimen's points, about a subset apart: closer ones say the same thing twice.
         QVector<Sight> ties;
@@ -539,8 +560,12 @@ struct Measurer : PatternSearch
             there = true;
         }
         int number = 0;
+        std::vector<Drift> drifts(static_cast<size_t>(states));
         for (int state = 0; state < states; state++) {
+            if (lost.contains(state))
+                continue;
             setAsideStrangers(state);
+            const qsizetype before = ties.size();
             const double limit = std::max(kAgreeing, 5.0 * usualMismatch(state));
             for (int i : chosen) {
                 const QVector<Sight> sights = agreeing(state, i, limit);
@@ -550,6 +575,7 @@ struct Measurer : PatternSearch
                 }
                 number += !sights.isEmpty();
             }
+            drifts[size_t(state)] = driftOver(byBoard, viewsOf.at(state), ties.mid(before));
         }
         solve(ties);
         part(goOn, 0.85, 0.9)(1.0);
@@ -590,8 +616,24 @@ struct Measurer : PatternSearch
             Eigen::Map<const Eigen::RowVector3d>(result.axes.z);
         along = along * turn;
 
+        for (const Drift &drift : drifts) {
+            StateDrift one;
+            if (drift.known) {
+                const Eigen::Vector3d by = along * drift.by;
+                const Eigen::Vector3d sure = (along * drift.spread * along.transpose()).diagonal().cwiseSqrt();
+                std::copy_n(by.data(), 3, one.by);
+                std::copy_n(sure.data(), 3, one.sigma);
+            }
+            result.drifts.append(one);
+        }
+
         for (int state = 1; state < states; state++) {
             StereoFrame frame;
+            if (lost.contains(state)) {
+                frame.problem = lost.value(state);
+                result.states.append(frame);
+                continue;
+            }
             frame.mismatch = usualMismatch(state);
             const std::vector<QVector<Sight>> now = agreed(state, frame.mismatch);
             frame.points.resize(points.size());
@@ -604,7 +646,10 @@ struct Measurer : PatternSearch
                     continue;
                 }
                 point.place = turned(locate(result.network, sights));
-                point.leftZncc = leastZncc(sights, i);
+                point.leftZncc = point.rightZncc = leastZncc(sights, i);
+                point.left = QPointF(points.at(i))
+                             + seenBy(result.network, referenceView, locate(result.network, sights))
+                             - seenBy(result.network, referenceView, locate(result.network, first[size_t(i)]));
                 movement(point, i, first[size_t(i)], sights, along);
                 float worst = 0;
                 bool usable = true;
@@ -647,6 +692,14 @@ private:
 };
 
 } // namespace
+
+bool StateDrift::isMovement() const
+{
+    for (int k = 0; k < 3; k++)
+        if (std::fabs(by[k]) > 3 * sigma[k])
+            return true;
+    return false;
+}
 
 OneCameraResult measureOneCamera(const OneCameraJob &job, const std::function<bool(double)> &goOn)
 {

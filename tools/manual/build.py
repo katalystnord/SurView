@@ -208,6 +208,7 @@ PARTS = [
         ("measuring-with-two-cameras", "19. Measuring with two cameras"),
         ("inside-a-specimen", "20. Measuring inside a specimen"),
         ("separate-marks", "21. Following separate marks"),
+        ("one-camera-in-3d", "22. In 3D with one camera"),
     ]),
     ("appendix", "Appendix", None),
 ]
@@ -335,7 +336,8 @@ index_body = """
       the rest says about patterns, subsets, strain and trust holds for it
       too. <strong>Volumetric DVC</strong>, which correlates through the
       inside of a solid from tomography data, is Chapter 20. Following single
-      dots and markers, where there is no pattern all over, is Chapter 21.
+      dots and markers, where there is no pattern all over, is Chapter 21, and
+      one camera carried around a specimen that stands still is Chapter 22.
       <a href="part-1-what-dic-measures.html#two-dimensional-and-three">Chapter 1
       explains the difference</a>, because it decides which questions a
       measurement can answer at all.
@@ -3105,6 +3107,85 @@ part5_body = """
 
   {nav}
 </main>
+
+  <h1 id="one-camera-in-3d">22. In 3D with one camera</h1>
+  <p class="lede">
+    A specimen that stands still does not need two cameras. One, carried
+    around it, sees it from as many sides, and the next state can wait for
+    months.
+  </p>
+  <div class="status-note">
+    For creep under a weight, and for anything else that holds still for the
+    few minutes the photographs take. Tried on simulated photographs, whose answer is
+    known exactly: from eight places at 430 mm, movement was right to 0.001 mm
+    along the surface and 0.002 mm toward the camera.
+  </div>
+
+  <h2>Taking the photographs</h2>
+  <ul>
+    <li>Stand a calibration board from PatternFab beside the specimen. Fix it
+    to the frame or the table, <strong>not to the specimen</strong>. It has to
+    stay where it is until the last photograph of the whole test.</li>
+    <li>Set focus, aperture and zoom once, and turn off everything automatic.
+    Every photograph of every state has to be taken with the same camera and
+    the same settings.</li>
+    <li>Take about eight photographs from places spread around the specimen,
+    some higher and some lower, with the board and the pattern both in every
+    picture. Three is the least. The places need not be the same next
+    time.</li>
+    <li>End with the first place once more. It shows best whether the specimen
+    moved while you walked around it.</li>
+    <li>Put the photographs of each time in a folder of its own. Such a
+    folder is called a <strong>state</strong>, and states are put in the order of
+    the folders' names.</li>
+  </ul>
+
+  <h2>Measuring</h2>
+  <p>
+    In the Analysis panel, under Cameras, switch on <strong>Measure in 3D with
+    one camera, carried around</strong>. Open the board's file, and enter its
+    two check lengths as you measured them (Chapter 18). Then add the
+    states: one folder at a time, or the folder they are all in. There
+    is no calibration to do first. The board, seen from every place, gives
+    the camera as well.
+  </p>
+  <figure class="plate">
+    <img src="../assets/one-camera.png" alt="The main window after a run: a speckled cylinder beside a board of dots, part of the cylinder colored by its movement of 0.3 mm, and the Cameras section with the board's check lengths and the words that two states are ready.">
+    <figcaption>
+      <b>A simulated cylinder beside its board, moved by 0.3 mm.</b>
+    </figcaption>
+  </figure>
+  <p>
+    The region is drawn on the reference image, which is one photograph of
+    the first state. Only what that photograph shows is measured, so choose one
+    that faces the specimen: import another of the first state as the
+    reference image to use it instead.
+  </p>
+  <p>
+    Every later state becomes a frame, and everything is then as with two
+    cameras (Chapter 19): the maps, the surface in 3D, gauges, curves and
+    files. For a curve over months, choose where the times come from in the
+    panel's section for the time of each frame, and the hung mass in the one for
+    force (Chapter 13).
+  </p>
+
+  <h2>How far to trust it</h2>
+  <ul>
+    <li><strong>A board that was moved looks exactly like a specimen that
+    moved.</strong> Nothing in the photographs tells the two apart. If the board may
+    have been touched, do not use the states after it with those before.</li>
+    <li>The report says for each state whether the specimen stood still while
+    it was photographed, and how sure that is. If it moved, a movement
+    smaller than that means nothing.</li>
+    <li>A photograph in which the board cannot be read, or that shows the
+    specimen elsewhere than the others of its state do, is left out and
+    named. A state that cannot be measured costs only itself, unless it is
+    the first.</li>
+    <li>Where the camera stood is found from the same photographs, and how
+    unsure that is, is part of the stated errors. The board's own size is not:
+    that is the check lengths'.</li>
+  </ul>
+
 """
 
 # ======================================================== appendix ===
@@ -3256,9 +3337,8 @@ appendix_body = """
     landed:
   </p>
   <ul>
-    <li>Multi-view measurement from a single moved camera, for slow or
-    static tests such as creep.</li>
-    <li>Sparse point-marker tracking, alongside the dense speckle field.</li>
+    <li>A curved specimen seen from all round, with one camera: for now only what
+    one photograph shows is measured.</li>
   </ul>
   <p>
     See <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">ROADMAP.md</a>

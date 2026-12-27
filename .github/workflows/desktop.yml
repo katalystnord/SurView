@@ -50,7 +50,7 @@ jobs:
       - name: Build
         run: cmake --build build -- -k 0
       - name: Test
-        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 4 -E 'walkthrough|two_camera_window' --timeout 900
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 4 -E 'walkthrough|two_camera_window|carried_window' --timeout 900
 
   macos:
     name: macOS (arm64)
@@ -72,4 +72,4 @@ jobs:
       - name: Build
         run: cmake --build build -- -k 0
       - name: Test
-        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 3 -E 'walkthrough|two_camera_window' --timeout 900
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 3 -E 'walkthrough|two_camera_window|carried_window' --timeout 900

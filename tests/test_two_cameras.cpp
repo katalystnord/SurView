@@ -318,7 +318,7 @@ private slots:
             }
         }
         QVERIFY(labels.contains("Movement x, y, z"));
-        QVERIFY(labels.contains("Mismatch between the cameras"));
+        QVERIFY(labels.contains("Mismatch between the photographs"));
         QVERIFY(labels.contains("Expected error x, y, z"));
         QVERIFY(labels.contains("Expected error of strain"));
         QVERIFY(!labels.contains("Expected error"));        // px of one photograph

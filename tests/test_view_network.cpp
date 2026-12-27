@@ -12,6 +12,8 @@
 
 #include <opencv2/calib3d.hpp>
 
+#include <Eigen/Dense>
+
 #include <random>
 
 namespace {
@@ -31,7 +33,8 @@ struct Made
 
 // A board of 11 by 8 dots, 12 mm apart, with a curved specimen beside it; the camera about 700 mm
 // away on an arc of 70 degrees, high and low in turn.
-Made make(int seed, int places = 8, double dotNoise = 0.05, double noise = 0.02, cv::Vec3d moved = {}, double arc = 70)
+Made make(int seed, int places = 8, double dotNoise = 0.05, double noise = 0.02, cv::Vec3d moved = {}, double arc = 70,
+          cv::Vec3d drift = {}, bool back = false)
 {
     std::mt19937 any{unsigned(seed)};
     std::normal_distribution<double> n(0, 1);
@@ -46,8 +49,9 @@ Made make(int seed, int places = 8, double dotNoise = 0.05, double noise = 0.02,
         }
     const cv::Vec3d middle(25, 45, 0);
     for (int v = 0; v < places; v++) {
-        const double side = (places == 1 ? 0 : double(v) / (places - 1) - 0.5) * arc * M_PI / 180, up = (v % 2 ? 14 : -11) * M_PI / 180;
-        const cv::Vec3d stood = middle + (700 + 25 * (v % 3)) * cv::Vec3d(std::sin(side) * std::cos(up), std::sin(up), -std::cos(side) * std::cos(up));
+        const int w = back && v == places - 1 ? 0 : v;      // the first place once more, at the end
+        const double side = (places == 1 ? 0 : double(w) / (places - 1) - 0.5) * arc * M_PI / 180, up = (w % 2 ? 14 : -11) * M_PI / 180;
+        const cv::Vec3d stood = middle + (700 + 25 * (w % 3)) * cv::Vec3d(std::sin(side) * std::cos(up), std::sin(up), -std::cos(side) * std::cos(up));
         const cv::Vec3d z = cv::normalize(middle - stood), x = cv::normalize(cv::Vec3d(0, 1, 0).cross(z)), y = z.cross(x);
         const cv::Matx33d r(x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2]);
         cv::Vec3d turn;
@@ -57,7 +61,8 @@ Made make(int seed, int places = 8, double dotNoise = 0.05, double noise = 0.02,
         std::vector<cv::Point3d> all;
         for (const auto &p : m.board)
             all.push_back({p[0], p[1], p[2]});
-        all.insert(all.end(), m.points.begin(), m.points.end());
+        for (const cv::Point3d &p : m.points)
+            all.push_back(p + cv::Point3d(drift * (places == 1 ? 0 : double(v) / (places - 1) - 0.5)));
         std::vector<cv::Point2d> at;
         cv::projectPoints(all, turn, m.shift.back(), kCamera, kLens, at);
         BoardView view;
@@ -203,6 +208,37 @@ private slots:
         its[3].place += QPointF(3, 0);      // along the row, where two photographs would not see it
         const double wrong = locate(n, its).mismatch;
         QVERIFY2(right < 0.05 && wrong > 0.5, qPrintable(QString("%1 %2").arg(right).arg(wrong)));
+    }
+
+    // Loads settle and stands creep: a specimen that moves while it is photographed.
+    void a_specimen_that_moved_while_it_was_photographed_is_told_by_how_much()
+    {
+        const cv::Vec3d by(0.04, -0.03, 0.05);
+        const auto over = [](const Made &m) {
+            QVector<int> views;
+            for (int v = 0; v < m.views.size(); v++)
+                views << v;
+            return driftOver(solveViews(m.board, kPicture, m.views), views, m.sights);
+        };
+        double said = 0;
+        const int makings = 40;
+        for (int seed = 1; seed <= makings; seed++) {
+            const Drift d = over(make(seed, 9, 0.05, 0.02, {}, 70, by, true));
+            QVERIFY(d.known);
+            const Eigen::Vector3d off = d.by - Eigen::Vector3d(by[0], by[1], by[2]);
+            said += off.dot(d.spread.ldlt().solve(off)) / 3 / makings;
+            if (seed == 1)
+                qInfo("found %.4f %.4f %.4f, sure to %.4f %.4f %.4f mm", d.by[0], d.by[1], d.by[2],
+                      std::sqrt(d.spread(0, 0)), std::sqrt(d.spread(1, 1)), std::sqrt(d.spread(2, 2)));
+        }
+        qInfo("off by %.2f of what is said", std::sqrt(said));
+        QVERIFY(said > 0.7 && said < 1.35);
+
+        // Without the first place again it is much less sure, and says so.
+        const Drift with = over(make(3, 9, 0.05, 0.02, {}, 70, by, true)), without = over(make(3, 9, 0.05, 0.02, {}, 70, by));
+        qInfo("sideways sure to %.4f, without the first place again %.4f mm", std::sqrt(with.spread(0, 0)), std::sqrt(without.spread(0, 0)));
+        QVERIFY(without.spread(0, 0) > 1.5 * with.spread(0, 0));
+        QVERIFY(!driftOver(solveViews(make(3).board, kPicture, make(3).views), {0, 1}, make(3).sights).known);
     }
 
     void one_photograph_places_nothing_and_a_few_dots_are_refused()

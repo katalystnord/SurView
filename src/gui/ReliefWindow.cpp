@@ -286,8 +286,8 @@ void ReliefWindow::redraw()
     m_renderer->AddActor(m_between);
     m_renderer->AddActor(m_lattice);
     m_renderer->AddActor(m_zero);
-    m_renderer->AddActor2D(m_scale);
-    m_renderer->AddActor2D(m_words);
+    m_renderer->AddViewProp(m_scale);
+    m_renderer->AddViewProp(m_words);
     if (!m_looking)
         lookAslant();
     m_renderer->ResetCameraClippingRange();

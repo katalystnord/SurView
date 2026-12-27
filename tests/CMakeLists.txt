@@ -75,6 +75,7 @@ set(SURVIEW_UNIT_TESTS
     test_stereo_surface
     test_view_network
     test_one_camera
+    test_carried_camera
     test_volume
     test_volume_series
     test_scan_files
@@ -146,7 +147,12 @@ add_executable(test_two_camera_window test_two_camera_window.cpp)
 target_link_libraries(test_two_camera_window PRIVATE surview_gui Qt6::Test)
 target_compile_definitions(test_two_camera_window PRIVATE
     SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
-set(SURVIEW_WINDOW_TESTS test_workspace_walkthrough test_two_camera_window)
+# And with one, carried around.
+add_executable(test_carried_window test_carried_window.cpp)
+target_link_libraries(test_carried_window PRIVATE surview_gui Qt6::Test)
+target_compile_definitions(test_carried_window PRIVATE
+    SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+set(SURVIEW_WINDOW_TESTS test_workspace_walkthrough test_two_camera_window test_carried_window)
 
 # ⚑ HEADLESS BY CONSTRUCTION, not by how the suite is invoked.
 #
@@ -191,6 +197,8 @@ endif()
 # reaching past it to a compositor.
 set_tests_properties(${SURVIEW_WINDOW_TESTS} PROPERTIES
     ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};LIBGL_ALWAYS_SOFTWARE=1;QT_QPA_PLATFORM=xcb;WAYLAND_DISPLAY=")
+
+set_tests_properties(test_two_camera_window test_carried_window PROPERTIES RESOURCE_LOCK many_photographs)
 
 vtk_module_autoinit(
     TARGETS ${SURVIEW_WINDOW_TESTS}

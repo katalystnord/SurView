@@ -1,5 +1,6 @@
 #include "core/TwoCameras.h"
 
+#include "core/CarriedCamera.h"
 #include "core/ImagePairs.h"
 #include "core/Sequence.h"
 
@@ -160,14 +161,21 @@ QStringList twoCameraReport(const CorrelationResult &result)
     if (!two.used)
         return {};
     QStringList lines;
-    lines << QObject::tr("Measured with two cameras. Positions and movements are in mm along the specimen: x %1, "
-                         "z out of it toward the cameras.")
+    lines << QObject::tr("Measured with %1. Positions and movements are in mm along the specimen: x %2, "
+                         "z out of it toward the camera.")
+                 .arg(two.carried ? QObject::tr("one camera, carried around the specimen") : QObject::tr("two cameras"))
                  .arg(two.axes.lengthDecides
-                          ? QObject::tr("along its length, %1 degrees up from the left picture's horizontal")
+                          ? QObject::tr("along its length, %1 degrees up from the reference picture's horizontal")
                                 .arg(two.axes.lean, 0, 'f', 1)
-                          : QObject::tr("along the left picture's horizontal, the region being not clearly longer "
+                          : QObject::tr("along the reference picture's horizontal, the region being not clearly longer "
                                         "one way"));
-    if (result.converged > 0)
+    if (two.carried) {
+        lines << carriedCameraReport(result);
+        if (result.converged > 0)
+            lines << QObject::tr("The photographs' sights of a point miss each other by %1 px at the middle point, and did by %2 px on "
+                                 "the first state.")
+                         .arg(two.mismatch, 0, 'f', 3).arg(two.referenceMismatch, 0, 'f', 3);
+    } else if (result.converged > 0)
         lines << QObject::tr("The two cameras' sights of a point miss each other by %1 px at the middle point, and "
                          "did by %2 px on the reference. If that has grown everywhere, a camera has moved since. %3")
                  .arg(two.mismatch, 0, 'f', 3)
@@ -181,14 +189,17 @@ QStringList twoCameraReport(const CorrelationResult &result)
         along << std::max(point.space.sigmaX, point.space.sigmaY);
         out << point.space.sigmaZ;
     }
+    // With one, where it stood was found from the same photographs, and is in both figures.
+    const QString without = two.carried ? QObject::tr("The board's own size is not in it.")
+                                        : QObject::tr("Nothing of the calibration's error is in it.");
     if (!along.isEmpty()) {
         std::sort(along.begin(), along.end());
         std::sort(out.begin(), out.end());
         lines << QObject::tr("Noise floor of the movement, one standard deviation at the middle point: %1 mm along "
-                             "the specimen and %2 mm out of it. A lower bound: image noise only, without errors of "
-                             "the calibration.")
+                             "the specimen and %2 mm out of it. A lower bound, for image noise only. %3")
                      .arg(along.at(along.size() / 2), 0, 'g', 2)
-                     .arg(out.at(out.size() / 2), 0, 'g', 2);
+                     .arg(out.at(out.size() / 2), 0, 'g', 2)
+                     .arg(without);
     }
     QVector<double> errorAlong, errorOut;
     for (const CorrelationPoint &point : result.points) {
@@ -201,10 +212,10 @@ QStringList twoCameraReport(const CorrelationResult &result)
         std::sort(errorAlong.begin(), errorAlong.end());
         std::sort(errorOut.begin(), errorOut.end());
         lines << QObject::tr("Expected error of the movement at the middle point: %1 mm along the specimen and %2 mm out "
-                             "of it, from how far the parts of the subsets disagree. Nothing of the calibration's error "
-                             "is in it.")
+                             "of it, from how far the parts of the subsets disagree. %3")
                      .arg(errorAlong.at(errorAlong.size() / 2), 0, 'g', 2)
-                     .arg(errorOut.at(errorOut.size() / 2), 0, 'g', 2);
+                     .arg(errorOut.at(errorOut.size() / 2), 0, 'g', 2)
+                     .arg(without);
     }
     return lines;
 }

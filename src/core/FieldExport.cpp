@@ -51,8 +51,8 @@ QString expectedErrorStatement(const QString &name)
 QString movementErrorStatement(const QString &names)
 {
     return QObject::tr("%1: how far off the movement along each axis may be, in mm, one standard deviation, from how "
-                       "far the parts of the subsets disagree in both cameras, so it also sees a pattern that "
-                       "changed. Nothing of the calibration's error is in it.").arg(names);
+                       "far the parts of the subsets disagree in the photographs, so it also sees a pattern that "
+                       "changed. With two cameras, nothing of the calibration's error is in it.").arg(names);
 }
 
 QString strainErrorStatement()
@@ -91,6 +91,16 @@ void state(vtkUnstructuredGrid *grid, const char *name, const QString &value)
 // The same facts for a program: one value under its own name, with its type.
 // The names and meanings are docs/specs/field-export-v1.md, section 2.
 constexpr int kFormatVersion = 1;
+
+// Several values under one name, one for each photograph.
+void stateAll(vtkUnstructuredGrid *grid, const char *name, const QVector<ImageRecord> &photographs, QString ImageRecord::*what)
+{
+    vtkNew<vtkStringArray> array;
+    array->SetName(name);
+    for (const ImageRecord &photo : photographs)
+        array->InsertNextValue((photo.*what).toStdString());
+    grid->GetFieldData()->AddArray(array);
+}
 
 void stateInt(vtkUnstructuredGrid *grid, const char *name, int value)
 {
@@ -179,8 +189,8 @@ QString strainReachStatement()
 QString spaceStatement()
 {
     return QObject::tr("Millimeters along the specimen, from its middle on the reference: x along its "
-                       "length (or the left picture's horizontal when it is not clearly longer one way), "
-                       "z out of it toward the cameras, y square to both. Positions are on the reference; "
+                       "length (or the reference picture's horizontal when it is not clearly longer one way), "
+                       "z out of it toward the camera, y square to both. Positions are on the reference; "
                        "displacements are in the same axes, which are kept for every frame.");
 }
 
@@ -436,7 +446,17 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     state(grid, "reference_image_sha256", provenance.reference.sha256);
     state(grid, "target_image", provenance.target.filePath);
     state(grid, "target_image_sha256", provenance.target.sha256);
-    if (twoCameras) {
+    if (result.twoCameras.carried) {
+        stateAll(grid, "reference_state_images", provenance.referencePhotographs, &ImageRecord::filePath);
+        stateAll(grid, "reference_state_images_sha256", provenance.referencePhotographs, &ImageRecord::sha256);
+        stateAll(grid, "state_images", provenance.photographs, &ImageRecord::filePath);
+        stateAll(grid, "state_images_sha256", provenance.photographs, &ImageRecord::sha256);
+        state(grid, "calibration_board", provenance.boardPath);
+        state(grid, "calibration_board_sha256", provenance.boardSha256);
+        state(grid, "calibration_board_check_lengths_mm",
+              QObject::tr("%1 and %2, as measured on it").arg(provenance.checkLengthX, 0, 'g', 9).arg(provenance.checkLengthY, 0, 'g', 9));
+        state(grid, "one_camera", twoCameraReport(result).join(QLatin1Char(' ')));
+    } else if (twoCameras) {
         state(grid, "right_reference_image", provenance.rightReference.filePath);
         state(grid, "right_reference_image_sha256", provenance.rightReference.sha256);
         state(grid, "right_target_image", provenance.rightTarget.filePath);
@@ -444,7 +464,9 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
         state(grid, "camera_calibration", provenance.calibrationPath);
         state(grid, "camera_calibration_sha256", provenance.calibrationSha256);
         state(grid, "two_cameras", twoCameraReport(result).join(QLatin1Char(' ')));
-        // Where the axes lie in the left camera's frame: x right, y down, z away.
+    }
+    if (twoCameras) {
+        // Where the axes lie in the reference image's camera's frame: x right, y down, z away.
         const SpecimenAxes &axes = result.twoCameras.axes;
         for (const auto &[name, value] : {std::pair("specimen_origin_mm", axes.origin), std::pair("specimen_x", axes.x),
                                           std::pair("specimen_y", axes.y), std::pair("specimen_z", axes.z)}) {
@@ -500,7 +522,7 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
           QObject::tr(
               "%6 is DIC's sigma, in pixels: the finest "
               "displacement each subset's speckle can resolve against an "
-              "estimated image noise of %1 grey levels. It is a lower bound on "
+              "estimated image noise of %1 gray levels. It is a lower bound on "
               "error, not a total error bar, and is computed from the reference "
               "image alone. match_conditioning is DIC's beta, dimensionless: "
               "how sharply the correlation cost rises around the solution "
@@ -723,9 +745,19 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                              "positive v is movement DOWN the image."));
     const bool twoCameras = result.twoCameras.used;
     if (twoCameras) {
-        csvNote(out, QObject::tr("That is the left camera's image. The columns in mm: %1").arg(spaceStatement()));
+        csvNote(out, QObject::tr("The columns in mm: %1").arg(spaceStatement()));
         for (const QString &line : twoCameraReport(result))
             csvNote(out, line);
+    }
+    if (result.twoCameras.carried) {
+        for (const auto &[what, all] : {std::pair(QObject::tr("the first state"), &provenance.referencePhotographs),
+                                        std::pair(QObject::tr("this state"), &provenance.photographs)})
+            for (const ImageRecord &photo : *all)
+                csvNote(out, QObject::tr("photograph of %1: %2, sha256 %3").arg(what, photo.filePath, photo.sha256));
+        csvNote(out, QObject::tr("calibration board: %1").arg(provenance.boardPath));
+        csvNote(out, QObject::tr("calibration board sha256: %1").arg(provenance.boardSha256));
+        csvNote(out, QObject::tr("its check lengths as measured, mm: %1 and %2").arg(provenance.checkLengthX, 0, 'g', 9).arg(provenance.checkLengthY, 0, 'g', 9));
+    } else if (twoCameras) {
         csvNote(out, QObject::tr("camera calibration: %1").arg(provenance.calibrationPath));
         csvNote(out, QObject::tr("camera calibration sha256: %1").arg(provenance.calibrationSha256));
         csvNote(out, QObject::tr("right reference image: %1").arg(provenance.rightReference.filePath));
@@ -777,7 +809,7 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                      .arg(averagingStatement(result, settings)));
     csvNote(out, QObject::tr("noise_floor_px is DIC's sigma: the finest "
                              "displacement each subset's speckle can resolve "
-                             "against an estimated image noise of %1 grey "
+                             "against an estimated image noise of %1 gray "
                              "levels. A lower bound on error, not a total error "
                              "bar, computed from the reference image alone. "
                              "match_conditioning is DIC's beta, dimensionless: "

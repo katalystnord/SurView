@@ -24,6 +24,7 @@ struct OneCameraJob
     // As measured on the board that was printed, mm; the design's where 0.
     double checkLengthX = 0.0, checkLengthY = 0.0;
     QVector<QStringList> states;
+    // ⚑ In the order they were taken: that is how movement during a state is found.
     int referencePhoto = 0;     // of the first state; `points` are its pixels
     QVector<QPoint> points;
     StereoMatchSettings settings;
@@ -40,6 +41,16 @@ struct OneCameraPhoto
     double pointError = 0.0;    // px, rms
 };
 
+// How far the specimen moved while a state was being photographed, first to last (driftOver()), along
+// the specimen's axes; one standard deviation beside it. Not a number where it cannot be told.
+struct StateDrift
+{
+    double by[3] = {SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone};
+    double sigma[3] = {SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone};
+    bool isKnown() const { return by[0] == by[0]; }
+    bool isMovement() const;    // more than three standard deviations, along any axis
+};
+
 struct OneCameraResult
 {
     QString problem;            // why nothing was measured; empty otherwise
@@ -50,7 +61,10 @@ struct OneCameraResult
     // cameras; movements along `axes`.
     SpecimenAxes axes;
     QVector<StereoMatch> reference;     // `right` is not used
-    QVector<StereoFrame> states;        // from the second one on. `right` and `rightZncc` are not used
+    // From the second one on; one that could not be measured says why, and the others go on. `left` is
+    // where the reference photograph would have it, taken now; both correlations are the least of all.
+    QVector<StereoFrame> states;
+    QVector<StateDrift> drifts;         // of every state, the reference state's first
     double noise = 0.0;                 // gray levels, of the reference photograph
     double mismatch = SpacePoint::kNone;    // px, the middle one, on the reference state
 };

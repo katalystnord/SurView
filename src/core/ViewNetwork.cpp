@@ -1,5 +1,6 @@
 #include "core/ViewNetwork.h"
 
+#include <QMap>
 #include <QObject>
 
 #include <opencv2/calib3d.hpp>
@@ -522,4 +523,92 @@ ViewNetwork solveViews(const QVector<std::array<double, 3>> &board, QSize pictur
         std::copy_n(six, 6, point.covariance);
     }
     return network;
+}
+
+Drift driftOver(const ViewNetwork &byBoard, const QVector<int> &views, const QVector<Sight> &sights)
+{
+    Drift drift;
+    const Eigen::Index cameras = byBoard.spread.cols();
+    if (views.size() < 3 || cameras == 0)
+        return drift;
+    QMap<int, QVector<Sight>> points;
+    for (const Sight &s : sights)
+        if (views.contains(s.view))
+            points[s.point].append(s);
+
+    const CameraNumbers &n = byBoard.camera;
+    const cv::Matx33d matrix(n.fx, 0, n.cx, 0, n.fy, n.cy, 0, 0, 1);
+    const cv::Vec4d lens(n.k1, n.k2, n.p1, n.p2);
+    // The cameras' places as far as the board leaves them open, and the movement; every point is taken
+    // out of the equations as it comes.
+    Eigen::MatrixXd all = Eigen::MatrixXd::Zero(cameras + 3, cameras + 3);
+    Eigen::VectorXd right = Eigen::VectorXd::Zero(cameras + 3);
+    double squares = 0;
+    qsizetype numbers = -3;
+    for (const QVector<Sight> &its : std::as_const(points)) {
+        if (its.size() < 3)
+            continue;       // two place it, and say nothing else
+        const SpacePoint at = locate(byBoard, its);
+        if (!at.isMeasured())
+            continue;
+        const Eigen::Index rows = 2 * its.size();
+        Eigen::MatrixXd a = Eigen::MatrixXd::Zero(rows, cameras + 3);
+        Eigen::Matrix<double, Eigen::Dynamic, 3> b(rows, 3);
+        Eigen::VectorXd miss(rows);
+        for (Eigen::Index i = 0; i < its.size(); i++) {
+            const Sight &s = its.at(i);
+            const ViewPlace &v = byBoard.views.at(s.view);
+            const cv::Vec3d about(v.turn[0], v.turn[1], v.turn[2]), shift(v.shift[0], v.shift[1], v.shift[2]);
+            cv::Matx33d turn;
+            cv::Rodrigues(about, turn);
+            std::vector<cv::Point2d> seen;
+            cv::Mat slopes;
+            cv::projectPoints(std::vector<cv::Point3d>{{at.x, at.y, at.z}}, about, shift, matrix, lens, seen, slopes);
+            const double when = double(views.indexOf(s.view)) / double(views.size() - 1) - 0.5;
+            for (int k = 0; k < 2; k++) {
+                const Eigen::Index row = 2 * i + k;
+                const double *by = slopes.ptr<double>(k);
+                miss[row] = (k ? s.place.y() - seen[0].y : s.place.x() - seen[0].x) / s.sigma;
+                for (int c = 0; c < 3; c++)
+                    b(row, c) = (by[3] * turn(0, c) + by[4] * turn(1, c) + by[5] * turn(2, c)) / s.sigma;
+                for (int c = 0; c < kLens; c++)
+                    a(row, c) = by[6 + c] / s.sigma;
+                for (int c = 0; c < 6; c++)
+                    a(row, kLens + 6 * s.view + c) = by[c] / s.sigma;
+                for (int c = 0; c < 3; c++)
+                    a(row, cameras + c) = when * b(row, c);
+            }
+        }
+        const Eigen::Matrix<double, 3, Eigen::Dynamic> out = (b.transpose() * b).ldlt().solve(b.transpose());
+        a -= (b * (out * a)).eval();
+        miss -= (b * (out * miss)).eval();
+        if (!a.allFinite() || !miss.allFinite())
+            continue;
+        all += a.transpose() * a;
+        right += a.transpose() * miss;
+        squares += miss.squaredNorm();
+        numbers += rows - 3;
+    }
+    if (numbers < 3)
+        return drift;
+    // The board's say on where the cameras were, in their own units, which differ a millionfold.
+    const Eigen::VectorXd unit = byBoard.spread.diagonal().cwiseSqrt();
+    if (!(unit.minCoeff() > 0))
+        return drift;
+    const Eigen::MatrixXd scaled = unit.cwiseInverse().asDiagonal() * byBoard.spread * unit.cwiseInverse().asDiagonal();
+    all.topLeftCorner(cameras, cameras) += unit.cwiseInverse().asDiagonal()
+                                           * scaled.ldlt().solve(Eigen::MatrixXd::Identity(cameras, cameras)).eval()
+                                           * unit.cwiseInverse().asDiagonal();
+    const Eigen::LDLT<Eigen::MatrixXd> solver(all);
+    if (solver.info() != Eigen::Success || !solver.isPositive())
+        return drift;
+    const Eigen::VectorXd found = solver.solve(right);
+    // Where the matches are worse than was said of them, so is this.
+    const double left = std::max(1.0, (squares - found.dot(right)) / double(numbers));
+    Eigen::MatrixXd ends = Eigen::MatrixXd::Zero(cameras + 3, 3);
+    ends.bottomRows<3>().setIdentity();
+    drift.by = found.tail<3>();
+    drift.spread = left * solver.solve(ends).bottomRows<3>();
+    drift.known = drift.by.allFinite() && drift.spread.allFinite();
+    return drift;
 }

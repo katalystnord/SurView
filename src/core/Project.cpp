@@ -46,7 +46,11 @@ constexpr const char *kMagic = "SurView DIC project";
 // 7 since 2026-12-24, and only for one camera with separate sessions on ground
 // and CorrelationSettings::tiltAutomatic: a version 5 SurView would measure a
 // tilted camera's pictures as if it had not tilted.
-constexpr int kVersion = 8;         // a scan's specimen marked
+//
+// 9 since 2026-12-27, and only for one camera carried around: STATES of many photographs. An older
+// SurView would find a reference and nothing to measure, and save the project without them.
+constexpr int kVersion = 9;
+constexpr int kVersionMaterial = 8;     // a scan's specimen marked
 constexpr int kVersionTilt = 7;
 constexpr int kVersionTwoCameras = 6;
 constexpr int kVersionOneCamera = 5;
@@ -170,7 +174,8 @@ QString saveProject(const QString &path, const Project &project)
     QJsonObject root;
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
-    root[QStringLiteral("version")] = project.volumes.settings.material.isChosen() ? kVersion
+    root[QStringLiteral("version")] = project.carried ? kVersion
+        : project.volumes.settings.material.isChosen() ? kVersionMaterial
         : !oneCamera ? kVersionTwoCameras
         : project.settings.separateSessions && project.settings.tiltAutomatic
                 && !project.settings.perspective && project.roi.hasGround()
@@ -184,6 +189,22 @@ QString saveProject(const QString &path, const Project &project)
     for (const QString &target : project.targetPaths)
         targets.append(imageEntry(base, target));
     root[QStringLiteral("targets")] = targets;
+
+    if (project.carried) {
+        QJsonObject carried;
+        QJsonArray states;
+        for (const QStringList &state : project.states) {
+            QJsonArray images;
+            for (const QString &photo : state)
+                images.append(imageEntry(base, photo));
+            states.append(images);
+        }
+        carried[QStringLiteral("states")] = states;
+        if (!project.boardPath.isEmpty())
+            carried[QStringLiteral("board")] = imageEntry(base, project.boardPath);
+        carried[QStringLiteral("checkLengths")] = QJsonArray{project.checkLengthX, project.checkLengthY};
+        root[QStringLiteral("carriedCamera")] = carried;
+    }
 
     if (!oneCamera) {
         QJsonArray views;
@@ -434,6 +455,17 @@ ProjectLoad loadProject(const QString &path)
             view.referencePath = found(entry[QStringLiteral("reference")]);
         view.targetPaths = foundAll(entry[QStringLiteral("targets")]);
         out.project.otherViews.append(view);
+    }
+    if (root.contains(QStringLiteral("carriedCamera"))) {
+        const QJsonObject carried = root[QStringLiteral("carriedCamera")].toObject();
+        out.project.carried = true;
+        for (const QJsonValue &state : carried[QStringLiteral("states")].toArray())
+            out.project.states.append(foundAll(state));
+        if (carried.contains(QStringLiteral("board")))
+            out.project.boardPath = found(carried[QStringLiteral("board")]);
+        const QJsonArray lengths = carried[QStringLiteral("checkLengths")].toArray();
+        out.project.checkLengthX = lengths.at(0).toDouble();
+        out.project.checkLengthY = lengths.at(1).toDouble();
     }
     if (root.contains(QStringLiteral("calibration")))
         out.project.calibrationPath = found(root[QStringLiteral("calibration")]);

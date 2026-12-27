@@ -17,8 +17,8 @@
 
 SURVIEW_OPENCORR_REMOTE=https://github.com/katalystnord/OpenCorr.git
 SURVIEW_OPENCORR_BRANCH=surview-dev
-SURVIEW_OPENCORR_PIN=5ea3f0de7094cd5f1bf39e599515c147b8dff763
+SURVIEW_OPENCORR_PIN=2468c5ad441aa2eb24ace60bf8c16616c6051fc6
 
 # What the pinned commit is, in words, so a reader knows what they are on
 # without resolving the SHA:
-SURVIEW_OPENCORR_PIN_NOTE=header-guard-windows
+SURVIEW_OPENCORR_PIN_NOTE=single-steps-tested

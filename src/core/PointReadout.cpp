@@ -206,14 +206,14 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
                               QObject::tr("%1 mm").arg(measured(double(space.movement()))), QString(), false});
         readout.lines.append({QObject::tr("Position x, y, z"), three(space.x, space.y, space.z),
                               QObject::tr("On the reference, from the middle of the specimen."), false});
-        readout.lines.append({QObject::tr("Mismatch between the cameras"),
+        readout.lines.append({QObject::tr("Mismatch between the photographs"),
                               QObject::tr("%1 px").arg(measured(double(space.mismatch))),
                               QObject::tr("%1 px at this frame's middle point.")
                                   .arg(measured(result.twoCameras.mismatch)),
                               false});
     }
 
-    readout.lines.append({space.measured ? QObject::tr("In the left image u, v")
+    readout.lines.append({space.measured ? QObject::tr("In the reference image u, v")
                                          : QObject::tr("Displacement u, v"),
                           QObject::tr("%1, %2 px")
                               .arg(measured(double(point.u)),

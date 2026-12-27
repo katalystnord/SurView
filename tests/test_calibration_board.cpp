@@ -100,8 +100,8 @@ private slots:
 
         const Camera left(2400, 618.3, 505.1, {-0.12, 0.08, 0.0004, -0.0003, 0.0});
         const Camera right(2430, 607.7, 520.4, {-0.10, 0.05, -0.0002, 0.0005, 0.0});
-        const cv::Mat angles = (cv::Mat_<double>(3, 1) << 0.004, 0.29, -0.006);
-        const cv::Mat apart = (cv::Mat_<double>(3, 1) << -118.0, 1.5, 14.0);
+        const cv::Mat angles = cv::Mat(cv::Matx<double, 3, 1>(0.004, 0.29, -0.006));
+        const cv::Mat apart = cv::Mat(cv::Matx<double, 3, 1>(-118.0, 1.5, 14.0));
         cv::Mat turned;
         cv::Rodrigues(angles, turned);
 
@@ -113,12 +113,12 @@ private slots:
         std::uniform_real_distribution<double> any(-1.0, 1.0);
         constexpr int kPairs = 8;
         for (int i = 0; i < kPairs; i++) {
-            const cv::Mat tilt = (cv::Mat_<double>(3, 1) << 0.6 * any(generator), 0.6 * any(generator), 0.35 * any(generator));
+            const cv::Mat tilt = cv::Mat(cv::Matx<double, 3, 1>(0.6 * any(generator), 0.6 * any(generator), 0.35 * any(generator)));
             cv::Mat turn;
             cv::Rodrigues(tilt, turn);
-            const cv::Mat middle = (cv::Mat_<double>(3, 1) << 65.0, 52.0, 0.0);
-            const cv::Mat place = (cv::Mat_<double>(3, 1) << 25.0 * any(generator), 20.0 * any(generator),
-                                   400.0 + 40.0 * any(generator));
+            const cv::Mat middle = cv::Mat(cv::Matx<double, 3, 1>(65.0, 52.0, 0.0));
+            const cv::Mat place = cv::Mat(cv::Matx<double, 3, 1>(25.0 * any(generator), 20.0 * any(generator),
+                                   400.0 + 40.0 * any(generator)));
             const cv::Mat shift = place - turn * middle;
             const std::string l = dir.filePath(QStringLiteral("l%1.png").arg(i)).toStdString();
             const std::string r = dir.filePath(QStringLiteral("r%1.png").arg(i)).toStdString();

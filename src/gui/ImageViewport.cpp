@@ -1923,7 +1923,7 @@ void ImageViewport::drawField()
 
     if (!m_hasField) {
         m_renderer->AddActor(m_fieldActor);
-        m_renderer->AddActor2D(m_scalarBar);
+        m_renderer->AddViewProp(m_scalarBar);
         m_hasField = true;
     }
     m_renderWindow->Render();
@@ -2319,7 +2319,7 @@ void ImageViewport::clearField()
         m_fieldBar->hide();
     if (m_hasField) {
         m_renderer->RemoveActor(m_fieldActor);
-        m_renderer->RemoveActor2D(m_scalarBar);
+        m_renderer->RemoveViewProp(m_scalarBar);
         m_hasField = false;
         // Arrows describe the field; with no field they go too.
         refreshArrows();

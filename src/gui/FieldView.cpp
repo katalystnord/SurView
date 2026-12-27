@@ -130,7 +130,7 @@ void FieldView::showField(const QVector<float> &cells, int columns, int rows,
 
     if (!m_hasField) {
         m_renderer->AddActor(m_fieldActor);
-        m_renderer->AddActor2D(m_scalarBar);
+        m_renderer->AddViewProp(m_scalarBar);
         m_hasField = true;
     }
     m_renderWindow->Render();

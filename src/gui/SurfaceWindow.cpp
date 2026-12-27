@@ -285,7 +285,7 @@ void SurfaceWindow::redraw()
     m_axes->SetBounds(bounds);
     m_renderer->AddActor(m_axes);
     if (map)
-        m_renderer->AddActor2D(m_scale);
+        m_renderer->AddViewProp(m_scale);
 
     if (!m_looking) {
         lookFrom(Side::Front);
