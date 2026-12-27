@@ -657,7 +657,7 @@ private slots:
         QVERIFY(grid.isValid());
         QCOMPARE(grid.first, (std::array<int, 3>{20, 10, 31}));
         QCOMPARE(grid.count, (std::array<int, 3>{3, 7, 3}));     // to 40, 55 and 49
-        const VolumeResult r = measureVolume(scan({}, kSize), scan({}, kSize), s);
+        const VolumeResult r = measureVolume(scan(SimulatedMaterial(), kSize), scan(SimulatedMaterial(), kSize), s);
         QCOMPARE(r.solved, 63);
         QCOMPARE(r.points.at(r.index(2, 5, 1)).x, 34.f);
         QCOMPARE(r.points.at(r.index(2, 5, 1)).y, 45.f);
@@ -672,7 +672,7 @@ private slots:
 
     void a_stopped_run_says_so_and_claims_nothing_it_did_not_reach()
     {
-        const Volume v = scan({}, kSize);
+        const Volume v = scan(SimulatedMaterial(), kSize);
         VolumeSettings s = settings();
         s.step = 3;
         std::atomic<bool> stop{false};

@@ -70,6 +70,74 @@ jobs:
             grep -A6 -E '^(FAIL!|QFATAL)' said.txt || tail -5 said.txt
           done
 
+  windows-package:
+    name: Windows package
+    runs-on: windows-latest
+    concurrency:
+      group: windows-package-${{ github.ref }}
+      cancel-in-progress: true
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            make
+            zip
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-vtk
+            mingw-w64-ucrt-x86_64-opencv
+            mingw-w64-ucrt-x86_64-eigen3
+            mingw-w64-ucrt-x86_64-nlohmann-json
+            mingw-w64-ucrt-x86_64-mesa
+      - uses: actions/checkout@v4
+        with:
+          path: SurView
+      - name: Check out the pinned engine
+        run: |
+          . SurView/cmake/opencorr.pin
+          git clone -q --filter=blob:none "$SURVIEW_OPENCORR_REMOTE" OpenCorr
+          git -C OpenCorr checkout -q --detach "$SURVIEW_OPENCORR_PIN"
+      - name: Make it
+        run: SurView/tools/windows/make-package.sh --opencorr "$PWD/OpenCorr"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SurView-windows-x86_64
+          path: SurView/dist/SurView-*-windows-x86_64.zip
+          if-no-files-found: error
+      - name: Unpack it, with a graphics driver this computer has not
+        run: |
+          mkdir try && unzip -q SurView/dist/SurView-*-windows-x86_64.zip -d try
+          mv try/SurView-* try/it
+          mkdir mesa && cp /ucrt64/bin/opengl32.dll mesa/
+          while :; do
+            before=$(ls mesa | wc -l)
+            for file in mesa/*.dll; do
+              for needed in $(objdump -p "$file" | sed -n 's/^\s*DLL Name: //p' | tr -d '\r'); do
+                [ -e "/ucrt64/bin/$needed" ] && cp -n "/ucrt64/bin/$needed" mesa/ || true
+              done
+            done
+            [ "$(ls mesa | wc -l)" -gt "$before" ] || break
+          done
+          cp -n mesa/*.dll try/it/bin/
+      - name: Does it start
+        shell: pwsh
+        run: SurView/tools/windows/check-runs.ps1 try/it check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-check
+          path: check
+          if-no-files-found: ignore
+
   macos:
     # Of each kind there is often none to be had, and then GitHub gives up after 15 minutes.
     strategy:

@@ -46,7 +46,7 @@ class TestVolumeWindow : public QObject
 
     QStringList slices(const QString &name, const std::function<Place(Place)> &from)
     {
-        const Volume v = scan({}, kSize, from);
+        const Volume v = scan(SimulatedMaterial(), kSize, from);
         QStringList files;
         for (int z = 0; z < kSize[2]; z++) {
             cv::Mat slice(kSize[1], kSize[0], CV_16U);
@@ -322,7 +322,7 @@ private slots:
         QStringList files;
         for (int i : {10, 2, 1}) {
             const double t = i == 10 ? 3 : i;
-            const Volume v = scan({}, kSize, [t](Place p) { return Place{p[0] - 0.8 * t, p[1], 27 + (p[2] - 27) / (1 + 0.01 * t)}; });
+            const Volume v = scan(SimulatedMaterial(), kSize, [t](Place p) { return Place{p[0] - 0.8 * t, p[1], 27 + (p[2] - 27) / (1 + 0.01 * t)}; });
             std::vector<cv::Mat> pages;
             for (int z = 0; z < kSize[2]; z++) {
                 pages.emplace_back(kSize[1], kSize[0], CV_16U);
@@ -457,7 +457,7 @@ private slots:
         // the same material as a column, 15 to 56 along x, with nothing around or below it
         const auto column = [](Place p) { return p[0] >= 15 && p[0] <= 56 && p[2] <= kSize[2] - 4; };
         const auto made = [&](const QString &name, double by) {
-            const Volume v = scan({}, kSize, [&](Place p) { return Place{p[0] - by, p[1], p[2]}; });
+            const Volume v = scan(SimulatedMaterial(), kSize, [&](Place p) { return Place{p[0] - by, p[1], p[2]}; });
             QStringList files;
             for (int z = 0; z < kSize[2]; z++) {
                 cv::Mat slice(kSize[1], kSize[0], CV_16U, cv::Scalar(0));
