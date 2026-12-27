@@ -185,6 +185,8 @@ add_library(surview_gui STATIC
     gui/FieldColours.cpp
     gui/FieldColours.h
     gui/FieldView.cpp
+    gui/GraphicsCheck.cpp
+    gui/GraphicsCheck.h
     gui/FlipWindow.cpp
     gui/FlipWindow.h
     gui/ReliefWindow.cpp

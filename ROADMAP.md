@@ -31,7 +31,7 @@ answers is kept in the fork (`same_answers.csv`) and compared with by its tests:
   photograph of 12,000 x 12,000 pixels crashed the engine. It is now read right; a whole
   run on one that size has not been tried.
 - **Several samples at a time**, with AVX2 where the computer has it, chosen when the program is
-  loaded.
+  started: on Linux, Windows and Intel Macs, GCC and clang (until 2026-12-27 only Linux and GCC).
 
 | one thread, a point | before | after |
 |---|---|---|
@@ -99,8 +99,9 @@ the idiom of the field, and these are what we do not have yet:
 - **Windows: a package, not handed out yet** (2026-12-27, `tools/windows/`). Made at GitHub from MSYS2's libraries,
   and there it opens and measures an example on a computer that has none of them. ⚑ Two things were found by
   starting it only: it had swept up Mesa's graphics driver, and left to choose, that driver ended the program.
-  Still open: a try on a real computer with a graphics card; what a computer without OpenGL 3.2 is told, which now is a
-  window of VTK's errors; signing, without which Windows warns.
+  A computer without OpenGL 3.2 is told so in one
+  sentence (`gui/GraphicsCheck.h`). Still open: a try on a real computer with a graphics card; signing, without which
+  Windows warns.
 - ~~**Stereo and 3D.**~~ Built 2026-12-24 for two calibrated cameras, with a view of
   the surface that can be turned (*Stereo and 3D* below).
 - ~~**Volumes.**~~ Built 2026-12-24 for two CT scans (*Volumetric DVC* below).

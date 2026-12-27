@@ -1,9 +1,11 @@
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QMessageBox>
 #include <QSurfaceFormat>
 
 #include <QVTKOpenGLNativeWidget.h>
 
+#include "gui/GraphicsCheck.h"
 #include "gui/MainWindow.h"
 
 int main(int argc, char *argv[])
@@ -29,6 +31,11 @@ int main(int argc, char *argv[])
         QStringLiteral("Deformed target image(s) to import and record."),
         QStringLiteral("[target...]"));
     parser.process(app);
+
+    if (const QString problem = graphicsProblem(graphicsOffered()); !problem.isEmpty()) {
+        QMessageBox::critical(nullptr, QStringLiteral("SurView DIC"), problem);
+        return 1;
+    }
 
     MainWindow window;
     window.show();
