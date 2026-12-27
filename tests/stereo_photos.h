@@ -25,12 +25,14 @@ struct Surface
     cv::Vec3d middle{0, 0, 420};
     // How much longer it has become along the picture, and upright.
     double stretchX = 0.0, stretchY = 0.0;
+    // Torn across at height 0, the part beyond it moved on by this, mm.
+    double torn = 0.0;
 
     // Where a place on the pattern is now.
     cv::Vec3d where(const cv::Point2d &on) const
     {
         const cv::Vec3d across(std::cos(tilt), 0, -std::sin(tilt)), out(std::sin(tilt), 0, std::cos(tilt));
-        const double s = on.x * (1 + stretchX), t = on.y * (1 + stretchY);
+        const double s = on.x * (1 + stretchX), t = on.y * (1 + stretchY) + (on.y > 0 ? torn : 0);
         const cv::Vec3d up = middle + cv::Vec3d(0, t, 0);
         if (radius <= 0)
             return up + s * across;
@@ -58,6 +60,10 @@ struct Surface
         at = from + t * along;
         const cv::Vec3d r = at - middle;
         on = {radius <= 0 ? r.dot(across) : radius * std::atan2(r.dot(across), radius - r.dot(out)), r[1]};
+        if (on.y > 0 && on.y < torn)
+            return false;
+        if (on.y > 0)
+            on.y -= torn;
         on.x /= 1 + stretchX;
         on.y /= 1 + stretchY;
         return true;

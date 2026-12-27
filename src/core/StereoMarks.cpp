@@ -393,10 +393,10 @@ MarkPairs pairMarks(const MarkPhoto &left, const MarkPhoto &right, const QVector
 MarkFrame followMarks(const MarkPhoto &leftReference, const MarkPhoto &rightReference, const QVector<Mark> &marks, const MarkPairs &pairs,
                       const StereoCalibration &calibration, const MarkPhoto &left, const MarkPhoto &right, const MarkFrame *before)
 {
-    // Each camera for itself, and with nothing standing still: what moved is told in space.
-    QVector<Mark> asLeft = marks, asRight = pairs.right;
+    // Each camera for itself: how the two moved is told in space.
+    QVector<Mark> asRight = pairs.right;
     for (int i = 0; i < marks.size(); i++)
-        asLeft[i].still = asRight[i].still = false;
+        asRight[i].still = marks.at(i).still;
     MarkFrame leftBefore, rightBefore;
     if (before && before->readings.size() == marks.size()) {
         leftBefore.readings.resize(marks.size());
@@ -409,8 +409,8 @@ MarkFrame followMarks(const MarkPhoto &leftReference, const MarkPhoto &rightRefe
             rightBefore.readings[i].at = was.right;
         }
     }
-    MarkFrame frame = followMarks(leftReference, asLeft, left, leftBefore.found() > 0 ? &leftBefore : nullptr);
-    const MarkFrame other = followMarks(rightReference, asRight, right, rightBefore.found() > 0 ? &rightBefore : nullptr);
+    MarkFrame frame = followMarks(leftReference, marks, left, leftBefore.found() > 0 ? &leftBefore : nullptr, false);
+    const MarkFrame other = followMarks(rightReference, asRight, right, rightBefore.found() > 0 ? &rightBefore : nullptr, false);
     frame.twoCameras = true;
     frame.rightPath = right.path();
     if (frame.problem.isEmpty())
@@ -500,6 +500,11 @@ MarkFrame followMarks(const MarkPhoto &leftReference, const MarkPhoto &rightRefe
         frame.cameraOut = true;
         frame.cameraRms = std::sqrt(squares / std::max(1.0, 3.0 * double(still.size()) - 6));
     }
+    std::vector<Vector3d> stillOnce;    // on the reference
+    for (int i = 0; i < marks.size(); i++)
+        if (marks.at(i).still && pairs.why.at(i).isEmpty())
+            stillOnce.push_back(vec(pairs.place.at(i)));
+    frame.cameraMissed = !frame.cameraOut && stillOnce.size() >= 3 && !inLine(stillOnce);
     for (int i = 0; i < marks.size(); i++) {
         MarkReading &r = frame.readings[i];
         if (!r.found)
@@ -541,6 +546,8 @@ QString stereoMarksReport(const QVector<Mark> &marks, const MarkPairs &pairs, co
         shift = std::max(shift, frame.cameraShift);
         rms = std::max(rms, frame.cameraRms);
         mismatch = std::max(mismatch, std::isfinite(frame.mismatch) ? frame.mismatch : 0.0);
+        if (frame.cameraMissed && frame.problem.isEmpty())
+            lost << cameraMissedSentence(f + 1);
         QStringList names;
         QString why;
         for (int i = 0; i < marks.size(); i++) {
@@ -597,7 +604,7 @@ QString stereoMarksCsv(const QVector<Mark> &marks, const MarkPairs &pairs, const
     out << "# Marks followed by SurView with two cameras. Places and movements in millimeters: " << pairs.axesNote
         << "; y the third. Places are from the middle of the marks on the reference.\n";
     out << "# x_left to y_right are where each camera has the mark in its own photograph, px, x right, y down. The movement of the "
-           "cameras is taken out of the millimeters where cameras_out is 1.\n";
+           "cameras is taken out of the millimeters where cameras_out is 1; they are empty where that was asked for and could not be done.\n";
     out << "frame,photograph_left,photograph_right,time_s,force_N,mark,kind,still,x_left,y_left,x_right,y_right,"
            "x_mm,y_mm,z_mm,dx_mm,dy_mm,dz_mm,sigma_dx_mm,sigma_dy_mm,sigma_dz_mm,mismatch_px,cameras_out\n";
     const auto quoted = [](QString s) { return QLatin1Char('"') + s.replace(QLatin1Char('"'), QStringLiteral("\"\"")) + QLatin1Char('"'); };
@@ -624,8 +631,11 @@ QString stereoMarksCsv(const QVector<Mark> &marks, const MarkPairs &pairs, const
                 out << ",,";
             if (r.found) {
                 const SpacePoint p = pairs.axes.place(r.place), &m = r.movement;
-                out << p.x << ',' << p.y << ',' << p.z << ',' << m.x << ',' << m.y << ',' << m.z << ',' << m.sigmaX() << ',' << m.sigmaY()
-                    << ',' << m.sigmaZ() << ',' << r.place.mismatch;
+                if (frame.cameraMissed)
+                    out << ",,,,,,,,," << r.place.mismatch;
+                else
+                    out << p.x << ',' << p.y << ',' << p.z << ',' << m.x << ',' << m.y << ',' << m.z << ',' << m.sigmaX() << ',' << m.sigmaY()
+                        << ',' << m.sigmaZ() << ',' << r.place.mismatch;
             } else {
                 out << ",,,,,,,,,";
             }

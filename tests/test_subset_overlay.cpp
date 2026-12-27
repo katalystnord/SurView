@@ -80,6 +80,7 @@ private slots:
     void the_centre_is_one_of_the_points_the_fit_would_use();
 
     void a_hole_takes_the_points_it_covers_out_of_the_neighbourhood();
+    void the_far_side_of_a_crack_is_not_drawn_into_the_neighbourhood();
     void nothing_is_drawn_for_a_subregion_no_strain_will_be_fitted_in();
     void settings_that_can_place_no_point_draw_nothing_and_say_why();
     void a_neighbour_exactly_on_the_grids_own_edge_is_one_of_its_points();
@@ -310,6 +311,17 @@ void TestSubsetOverlay::a_hole_takes_the_points_it_covers_out_of_the_neighbourho
              qPrintable(QStringLiteral("the hole took no points out: %1 against %2")
                             .arg(with.neighbours.size())
                             .arg(without.neighbours.size())));
+}
+
+void TestSubsetOverlay::the_far_side_of_a_crack_is_not_drawn_into_the_neighbourhood()
+{
+    RegionOfInterest cracked;
+    setOutline(cracked, {QPoint(0, 0), QPoint(639, 0), QPoint(639, 479), QPoint(0, 479)});
+    addCut(cracked, {QPoint(-5, 244), QPoint(700, 244), QPoint(700, 246), QPoint(-5, 246)});
+    const SubsetOverlay beside = overlayAt(320.0, 236.0, 16, 10, true, 40.0, cracked);
+    QVERIFY(beside.valid && beside.centreY < 244 && beside.neighbours.size() > 20);
+    for (const QPointF &p : beside.neighbours)
+        QVERIFY2(p.y() < 244, qPrintable(QString::number(p.y())));
 }
 
 void TestSubsetOverlay::nothing_is_drawn_for_a_subregion_no_strain_will_be_fitted_in()

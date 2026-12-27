@@ -71,6 +71,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <opencv2/imgcodecs.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -108,6 +110,7 @@ private slots:
     void a_region_reaching_past_the_picture_measures_the_picture();
     void a_frame_with_no_speckle_says_so_rather_than_reporting_a_resolution();
     void a_prepared_image_answers_for_any_region_without_reading_it_again();
+    void the_same_photograph_in_sixteen_bits_gives_the_same_estimate();
     void preparing_once_leaves_nothing_to_read_when_asked_again();
 };
 
@@ -340,6 +343,31 @@ void TestSpeckleQuality::a_region_reaching_past_the_picture_measures_the_picture
                             .arg(exact.meanSssig)));
     QVERIFY2(std::abs(overhanging.resolutionPx - exact.resolutionPx) < 1e-12,
              "and reports the same resolution");
+}
+
+// Red before 2026-12-28: the noise was read at the file's depth and the pattern in 8 bits, so
+// 16 bits looked 257 times as noisy, and 12 bits kept in 16 about 16 times.
+void TestSpeckleQuality::the_same_photograph_in_sixteen_bits_gives_the_same_estimate()
+{
+    const cv::Mat eight = cv::imread(
+        fixture(QStringLiteral("shift_reference.tif")).toStdString(), cv::IMREAD_GRAYSCALE);
+    QVERIFY(!eight.empty());
+    QTemporaryDir dir;
+    const RegionOfInterest box = boxAt(40, 40, 120, 80);
+    const SpeckleQuality plain = speckleQualityIn(
+        prepareSpeckleField(fixture(QStringLiteral("shift_reference.tif")), 16), box);
+    QVERIFY(plain.measured);
+    for (const double times : {257.0, 16.0}) {
+        cv::Mat deep;
+        eight.convertTo(deep, CV_16U, times);
+        const QString path = dir.filePath(QStringLiteral("deep_%1.tif").arg(times));
+        QVERIFY(cv::imwrite(path.toStdString(), deep));
+        const SpeckleQuality same = speckleQualityIn(prepareSpeckleField(path, 16), box);
+        QVERIFY2(same.measured, qPrintable(same.note));
+        QVERIFY2(std::abs(same.resolutionPx / plain.resolutionPx - 1.0) < 0.03,
+                 qPrintable(QStringLiteral("times %1: %2 px against %3 px")
+                                .arg(times).arg(same.resolutionPx).arg(plain.resolutionPx)));
+    }
 }
 
 void TestSpeckleQuality::a_prepared_image_answers_for_any_region_without_reading_it_again()

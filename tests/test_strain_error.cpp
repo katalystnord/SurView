@@ -8,12 +8,17 @@
 // taken for none; the farthest column missed; a strain that was not fitted given an error; the
 // sides of a voxel, or the step, left out. NOT caught: points along a line let through, which
 // ends as not a number and so as unknown.
+// Each side of a crack for itself, 2026-12-28: caught when the fit takes both sides (0.057 for
+// none). The engine's rule and the drawing's are held to each other pixel by pixel.
 #include "core/Correlation.h"
 #include "core/FieldLayout.h"
 #include "core/ReferenceUpdate.h"
+#include "core/RoiDetect.h"
+#include "core/SameGround.h"
 #include "core/SequenceRunner.h"
 #include "core/StrainError.h"
 
+#include "opencorr.h"
 #include "speckle_photos.h"
 
 #include <QTemporaryDir>
@@ -35,7 +40,8 @@ class TestStrainError : public QObject
 
     QTemporaryDir m_dir;
 
-    CorrelationResult measure(const cv::Mat &before, const cv::Mat &after, int order, double radius, int step = 6)
+    CorrelationResult measure(const cv::Mat &before, const cv::Mat &after, int order, double radius, int step = 6,
+                              const RegionOfInterest &region = {})
     {
         const QString a = m_dir.filePath(QStringLiteral("a.png")), b = m_dir.filePath(QStringLiteral("b.png"));
         cv::imwrite(a.toStdString(), before);
@@ -49,7 +55,7 @@ class TestStrainError : public QObject
         s.maxIterations = 20;
         s.convergence = 0.001;
         s.strainRadius = radius;
-        CorrelationRunner runner(s, {}, a, b);
+        CorrelationRunner runner(s, region, a, b);
         CorrelationResult result;
         connect(&runner, &CorrelationRunner::finished, this, [&](const CorrelationResult &r) { result = r; });
         runner.run();
@@ -100,6 +106,69 @@ private slots:
     }
 
     // The point of the whole thing: points on the same pattern do not count as separate.
+    // The picture torn along y = 180, the lower part moved down by 1.7 px and neither strained.
+    void each_side_of_a_crack_has_its_own_strain_and_its_own_error()
+    {
+        const auto torn = [](double x, double y) { return cv::Point2d(x + 0.4, y < kHeight / 2 ? y - 0.8 : y + 0.9); };
+        auto speckles = pattern(5);
+        // none across the tear, where a drawn one would lie on both sides
+        std::erase_if(speckles, [](const Speckle &one) { return std::abs(one.y - kHeight / 2) < 3 * one.radius; });
+        const cv::Mat before = drawn(speckles, false, 1), after = drawn(speckles, true, 2, torn);
+        RegionOfInterest cracked;
+        cracked.shapes = {{RegionShape::Rectangle, RegionShape::Add, {QPoint(0, 0), QPoint(kWidth - 1, kHeight - 1)}},
+                          {RegionShape::Rectangle, RegionShape::Cut, {QPoint(-10, 177), QPoint(kWidth + 10, 183)}}};
+        const CorrelationResult r = measure(before, after, 1, 25, 6, cracked);
+        double worst = 0, beside = 0, away = 0;
+        int nBeside = 0, nAway = 0;
+        for (const CorrelationPoint &p : r.points) {
+            if (!p.converged || !p.strainFitted)
+                continue;
+            worst = std::max(worst, double(std::abs(p.eyy)));
+            const double from = std::abs(p.y - 180);
+            if (from < 8) {
+                beside += double(p.strainError);
+                nBeside++;
+            } else if (from > 60 && from < 100) {
+                away += double(p.strainError);
+                nAway++;
+            }
+        }
+        QVERIFY(nBeside > 40 && nAway > 40);
+        QVERIFY2(worst < 0.005, qPrintable(QString::number(worst)));
+        // on half as many points, so it is less sure; taken over both sides it says it is not
+        QVERIFY2(beside / nBeside > 1.6 * away / nAway, qPrintable(QStringLiteral("%1 %2").arg(beside / nBeside).arg(away / nAway)));
+    }
+
+    // The fit asks the engine, the drawing and the stated error ask core/SameGround.h.
+    void the_ground_drawn_is_the_ground_the_fit_uses()
+    {
+        RegionOfInterest region;
+        region.shapes = {{RegionShape::Rectangle, RegionShape::Add, {QPoint(-20, 10), QPoint(90, 140)}},
+                         {RegionShape::Ellipse, RegionShape::Add, {QPoint(99, 30), QPoint(170, 90)}},
+                         {RegionShape::Polygon, RegionShape::Cut, {QPoint(-30, 40), QPoint(60, 71), QPoint(61, 75), QPoint(-30, 45)}},
+                         {RegionShape::Ellipse, RegionShape::Cut, {QPoint(40, 95), QPoint(57, 120)}}};
+        const QSize size(150, 130);
+        const auto engine = strainGround(region, size);
+        const SameGround ours(region, QRect(QPoint(0, 0), size));
+        const int reach = 14, side = 2 * reach + 1;
+        int whole = 0, parted = 0;
+        for (int y = 0; y < size.height(); y += 3)
+            for (int x = 0; x < size.width(); x++) {
+                if (!engine->isValid(x, y))
+                    continue;
+                Eigen::MatrixXf theirs;
+                engine->fillWeight(x, y, reach, reach, theirs);
+                const std::vector<char> mine = ours.around(x, y, reach);
+                (mine.empty() ? whole : parted)++;
+                for (int b = 0; b < side; b++)
+                    for (int a = 0; a < side; a++)
+                        if (QRect(QPoint(0, 0), size).contains(x - reach + a, y - reach + b))
+                            QCOMPARE(mine.empty() || mine[size_t(b * side + a)], theirs(b, a) == 1.f);
+            }
+        QVERIFY(whole > 100 && parted > 1000);
+        QVERIFY(SameGround().around(5, 5, 3).empty() && !strainGround({}, size));
+    }
+
     void more_points_on_the_same_pattern_do_not_make_it_surer()
     {
         const auto expected = [](int step) {

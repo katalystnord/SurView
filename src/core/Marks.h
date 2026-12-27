@@ -94,6 +94,9 @@ struct MarkFrame
     // The camera's movement, from the marks that stand still.
     int stillUsed = 0;
     bool cameraOut = false;
+    // ⚑ It should have been taken out and could not: too few of the marks that stand still
+    // were found. No movement is given then, for it would be the camera's as well.
+    bool cameraMissed = false;
     bool tilt = false;
     double cameraRms = 0.0;     // px, of the still marks about it
     double cameraShift = 0.0;   // px, the farthest any mark was moved by it
@@ -112,8 +115,10 @@ struct MarkFrame
 // ⚑ WHICH DOT IS WHICH is told by the pattern they make together, not by which is
 // nearest: a row of dots moved by most of its own spacing would be read as moved
 // back by the rest. Where the pattern fits in two ways, no dot is read.
+// With `alone` false it is one of two cameras, whose movement is found in space:
+// the marks that stand still are known as such and take nothing out here.
 MarkFrame followMarks(const MarkPhoto &reference, const QVector<Mark> &marks, const MarkPhoto &photo,
-                      const MarkFrame *before = nullptr);
+                      const MarkFrame *before = nullptr, bool alone = true);
 
 // A length between two marks, as an extensometer over the field is between two
 // places on it.
@@ -127,6 +132,8 @@ Series markGaugeSeries(const QVector<Mark> &marks, const MarkGauge &gauge, const
 Series markMovementSeries(const QVector<Mark> &marks, int mark, const QVector<MarkFrame> &frames);
 // Toward the cameras; only with two of them.
 Series markApproachSeries(const QVector<Mark> &marks, int mark, const QVector<MarkFrame> &frames);
+
+QString cameraMissedSentence(int frame);
 
 // What a run found, in a few sentences.
 QString marksReport(const QVector<Mark> &marks, const QVector<MarkFrame> &frames);

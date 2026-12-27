@@ -365,6 +365,10 @@ void MarksWindow::withReference(std::function<void()> then)
             return;
         }
         m_referencePhoto = *photo;
+        if (m_stop) {
+            tell(tr("Stopped."));
+            return;
+        }
         then();
     });
 }
@@ -604,7 +608,9 @@ void MarksWindow::fill()
         QString moved;
         if (frame) {
             const MarkReading &r = frame->readings.at(i);
-            moved = r.found && frame->twoCameras
+            moved = r.found && frame->cameraMissed
+                        ? tr("found, but the camera's movement could not be taken out")
+                    : r.found && frame->twoCameras
                         ? tr("%1, %2, %3").arg(r.movement.x, 0, 'f', 3).arg(r.movement.y, 0, 'f', 3).arg(r.movement.z, 0, 'f', 3)
                     : r.found ? tr("%1, %2").arg(r.moved.x(), 0, 'f', 3).arg(r.moved.y(), 0, 'f', 3) : tr("not found: %1").arg(r.why);
         } else if (m_pairs && !m_pairs->why.at(i).isEmpty()) {

@@ -32,6 +32,7 @@ struct OneCameraSideJob
     int referencePhoto = 0;     // of the first state; `points` are its pixels
     QVector<QPoint> points;
     RegionOfInterest cuts;      // drawn on that photograph, and so this side's alone
+    RegionOfInterest region;    // the same, whether or not its cuts are left out of the patches
 };
 
 struct OneCameraJob

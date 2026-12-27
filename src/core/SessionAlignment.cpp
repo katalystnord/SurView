@@ -191,7 +191,7 @@ QStringList alignmentReport(const SessionAlignmentRecord &alignment)
             lines << tr("First-order subsets cannot follow the camera's tilt across a "
                         "subset, which curves it: on a test pair whose scale runs 5 % "
                         "across the picture, they measured the specimen 0.024 px off on "
-                        "average where second-order subsets measured 0.005 px. Second "
+                        "average where second-order subsets measured 0.002 px. Second "
                         "order is the Correlation section's shape function.");
         }
         if (!alignment.groundMoved.isEmpty()) {

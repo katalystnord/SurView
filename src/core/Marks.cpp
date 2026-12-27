@@ -652,7 +652,7 @@ MarkReading patchReading(const MarkPhoto::Data &reference, const Mark &mark, con
 
 } // namespace
 
-MarkFrame followMarks(const MarkPhoto &reference, const QVector<Mark> &marks, const MarkPhoto &photo, const MarkFrame *before)
+MarkFrame followMarks(const MarkPhoto &reference, const QVector<Mark> &marks, const MarkPhoto &photo, const MarkFrame *before, bool alone)
 {
     MarkFrame frame;
     frame.path = photo.path();
@@ -666,7 +666,8 @@ MarkFrame followMarks(const MarkPhoto &reference, const QVector<Mark> &marks, co
     const MarkPhoto::Data &here = photo.data();
 
     // Code markers first: they say which they are.
-    std::vector<cv::Point2d> codeFrom, codeTo;
+    // ⚑ One that stands still says where the camera went and nothing of the specimen.
+    std::vector<cv::Point2d> codeFrom, codeTo, benchFrom, benchTo;
     for (int i = 0; i < marks.size(); i++) {
         const Mark &mark = marks.at(i);
         MarkReading &reading = frame.readings[i];
@@ -685,8 +686,8 @@ MarkFrame followMarks(const MarkPhoto &reference, const QVector<Mark> &marks, co
             continue;
         }
         for (int c = 0; c < 4; c++) {
-            codeFrom.emplace_back(was->corner[c].x(), was->corner[c].y());
-            codeTo.emplace_back(there->corner[c].x(), there->corner[c].y());
+            (mark.still ? benchFrom : codeFrom).emplace_back(was->corner[c].x(), was->corner[c].y());
+            (mark.still ? benchTo : codeTo).emplace_back(there->corner[c].x(), there->corner[c].y());
         }
         const cv::Point2d middle = middleOf(*there);
         reading.found = true;
@@ -714,6 +715,8 @@ MarkFrame followMarks(const MarkPhoto &reference, const QVector<Mark> &marks, co
         else if (a.size() == 1)
             start.push_back({1, 0, b[0].x - a[0].x, 0, 1, b[0].y - a[0].y});
     }
+    if (!benchFrom.empty())
+        start.push_back(fitted(benchFrom, benchTo, benchFrom.size() >= 12));
     start.push_back(kStill);
 
     std::vector<cv::Point2d> from;
@@ -739,7 +742,8 @@ MarkFrame followMarks(const MarkPhoto &reference, const QVector<Mark> &marks, co
         if (marks.at(i).kind == Mark::Dot)
             frame.readings[i].why = QObject::tr("it is no dot in the reference photograph");
     const Constellation dots = identify(from, radius, dark, here.dots, start, sure);
-    std::vector<cv::Point2d> known = codeFrom, knownTo = codeTo;
+    // what moves with the specimen, and what stands on the bench
+    std::vector<cv::Point2d> known[2] = {codeFrom, benchFrom}, knownTo[2] = {codeTo, benchTo};
     for (size_t k = 0; k < which.size(); k++) {
         if (which[k] < 0)
             continue;
@@ -753,8 +757,8 @@ MarkFrame followMarks(const MarkPhoto &reference, const QVector<Mark> &marks, co
         reading.why.clear();
         reading.at = {dot.center.x, dot.center.y};
         reading.noise = dot.noise;
-        known.push_back(from[k]);
-        knownTo.push_back(dot.center);
+        known[marks.at(which[k]).still].push_back(from[k]);
+        knownTo[marks.at(which[k]).still].push_back(dot.center);
     }
 
     // Patches where everything found so far says, or where they last were.
@@ -762,7 +766,9 @@ MarkFrame followMarks(const MarkPhoto &reference, const QVector<Mark> &marks, co
         if (marks.at(i).kind != Mark::Patch)
             continue;
         const cv::Point2d at(marks.at(i).at.x(), marks.at(i).at.y());
-        Affine move = known.size() >= 2 ? fitted(known, knownTo, known.size() >= 6) : start.front();
+        // its own kind's word first, then the other's
+        const int own = marks.at(i).still, by = known[own].size() >= 2 ? own : 1 - own;
+        Affine move = known[by].size() >= 2 ? fitted(known[by], knownTo[by], known[by].size() >= 6) : start.front();
         cv::Point2d expected = through(move, at);
         // ⚑ Islands move independently, so its own last place beats the others' word.
         if (before && before->readings.size() == marks.size() && before->readings.at(i).found && !sure)
@@ -774,7 +780,7 @@ MarkFrame followMarks(const MarkPhoto &reference, const QVector<Mark> &marks, co
     // coordinates: no picture is redrawn.
     std::vector<cv::Point2d> stillFrom, stillTo;
     for (int i = 0; i < marks.size(); i++) {
-        if (marks.at(i).still && frame.readings.at(i).found) {
+        if (alone && marks.at(i).still && frame.readings.at(i).found) {
             stillFrom.emplace_back(marks.at(i).at.x(), marks.at(i).at.y());
             stillTo.emplace_back(frame.readings.at(i).at.x(), frame.readings.at(i).at.y());
         }
@@ -810,6 +816,8 @@ MarkFrame followMarks(const MarkPhoto &reference, const QVector<Mark> &marks, co
         }
         frame.cameraOut = true;
     }
+    frame.cameraMissed = alone && !frame.cameraOut
+                         && std::count_if(marks.begin(), marks.end(), [](const Mark &m) { return m.still; }) >= 2;
     for (int i = 0; i < marks.size(); i++) {
         MarkReading &reading = frame.readings[i];
         if (!reading.found)
@@ -838,7 +846,8 @@ Series markGaugeSeries(const QVector<Mark> &marks, const MarkGauge &gauge, const
         const MarkReading &ra = frames.at(f).readings.at(gauge.a), &rb = frames.at(f).readings.at(gauge.b);
         const auto between = [](const SpacePoint &p, const SpacePoint &q) { return std::hypot(q.x - p.x, q.y - p.y, q.z - p.z); };
         const double before = frames.at(f).twoCameras ? between(ra.from, rb.from) : was;
-        if (ra.found && rb.found && before > 0) {
+        // in space the cameras' movement leaves a length as it is; in one picture it does not
+        if (ra.found && rb.found && before > 0 && (frames.at(f).twoCameras || !frames.at(f).cameraMissed)) {
             const QPointF now = first + rb.moved - ra.moved;
             const double length = frames.at(f).twoCameras ? between(ra.place, rb.place) : std::hypot(now.x(), now.y());
             point.value = quantity == ExtensometerQuantity::Strain       ? (length - before) / before
@@ -862,8 +871,8 @@ Series markMovementSeries(const QVector<Mark> &marks, int mark, const QVector<Ma
         const MarkReading &r = frames.at(f).readings.at(mark);
         SeriesPoint point;
         point.frame = f + 1;
-        point.measured = r.found;
-        point.value = !r.found ? 0.0 : space ? std::hypot(r.movement.x, r.movement.y, r.movement.z) : std::hypot(r.moved.x(), r.moved.y());
+        point.measured = r.found && !frames.at(f).cameraMissed;
+        point.value = !point.measured ? 0.0 : space ? std::hypot(r.movement.x, r.movement.y, r.movement.z) : std::hypot(r.moved.x(), r.moved.y());
         series.points.append(point);
     }
     return series;
@@ -879,11 +888,17 @@ Series markApproachSeries(const QVector<Mark> &marks, int mark, const QVector<Ma
         const MarkReading &r = frames.at(f).readings.at(mark);
         SeriesPoint point;
         point.frame = f + 1;
-        point.measured = r.found && frames.at(f).twoCameras;
+        point.measured = r.found && frames.at(f).twoCameras && !frames.at(f).cameraMissed;
         point.value = point.measured ? r.movement.z : 0.0;
         series.points.append(point);
     }
     return series;
+}
+
+QString cameraMissedSentence(int frame)
+{
+    return QObject::tr("Frame %1: too few of the marks that stand still were found, so the camera's movement could not be "
+                       "taken out and no movement is given.").arg(frame);
 }
 
 QString marksReport(const QVector<Mark> &marks, const QVector<MarkFrame> &frames)
@@ -902,6 +917,8 @@ QString marksReport(const QVector<Mark> &marks, const QVector<MarkFrame> &frames
         tilted += frame.tilt;
         camera = std::max(camera, frame.cameraShift);
         rms = std::max(rms, frame.cameraRms);
+        if (frame.cameraMissed && frame.problem.isEmpty())
+            lost << cameraMissedSentence(f + 1);
         QStringList names;
         QString why;
         for (int i = 0; i < marks.size(); i++) {
@@ -944,7 +961,7 @@ QString marksCsv(const QVector<Mark> &marks, const QVector<MarkFrame> &frames, c
     out.setRealNumberPrecision(9);
     out << "# Marks followed by SurView. Positions and movements in pixels of the reference photograph, x right, y down.\n";
     out << "# x and y are where the mark is in its own photograph; u and v how it moved, with the camera's movement taken out "
-           "where camera_out is 1.\n";
+           "where camera_out is 1. They are empty where that was asked for and could not be done.\n";
     out << "frame,photograph,time_s,force_N,mark,kind,still,x_reference,y_reference,x,y,u,v,noise_px,camera_out\n";
     const auto quoted = [](QString s) { return QLatin1Char('"') + s.replace(QLatin1Char('"'), QStringLiteral("\"\"")) + QLatin1Char('"'); };
     for (int f = 0; f < frames.size(); f++) {
@@ -961,7 +978,9 @@ QString marksCsv(const QVector<Mark> &marks, const QVector<MarkFrame> &frames, c
             out << ',' << quoted(mark.name) << ',' << (mark.kind == Mark::Dot ? "dot" : mark.kind == Mark::Code ? "code" : "patch")
                 << ',' << int(mark.still) << ',' << mark.at.x() << ',' << mark.at.y() << ',';
             if (r.found)
-                out << r.at.x() << ',' << r.at.y() << ',' << r.moved.x() << ',' << r.moved.y() << ',' << r.noise;
+                out << r.at.x() << ',' << r.at.y() << ','
+                    << (frame.cameraMissed ? QStringLiteral(",") : QString::number(r.moved.x(), 'g', 9) + QLatin1Char(',') + QString::number(r.moved.y(), 'g', 9))
+                    << ',' << r.noise;
             else
                 out << ",,,,";
             out << ',' << int(frame.cameraOut) << '\n';

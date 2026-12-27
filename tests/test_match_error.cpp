@@ -202,7 +202,7 @@ private slots:
                 picture(y, x) = from.at<uchar>(y, x);
         opencorr::Image2D same(kWidth, kHeight);
         same.eg_mat = picture;
-        opencorr::BicubicBspline spline(same);
+        opencorr::QuinticBspline spline(same);
         spline.prepare();
         for (const auto &[x, y] : {std::pair{16, 16}, {kWidth - 17, kHeight - 17}, {16, kHeight - 17}, {kWidth - 17, 16}}) {
             opencorr::POI2D poi(x, y);

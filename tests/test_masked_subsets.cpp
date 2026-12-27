@@ -164,7 +164,7 @@ private slots:
     void a_point_beside_a_cut_is_measured_on_the_ground_outside_it();
     void every_point_carries_the_share_of_its_subset_it_was_measured_on();
     void the_outer_boundary_keeps_the_whole_subset();
-    void an_island_put_back_inside_a_cut_is_ground_again();
+    void an_island_put_back_inside_a_cut_is_ground_of_its_own();
     void below_the_floor_a_point_is_refused_and_says_why();
     void switching_masking_off_measures_as_before_and_still_counts_the_points();
     void a_region_without_cuts_is_measured_exactly_as_without_masking();
@@ -242,10 +242,10 @@ void TestMaskedSubsets::the_outer_boundary_keeps_the_whole_subset()
     QVERIFY2(reachingOut > 10, qPrintable(QString::number(reachingOut)));
 }
 
-void TestMaskedSubsets::an_island_put_back_inside_a_cut_is_ground_again()
+void TestMaskedSubsets::an_island_put_back_inside_a_cut_is_ground_of_its_own()
 {
     RegionOfInterest withIsland = specimenWithHole();
-    // in the cut's right half, so the points beside its right edge gain ground
+    // in the cut's right half, within reach of the subsets beside its right edge
     withIsland.shapes << box(RegionShape::Ellipse, 124, 92, 138, 108, false);
 
     const CorrelationResult &plain = defaultRun();
@@ -257,19 +257,20 @@ void TestMaskedSubsets::an_island_put_back_inside_a_cut_is_ground_again()
     for (const CorrelationPoint &p : plain.points)
         plainShare.insert(p.gridIndex, p.validShare);
 
-    int gained = 0;
+    // It may move on its own, so neither lends the other ground: around the cut nothing changes,
+    // and a point on the island has the island. Until 2026-12-28 each had both.
+    int around = 0, on = 0;
     for (const CorrelationPoint &p : island.points) {
-        if (!plainShare.contains(p.gridIndex))
-            continue;
-        QVERIFY(p.validShare >= plainShare.value(p.gridIndex));
-        if (p.validShare > plainShare.value(p.gridIndex)) {
-            gained++;
-            QVERIFY2(std::abs(double(p.validShare)
-                              - expectedShare(withIsland, qRound(p.x), qRound(p.y), 16)) < 1e-6,
-                     "the island counted differently from the region's own rule");
+        if (plainShare.contains(p.gridIndex)) {
+            QCOMPARE(p.validShare, plainShare.value(p.gridIndex));
+            around += p.validShare < 1.f;
+        } else {
+            on++;
+            // about 14 by 16 px, pulled back 2 px, of 33 by 33
+            QVERIFY2(p.validShare > 0.04f && p.validShare < 0.17f, qPrintable(QString::number(p.validShare)));
         }
     }
-    QVERIFY2(gained > 0, "no point gained ground from the island");
+    QVERIFY(around > 40 && on > 0);
 }
 
 void TestMaskedSubsets::below_the_floor_a_point_is_refused_and_says_why()

@@ -66,6 +66,9 @@ struct StereoMatchSettings
     // drawn, so they are where they were drawn for every frame.
     RegionOfInterest cuts;
     double minValidShare = 0.25;
+    // The region measured, over which strain keeps to its own side of a crack
+    // (core/SameGround.h), whether or not the cuts are left out of the patches.
+    RegionOfInterest region;
 
     // Of the surface (core/StrainFit.h says what fitting it means). The radius
     // is in the left reference photograph, as in a run with one camera.

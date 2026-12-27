@@ -408,6 +408,56 @@ private slots:
         QVERIFY2(off < 0.05, qPrintable(QString::number(off)));
     }
 
+    // Red until 2026-12-28: any code marker that was read said where the dots were, so
+    // one on the bench said they had not moved.
+    void a_marker_that_stands_still_does_not_say_the_dots_stood_still()
+    {
+        MarkScene before = dots();
+        DrawnMark bench;
+        bench.kind = DrawnMark::Code;
+        bench.at = {60, 270};
+        bench.size = 24;
+        bench.seed = 11;
+        before.marks.push_back(bench);
+        MarkScene after = before;
+        for (size_t i = 0; i < 7; i++)
+            after.marks[i].moved = {48, 70};
+        const MarkPhoto reference = photo(before);
+        QVector<Mark> marks = findMarks(reference);
+        QCOMPARE(marks.size(), qsizetype(8));
+        marks[drawnAs(marks, before, 7)].still = true;
+        const double off = worst(marks, followMarks(reference, marks, photo(after)), before, after);
+        QVERIFY2(off < 0.1, qPrintable(QString::number(off)));
+    }
+
+    // Red until 2026-12-28: the camera's movement came back into the curve for that
+    // photograph alone, as a jump that looked measured.
+    void a_photograph_that_lost_its_still_marks_is_a_gap_and_not_a_jump()
+    {
+        const MarkScene before = dots();
+        MarkScene after = before, hidden;
+        after.camera = cameraMoved(0, 1, 9, -6);
+        hidden = after;
+        hidden.marks.erase(hidden.marks.begin());     // one of the two that stand still
+        const MarkPhoto reference = photo(before);
+        QVector<Mark> marks = findMarks(reference);
+        const int gone = drawnAs(marks, before, 0), other = drawnAs(marks, before, 3), one = drawnAs(marks, before, 5), two = drawnAs(marks, before, 6);
+        marks[gone].still = marks[other].still = true;
+        const QVector<MarkFrame> frames{followMarks(reference, marks, photo(after)), followMarks(reference, marks, photo(hidden))};
+        QVERIFY(frames[0].cameraOut && !frames[0].cameraMissed);
+        QVERIFY(!frames[1].cameraOut && frames[1].cameraMissed);
+        QVERIFY(frames[1].readings[one].found);
+        const Series moved = markMovementSeries(marks, one, frames);
+        QVERIFY(moved.points[0].measured && moved.points[0].value < 0.1);
+        QVERIFY(!moved.points[1].measured);
+        const Series length = markGaugeSeries(marks, {one, two}, frames, ExtensometerQuantity::Strain);
+        QVERIFY(length.points[0].measured && !length.points[1].measured);
+        QVERIFY2(marksReport(marks, frames).contains(QStringLiteral("Frame 2: too few of the marks that stand still")), qPrintable(marksReport(marks, frames)));
+        const QStringList rows = marksCsv(marks, frames, FrameTimes(), FrameForces()).trimmed().split(QLatin1Char('\n'));
+        const QStringList cells = rows.at(3 + int(marks.size()) + one).split(QLatin1Char(','));
+        QVERIFY(!cells[9].isEmpty() && cells[11].isEmpty() && cells[12].isEmpty() && !cells[13].isEmpty());
+    }
+
     void a_dot_that_is_gone_is_not_read_from_the_one_beside_it()
     {
         const MarkScene before = dots();

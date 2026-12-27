@@ -311,6 +311,7 @@ struct CorrelationResult
     // region somebody chose.
     bool restrictedToRoi = false;
     RegionOfInterest roi;
+    QSize picture;      // the reference photograph's, px
 
     // Measured points whose subset reaches ground a cut removed, by the
     // region's own rule and without the pull-in: counted whether or not

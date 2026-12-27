@@ -156,8 +156,9 @@ private slots:
         QCOMPARE(found.matched, int(points.size()));
         for (int i = 0; i < points.size(); i++) {
             const QPointF off = found.points.at(i).right - theirs.at(i);
-            QVERIFY2(std::hypot(off.x(), off.y()) < 0.002, qPrintable(QString::number(std::hypot(off.x(), off.y()))));
-            QVERIFY(std::fabs(found.points.at(i).place.z - depth.at(i)) < 0.002);
+            // Theirs are read with a cubic spline, and 0.0002 px off ours while ours were too.
+            QVERIFY2(std::hypot(off.x(), off.y()) < 0.02, qPrintable(QString::number(std::hypot(off.x(), off.y()))));
+            QVERIFY(std::fabs(found.points.at(i).place.z - depth.at(i)) < 0.02);
         }
     }
 

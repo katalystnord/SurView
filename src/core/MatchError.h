@@ -4,7 +4,7 @@
 
 namespace opencorr
 {
-class BicubicBspline;
+class QuinticBspline;
 class POI2D;
 class ValidPixelMask2D;
 }
@@ -29,8 +29,8 @@ class ValidPixelMask2D;
 // two matches from the same reference subset have in common what their columns have. No
 // columns where nothing can be said.
 using MatchPulls = Eigen::Matrix<double, 2, Eigen::Dynamic>;
-MatchPulls matchPulls(const Eigen::MatrixXf &reference, opencorr::BicubicBspline &target, const opencorr::POI2D &poi,
+MatchPulls matchPulls(const Eigen::MatrixXf &reference, opencorr::QuinticBspline &target, const opencorr::POI2D &poi,
                       int radius, int shapeOrder, const opencorr::ValidPixelMask2D *valid);
 
-double matchError(const Eigen::MatrixXf &reference, opencorr::BicubicBspline &target, const opencorr::POI2D &poi,
+double matchError(const Eigen::MatrixXf &reference, opencorr::QuinticBspline &target, const opencorr::POI2D &poi,
                   int radius, int shapeOrder, const opencorr::ValidPixelMask2D *valid);

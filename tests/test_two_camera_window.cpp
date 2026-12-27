@@ -21,6 +21,7 @@
 #include "gui/MarksWindow.h"
 #include "gui/PlotPanel.h"
 #include "core/Defaults.h"
+#include "core/FrameTime.h"
 #include "core/TwoCameras.h"
 #include "gui/CollapsibleSection.h"
 #include "gui/ImageViewport.h"
@@ -212,6 +213,34 @@ private slots:
         QVERIFY(projectRows(&window).filter("ight").isEmpty());
         QVERIFY(run->isEnabled());
         QVERIFY(showing<QCheckBox>(&window, "Re-anchor")->isEnabled());
+    }
+
+    // Red until 2026-12-28: a time was promised to a photograph with no partner, which no
+    // run measures.
+    void only_photographs_with_a_partner_are_promised_a_time()
+    {
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.openReferenceImage(m_left.at(0));
+        window.addTargetImages(m_left.mid(1));
+        window.openCameraCalibration(m_calibration);
+        window.openRightReferenceImage(m_right.at(0));
+        window.addRightTargetImages(m_right.mid(1, 1));
+        for (QComboBox *box : window.findChildren<QComboBox *>()) {
+            for (const FrameTimeSourceChoice &choice : offeredFrameTimeSources())
+                if (choice.source == FrameTimeSource::FrameInterval && box->findText(choice.name) >= 0)
+                    box->setCurrentIndex(box->findText(choice.name));
+        }
+        QStringList notes;
+        for (QLabel *label : window.findChildren<QLabel *>())
+            notes << label->text();
+        QVERIFY2(notes.filter("One frame has a time").size() == 1, qPrintable(notes.filter("frame").join('|')));
+        // and a record's clock may be one that counts from 1970
+        bool wide = false;
+        for (QDoubleSpinBox *box : window.findChildren<QDoubleSpinBox *>())
+            wide = wide || (box->minimum() < -1.8e9 && box->maximum() > 1.8e9);
+        QVERIFY(wide);
     }
 
     void a_test_seen_by_two_cameras_is_measured_and_shown_in_millimeters()

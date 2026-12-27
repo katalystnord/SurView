@@ -71,8 +71,25 @@ times. Turned by more than about ten degrees a subset gains less.
   Linux, Windows and macOS, looked for when needed and never linked, so without it the CPU engine
   does the work. Same answers for photographs and volumes, on the software driver. Next: a card.
   ⚑ For photographs the software driver takes three to four times as long as the CPU engine (2026-12-27): it is for testing.
-- **Left as it is, worth knowing**: the simplex search stops after 200 steps by default, before most
-  points have settled (23 per cent solved, 99 with 1,000).
+- **Photographs are read with a quintic B-spline** (2026-12-28), not a bicubic one. On six pictures moved
+  by known parts of a pixel the error all points share fell from 0.002 to 0.034 px at worst to 0.0003 to
+  0.009, for no more scatter and no more time. Beside a cut, 0.004 px became 0.001 to 0.002; what is
+  behind the cut now shows through by up to 0.0025.
+  The published stereo answers were made with the cubic one: 0.0002 px from ours before, 0.003 now.
+- **At the edge of a large changed patch** a point asks a better neighbor how it moves and what is usual
+  there: 0.43 px became 0.07.
+- The simplex search has 1,000 steps by default, not 200: 54 of 54 points settle, not 27.
+
+### Openings found in the literature (2026-12-28), ranked
+
+1. **Each side of a crack for itself: done, 2026-12-28.** Subsets and strain use only what is connected
+   to the point. At a crack 1 px open 0.23 to 0.56 px became 0.0005; a strain of 0.05 to 0.06 where
+   there was none became 0.004, its noise. Open: a crack is drawn by hand.
+2. Stationary ground inside a CT scan, for the scanner's own shift, turn and scale.
+3. A pair of cameras that was knocked, put right from the speckle and a known length or still marks.
+4. Several photographs from each visit, their measured fields combined.
+5. The strain radius chosen point by point.
+6. Movement between two scans told from single radiographs. Large.
 
 **What it cost:** changes upstream makes to its ICGN and IC-LM files can no longer be merged, only
 read and done again by hand.
@@ -1034,7 +1051,7 @@ Understood well enough to start, large enough to need their own care.
     0.021 px under a 5 % tilt; 0.0017 px now). On ground only, refused
     without. The report gives the scale as a range across the region and the
     homography itself, and cautions a first-order run (on the tilted
-    fixture, 0.024 px off on average against 0.005 px at second order).
+    fixture, 0.024 px off on average against 0.002 px at second order).
     Unasked, every run on ground fits the homography as a check and states
     how far it departs from the similarity: 0.0005 px on the level fixture,
     about 7 px on the tilted one. A committed tilted fixture,

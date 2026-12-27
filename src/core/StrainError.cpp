@@ -1,5 +1,7 @@
 #include "core/StrainError.h"
 
+#include "core/SameGround.h"
+
 #include "core/Correlation.h"
 #include "core/StrainFit.h"
 
@@ -103,6 +105,8 @@ void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrd
     if (!result.strainRequested || columns <= 0 || rows <= 0 || step <= 0)
         return;
     const SharedPattern shared(subsetRadius, shapeOrder);
+    const SameGround ground = result.restrictedToRoi
+        ? SameGround(result.roi, QRect(QPoint(0, 0), result.picture)) : SameGround();
     std::vector<int> at(size_t(columns) * size_t(rows), -1);
     for (int i = 0; i < result.points.size(); i++) {
         const CorrelationPoint &p = result.points.at(i);
@@ -119,6 +123,8 @@ void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrd
             continue;
         const int column = p.gridIndex % columns, row = p.gridIndex / columns;
         const int reach = int(double(p.strainReach) / step + 1e-3);
+        const int around = int(std::ceil(result.strainRadius)), side = 2 * around + 1;
+        const std::vector<char> same = ground.around(qRound(p.x), qRound(p.y), around);
         QVector<StrainSupport> used;
         for (int b = std::max(0, row - reach); b <= std::min(rows - 1, row + reach); b++) {
             for (int a = std::max(0, column - reach); a <= std::min(columns - 1, column + reach); a++) {
@@ -127,6 +133,9 @@ void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrd
                 // The farthest it used, as the engine found it, so this is right as well where
                 // it had to go beyond the radius.
                 if (which < 0 || std::hypot(dx, dy) > double(p.strainReach) + 1e-3)
+                    continue;
+                if (!same.empty()
+                    && (std::abs(dx) > around || std::abs(dy) > around || !same[size_t(dy + around) * size_t(side) + size_t(dx + around)]))
                     continue;
                 const double error = double(points[which].expectedError);
                 const double variance = error >= 0 ? error * error : -1.0;

@@ -1,6 +1,7 @@
 #include "core/SubsetOverlay.h"
 
 #include "core/PoiGrid.h"
+#include "core/SameGround.h"
 #include "core/StrainFit.h"
 
 #include <algorithm>
@@ -54,6 +55,11 @@ SubsetOverlay subsetOverlayAt(double x, double y, int imageWidth, int imageHeigh
     // the run itself would drop: a point off the grid's extent, or one the
     // region excludes.
     const int reach = int(std::floor(strainRadius / gridStep));
+    const int around = int(std::ceil(strainRadius)), side = 2 * around + 1;
+    const QPoint centre(int(overlay.centreX), int(overlay.centreY));
+    const std::vector<char> same =
+        SameGround(roi, QRect(centre - QPoint(around, around), QSize(side, side)) & QRect(0, 0, imageWidth, imageHeight))
+            .around(centre.x(), centre.y(), around);
     for (int row = -reach; row <= reach; row++) {
         for (int column = -reach; column <= reach; column++) {
             const double dx = double(column) * gridStep;
@@ -74,7 +80,8 @@ SubsetOverlay subsetOverlayAt(double x, double y, int imageWidth, int imageHeigh
             // hole takes its points out of the neighbourhood here exactly as it
             // does in the run, and a hole is where a reader is most likely to
             // be looking.
-            if (roi.isValid() && !regionContains(roi, int(px), int(py)))
+            // The far side of a crack is left out with it (core/SameGround.h).
+            if (!same.empty() && !same[size_t(int(dy) + around) * size_t(side) + size_t(int(dx) + around)])
                 continue;
 
             overlay.neighbours.append(QPointF(px, py));

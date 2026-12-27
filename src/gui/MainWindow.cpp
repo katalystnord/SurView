@@ -1462,12 +1462,12 @@ QWidget *MainWindow::createAnalysisPanel()
     m_convergence->setPrefix(tr("‖Δp‖ ≤ "));
     form->addRow(tr("Convergence"), m_convergence);
 
-    // Stated, not offered. The engine builds a bicubic B-spline interpolator
+    // Stated, not offered. The engine builds a quintic B-spline interpolator
     // inside every solver and exposes no way to choose another, so a dropdown
     // here would imply a choice that does not exist.
-    auto *interpolation = new QLabel(tr("Bicubic B-spline"));
+    auto *interpolation = new QLabel(tr("Quintic B-spline"));
     interpolation->setToolTip(
-        tr("The engine's solvers interpolate the target subset with a bicubic "
+        tr("The engine's solvers interpolate the target subset with a quintic "
            "B-spline and offer no alternative."));
     form->addRow(tr("Interpolation"), interpolation);
 
@@ -1904,7 +1904,8 @@ QWidget *MainWindow::createAnalysisPanel()
     m_forceForm->addRow(tr("Test record"), m_forceRecordButton);
     m_forceClock = new QDoubleSpinBox;
     m_forceClock->setDecimals(6);
-    m_forceClock->setRange(-10000000.0, 10000000.0);
+    // wide enough for a clock that counts from 1970
+    m_forceClock->setRange(-4e9, 4e9);
     m_forceClock->setSuffix(tr(" s"));
     m_forceClock->setToolTip(tr("The testing machine and the camera each count from their own "
                                 "start. This is what the record's clock read at the moment "
@@ -2052,10 +2053,10 @@ void MainWindow::updateFrameTimes()
 
     // The frames a run would measure now, in its order, so the panel cannot
     // promise a time to a target the run will skip.
-    const SequencePlan plan = planSequence(m_referenceRecord, m_targetRecords,
-                                           acrossSessions());
+    const QVector<int> order = twoCameras() ? twoCameraPlan().order
+                                            : planSequence(m_referenceRecord, m_targetRecords, acrossSessions()).order;
     QVector<TimedFrame> frames;
-    for (int index : plan.order)
+    for (int index : order)
         frames.append(TimedFrame{m_targetRecords.at(index), index + 1});
     const FrameTimes times = frameTimes(settings, reference, frames);
     m_frameTimeNote->setText(frameTimesNote(times));

@@ -146,11 +146,21 @@ void fromMetadata(const FrameTimeSettings &settings, const ImageRecord &referenc
                                       QObject::tr("the image files record no date taken"));
         return;
     }
-    // The moment of loading is on the clock of the image that would be zero.
+    // ⚑ The moment of loading is on the camera's clock as it stood then: that of the
+    // image taken nearest to it, for a long test crosses into summer time and back.
     CaptureTime start = *zero;
     if (settings.fromLoading) {
         start.wallSeconds = settings.loadedAt;
         start.fraction = 0.0;
+        const auto nearer = [&](const CaptureTime &time) {
+            if (time.known && std::abs(time.wallSeconds - settings.loadedAt) < std::abs(zero->wallSeconds - settings.loadedAt))
+                zero = &time;
+        };
+        const CaptureTime *first = zero;
+        for (const TimedFrame &frame : frames)
+            nearer(frame.image.captured);
+        start.offsetSeconds = zero->offsetSeconds;
+        zero = first;
         out.fromLoading = true;
     }
     const auto after = [&](const CaptureTime &time) {

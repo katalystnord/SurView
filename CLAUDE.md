@@ -181,6 +181,9 @@ invisible unless deliberately surfaced, and that this codebase now handles:
   gauge length stated 81 points and 83 px where the fit used 69 and 73.
   `usedByStrainFit()` is the one rule now, and a case holds it to the reach the
   engine reports rather than to a comment.
+- ⚑ **A fit stays on its own side of a crack** (`core/SameGround.h`, 2026-12-28): only points connected
+  over the region within the subregion's square. Subsets do the same (`ValidPixelMask2D`). ⚑ What is
+  left out because the pattern changed divides nothing (`leaveOut()`).
 - **Points correlating below 0.9 are excluded from every fit** (the engine's own
   default). Stated in the panel and counted in the run report, because a sparse
   strain map over a dense displacement map otherwise reads as a fault.
@@ -980,7 +983,9 @@ holds every sentence the screen says about it.
   while correlating above 0.9 -- invisible to every caution. Masked and pulled
   back 2 px: 0.004 px, the far-field level.
 - ⚑ **Pulled back `kMaskPullIn` = 2 px**, because the gradient stencil and the
-  B-spline reach across an edge. Masked to the edge alone left 0.06 px.
+  B-spline reach across an edge. Masked to the edge alone left 0.06 px. ⚑ Since the engine reads
+  photographs with a quintic B-spline (2026-12-28) what is behind a cut shows through by up to
+  0.0025 px, and the answer there is still four times closer.
 - ⚑ **Cuts only.** The outer boundary keeps the whole subset, as it always has,
   so the mask is built from the whole image ADDED first and the region's shapes
   after it. Two edges with two rules, so the panel, the report, the files and
@@ -1300,6 +1305,8 @@ forces. Marks and lengths are saved with the project. Manual chapter 21.
   Every dot of the reference takes part, followed or not. Two answers that fit
   equally well mean no answer, unless one hardly moved (a seventh of the spacing):
   a row with one dot flaked off its end fits one place along just as well.
+- ⚑ **A photograph with too few of the still marks gives no movement** (`cameraMissed`): the camera's would
+  come back as a jump. A marker that stands still never says where the others went.
 - **Marks that stand still take the camera out, in coordinates**: a similarity
   from two, a tilt only from six and only where it follows them twice as well.
 - **With two cameras** (`core/StereoMarks.h`, 2026-12-26): each camera's photographs are followed

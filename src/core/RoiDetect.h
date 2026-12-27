@@ -10,6 +10,7 @@
 
 namespace opencorr {
 class OrderedRegion2D;
+class ValidPixelMask2D;
 }
 
 // Proposing a region of interest by segmenting the speckled part of an image.
@@ -57,3 +58,7 @@ std::function<bool(int x, int y)> regionInsideTest(const RegionOfInterest &roi);
 // including this header does not bring the engine with it.
 std::shared_ptr<opencorr::OrderedRegion2D> engineRegion(const RegionOfInterest &roi,
                                                         const QSize &wholeImage = QSize());
+
+// The region measured as the ground a strain may be fitted over (core/SameGround.h): not pulled
+// back, since a point beside a cut lies on what would be. Null without a region.
+std::shared_ptr<opencorr::ValidPixelMask2D> strainGround(const RegionOfInterest &roi, const QSize &image);

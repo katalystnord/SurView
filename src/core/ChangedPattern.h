@@ -7,7 +7,7 @@
 
 namespace opencorr
 {
-class BicubicBspline;
+class QuinticBspline;
 class POI2D;
 class ValidPixelMask2D;
 }
@@ -29,7 +29,20 @@ struct ChangedPixels
     Eigen::Array<uint8_t, Eigen::Dynamic, Eigen::Dynamic> at;   // height x width, 1 = changed
     int judged = 0;                                             // pixels looked at
     int changed = 0;
+
+    // For each point the one whose word was taken for how it moves, or -1 for its own.
+    //
+    // ⚑ A point much of whose subset changed bends its answer until the change hardly shows,
+    // and asked itself it would say that nothing did. Where one beside it correlates far
+    // better, that one is asked, and the point is solved again from what it says.
+    std::vector<int> judgedBy;
 };
+
+// `poi` as it would move if it went with `other`, which lies beside it.
+opencorr::POI2D movedWith(const opencorr::POI2D &poi, const opencorr::POI2D &other);
+
+// How many times more of its pattern a point must miss than its neighbor for that.
+inline constexpr float kFarBetter = 3.f;
 
 // How much farther a mask is pulled back from a changed pixel. One, not the two of a cut
 // (kMaskPullIn): the places are many and small, and a second pixel around each cost more
@@ -39,6 +52,6 @@ inline constexpr int kChangedPullIn = 1;
 // Each round finds more, because the last one's answers lie better. Few need more than three.
 inline constexpr int kChangedRounds = 4;
 
-ChangedPixels changedPixels(const Eigen::MatrixXf &reference, opencorr::BicubicBspline &target,
+ChangedPixels changedPixels(const Eigen::MatrixXf &reference, opencorr::QuinticBspline &target,
                             const std::vector<opencorr::POI2D> &points, int radius, int shapeOrder,
                             const opencorr::ValidPixelMask2D *valid, int threads);

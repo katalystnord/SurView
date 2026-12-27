@@ -23,7 +23,7 @@ constexpr int kRounds = 8;              // of passes over what failed
 
 // Of the strain at each point, from what the movements around it may be off by.
 void strainErrors(StereoFrame &frame, const std::vector<POI2DS> &on, const QVector<QPoint> &points,
-                  const StereoMatchSettings &settings, int threads)
+                  const StereoMatchSettings &settings, const ValidPixelMask2D *ground, int threads)
 {
     const SharedPattern shared(settings.subsetRadius, 2);
 #pragma omp parallel for schedule(dynamic, 16) num_threads(threads)
@@ -31,11 +31,16 @@ void strainErrors(StereoFrame &frame, const std::vector<POI2DS> &on, const QVect
         const StereoMovement &point = frame.points.at(i);
         if (!point.hasStrain())
             continue;
+        const int around = int(std::ceil(settings.strainRadius));
+        Eigen::MatrixXf same;
+        const bool parted = ground && ground->fillWeight(points.at(i).x(), points.at(i).y(), around, around, same) < same.size();
         std::vector<int> used;
         Eigen::Vector3d middle = Eigen::Vector3d::Zero();
         for (int j = 0; j < int(on.size()); j++) {
             const QPoint apart = points.at(j) - points.at(i);
             if (std::abs(apart.x()) > point.strainReach + 1 || std::abs(apart.y()) > point.strainReach + 1)
+                continue;
+            if (parted && (std::abs(apart.x()) > around || std::abs(apart.y()) > around || same(apart.y() + around, apart.x() + around) == 0.f))
                 continue;
             const POI2DS &near = on[size_t(j)];
             if (std::hypot(apart.x(), apart.y()) > point.strainReach + 1e-3 || !frame.points.at(j).isMeasured()
@@ -356,7 +361,7 @@ std::vector<POI2D> PatternSearch::judged(Image2D &target, const std::vector<Sigh
 std::vector<MatchPulls> PatternSearch::pullsIn(Image2D &target, const std::vector<Sighting> &seen) const
 {
     std::vector<MatchPulls> pulls(seen.size());
-    BicubicBspline spline(target);
+    QuinticBspline spline(target);
     spline.prepare();
 #pragma omp parallel for schedule(dynamic, 64) num_threads(threads)
     for (size_t i = 0; i < seen.size(); i++) {
@@ -389,6 +394,8 @@ void PatternSearch::strain(StereoFrame &frame, const QVector<SpacePoint> &from, 
     Strain fit(float(settings.strainRadius), settings.strainMinPoints, threads);
     fit.setZnccThreshold(kStrainFitCorrelationFloor);
     fit.setApproximation(settings.strainMeasure == StrainMeasure::GreenLagrange ? 2 : 1);
+    const std::shared_ptr<ValidPixelMask2D> ground = strainGround(settings.region, QSize(left->width, left->height));
+    fit.setValidPixels(ground.get());
     fit.prepare(on);
     fit.compute(on);
     for (qsizetype i = 0; i < points.size(); i++) {
@@ -402,7 +409,7 @@ void PatternSearch::strain(StereoFrame &frame, const QVector<SpacePoint> &from, 
         point.strainReach = on[size_t(i)].strain_reach;
         frame.strained++;
     }
-    strainErrors(frame, on, points, settings, threads);
+    strainErrors(frame, on, points, settings, ground.get(), threads);
 }
 
 } // namespace pattern_search

@@ -264,6 +264,8 @@ void CarriedRunner::run()
         CorrelationResult base = spaceBase(m_settings, side.roi, grid, settings);
         one.cuts = settings.cuts;
         settings.cuts = {};
+        one.region = settings.region;
+        settings.region = {};
         m_job.settings = settings;
         base.twoCameras.carried = true;
         base.twoCameras.side = k;

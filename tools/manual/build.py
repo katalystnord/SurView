@@ -621,6 +621,17 @@ part1_body = """
     established, not places nothing happened.
   </p>
 
+  <h3>Each side of a crack has its own strain</h3>
+  <p>
+    A plane laid over both sides of a crack shows the crack opening as strain,
+    and it can be large: 5 per cent in a test where neither side was strained at
+    all. So a point takes only those neighbors that are connected to it over the
+    region you measure. Draw the crack as a cut, or two specimens as two shapes
+    of the region, and each side is fitted for itself. The circle drawn over the
+    picture marks the points that count. Where no crack is drawn, SurView cannot
+    know that there is one.
+  </p>
+
   <h3>Neighbourhoods can be silently substituted</h3>
   <p>
     A fit needs a minimum number of neighbouring points inside its
@@ -1000,6 +1011,12 @@ part2_body = """
       <strong>Only cuts are masked, not the region's outer edge.</strong> A
       subset reaching past the outer boundary keeps every pixel, as it
       always has. The Analysis panel says so beside the switch.
+    </li>
+    <li>
+      <strong>A cut can be a crack.</strong> Draw it as a thin polygon, and each
+      subset beside it uses the ground on its own side only. In a test with a
+      crack 1 px open, points beside it were 0.25 to 0.5 px off when both sides
+      were used, and 0.0005 px when one was.
     </li>
     <li>
       <strong>A point measured on part of its subset says how much.</strong>
@@ -2276,7 +2293,7 @@ part4_body = """
       camera's own warp curves across each subset, which a first-order
       subset cannot follow: on the test pair, first-order subsets measured
       the specimen 0.024 px off on average where second-order ones measured
-      0.005 px. The report says so when a tilted run used first order.
+      0.002 px. The report says so when a tilted run used first order.
     </li>
     <li>
       <strong>The plane, not what stands off it.</strong> A homography
@@ -3100,6 +3117,11 @@ part5_body = """
     photographs comparable. The report says how well the still marks agree
     with one another; if one of them was knocked, that number is large. With
     only two, nothing checks them.
+  </p>
+  <p>
+    In a photograph where too few of them are found, no movement is given and the curve
+    has a gap, because the camera's movement would be in it. Frames are numbered here by their place
+    among all target photographs, also those a field was not measured on.
   </p>
   <p>
     With one camera, marks that stand still must lie in the same plane as those that move, or

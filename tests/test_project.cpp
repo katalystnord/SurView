@@ -98,7 +98,8 @@ Project sampleProject(const QString &dir)
     project.frameTimes.framesPerSecond = 0.125;
     project.frameTimes.secondsBetween = 1800.5;
     project.frameTimes.fromLoading = true;
-    project.frameTimes.loadedAt = 1782297001;
+    // 2026-03-29 02:30:00, which does not exist where this test stands (kInStockholm)
+    project.frameTimes.loadedAt = 1774751400;
     project.frameForces.massKg = 12.375;
     project.frameForces.massOnReference = true;
 
@@ -230,6 +231,8 @@ bool stripHashes(QJsonObject &object)
 }
 
 }  // namespace
+
+[[maybe_unused]] const bool kInStockholm = qputenv("TZ", "Europe/Stockholm");
 
 class TestProject : public QObject
 {

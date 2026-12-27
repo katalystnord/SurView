@@ -34,6 +34,7 @@ CorrelationResult spaceBase(const CorrelationSettings &from, const RegionOfInter
     settings.strainMinPoints = from.strainMinPoints;
     settings.strainMeasure = from.strainMeasure;
     settings.minValidShare = from.minValidShare;
+    settings.region = roi;
     if (roi.isValid() && roi.hasCuts()) {
         if (from.maskAtCuts) {
             settings.cuts = roi;

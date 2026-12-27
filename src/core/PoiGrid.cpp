@@ -37,7 +37,7 @@ PoiGridExtent poiGridExtent(int imageWidth, int imageHeight, int subsetRadius,
     // ⚑ Not merely inside the image: inside the part of it the engine can
     // MEASURE, with room to move. Laid one subset radius from the edge, the
     // first row and column failed on every frame of DIC Challenge Sample 3
-    // (ROADMAP decision 1), because the engine's bicubic interpolator refuses
+    // (ROADMAP decision 1), because the engine's interpolator refuses
     // any sample at x < 1 or x >= width - 2 and a subset touching the edge has
     // its outermost samples there as soon as the specimen moves at all.
     // tests/test_grid_margin.cpp asks the engine, so these numbers cannot

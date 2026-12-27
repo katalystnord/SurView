@@ -70,12 +70,17 @@ double timeInName(const QString &pattern, const QString &name)
 
 }  // namespace
 
+// Where 2026-03-29 02:30 does not exist, for the case about it.
+[[maybe_unused]] const bool kInStockholm = qputenv("TZ", "Europe/Stockholm");
+
 class TestFrameTime : public QObject
 {
     Q_OBJECT
 
 private slots:
     void the_date_taken_is_read_from_a_jpeg_a_png_and_a_tiff();
+    void a_date_in_the_hour_the_clocks_skip_here_is_read_as_it_stands();
+    void loading_in_winter_is_not_an_hour_off_a_reference_taken_in_summer();
     void a_file_saved_again_later_does_not_pass_that_off_as_when_it_was_taken();
     void a_damaged_file_has_no_time_and_does_no_harm();
     void frames_from_different_containers_are_timed_from_the_reference();
@@ -102,6 +107,42 @@ void TestFrameTime::the_date_taken_is_read_from_a_jpeg_a_png_and_a_tiff()
              QStringLiteral("2026-03-02 00:00:01.05 (UTC+01:00)"));
     QCOMPARE(captureTimeText(readCaptureTime(fixture("taken_c.tif"))),
              QStringLiteral("2026-03-01 19:30:04 (UTC-03:30)"));
+}
+
+// Red until 2026-12-28: 02:30 that night does not exist in Stockholm, and came back as
+// 03:30 on a computer standing there, whatever zone the camera was in.
+void TestFrameTime::a_date_in_the_hour_the_clocks_skip_here_is_read_as_it_stands()
+{
+    QFile original(fixture("taken_a.jpg"));
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QByteArray bytes = original.readAll();
+    QVERIFY(bytes.contains("2026:03:01 23:59:58"));
+    bytes.replace("2026:03:01 23:59:58", "2026:03:29 02:30:00");
+    QTemporaryDir dir;
+    QFile file(dir.filePath("night.jpg"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(bytes);
+    file.close();
+    QCOMPARE(captureTimeText(readCaptureTime(file.fileName())),
+             QStringLiteral("2026-03-29 02:30:00.25 (UTC+01:00)"));
+}
+
+// Red until 2026-12-28: the moment typed is on the camera's clock as it stood then, and
+// was read as if that were the reference's.
+void TestFrameTime::loading_in_winter_is_not_an_hour_off_a_reference_taken_in_summer()
+{
+    FrameTimeSettings settings;
+    settings.source = FrameTimeSource::ImageMetadata;
+    settings.fromLoading = true;
+    settings.loadedAt = 1793620800;     // 2026-11-02 12:00
+    TimedFrame first, second;
+    first.image = taken(settings.loadedAt + 60, 0.0, true, 3600, true);
+    second.image = taken(settings.loadedAt + 86400, 0.0, true, 3600, true);
+    const FrameTimes times = frameTimes(settings, taken(settings.loadedAt - 30 * 86400, 0.0, true, 7200, true),
+                                        {first, second});
+    QCOMPARE(times.frames.at(0).seconds, 60.0);
+    QCOMPARE(times.frames.at(1).seconds, 86400.0);
+    QCOMPARE(times.reference.seconds, -30 * 86400.0 - 3600.0);
 }
 
 void TestFrameTime::a_file_saved_again_later_does_not_pass_that_off_as_when_it_was_taken()

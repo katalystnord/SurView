@@ -8,6 +8,8 @@
 // out, or evened by what had changed; pixels judged one by one; the cuts forgotten; one round
 // only; an answer the solver failed at taken; no pull-in; the error stated for the whole
 // subset; the share not stated, and the points with too little left not counted.
+// Caught as well: no far better neighbor asked how a point moves, or not asked what is usual; the
+// changed pixels taken for something that divides the specimen.
 // NOT caught: the second-order terms left out in the judging, which are small over the few
 // pixels that each point judges.
 #include "core/Correlation.h"
@@ -168,7 +170,7 @@ private slots:
         };
         const Scores a = score(in, around), b = score(out, around);
         qInfo() << said(a, b).constData();
-        QVERIFY2(b.n >= 10 && b.truth < a.truth / 3, said(a, b));
+        QVERIFY2(b.n >= 10 && b.truth < a.truth / 5, said(a, b));
     }
 };
 

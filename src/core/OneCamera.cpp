@@ -630,6 +630,7 @@ struct Measurer : Common
             sides.back()->points = one.points;
             sides.back()->settings = job.settings;
             sides.back()->settings.cuts = one.cuts;
+            sides.back()->settings.region = one.region;
             sides.back()->threads = threads;
         }
     }

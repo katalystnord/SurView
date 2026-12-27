@@ -182,6 +182,17 @@ private slots:
         const MarkFrame less = followMarks(before.left, before.right, two, pairMarks(before.left, before.right, two, m_rig->c), m_rig->c, after.left, after.right);
         QVERIFY(!less.cameraOut);
         QCOMPARE(less.stillUsed, 2);
+        QVERIFY(!less.cameraMissed);     // never could be taken out, and the report says so
+        // Enough on the reference, too few in this photograph: a movement of the cameras would
+        // look like one of the specimen. A length has none of it in it.
+        StereoMarkScene fewer = now;
+        fewer.onBench.resize(2);
+        const Pair later = photographs(fewer, "b2");
+        const QVector<MarkFrame> lost{followMarks(before.left, before.right, marks, pairs, m_rig->c, later.left, later.right)};
+        QVERIFY(lost[0].cameraMissed && lost[0].readings.at(0).found);
+        QVERIFY(!markMovementSeries(marks, 0, lost).points[0].measured && !markApproachSeries(marks, 0, lost).points[0].measured);
+        QVERIFY(markGaugeSeries(marks, {0, 6}, lost, ExtensometerQuantity::Strain).points[0].measured);
+        QVERIFY(stereoMarksReport(marks, pairs, lost).contains(QStringLiteral("Frame 1: too few of the marks that stand still")));
         // what stands still is not perfectly placed either, and that is stated
         QVERIFY(frame.readings.at(0).movement.sigmaZ() > 1.1 * less.readings.at(0).movement.sigmaZ());
         QVector<Mark> line = marks;

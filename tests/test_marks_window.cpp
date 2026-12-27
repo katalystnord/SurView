@@ -238,6 +238,24 @@ private slots:
         QVERIFY(w.marks().isEmpty());
     }
 
+    // Red until 2026-12-28: a Stop while the reference was being read was forgotten when
+    // the following itself began.
+    void stop_is_heard_while_the_reference_is_still_being_read()
+    {
+        MarksWindow w;
+        open(w);
+        press(w, QStringLiteral("Find"));
+        const QVector<Mark> marks = w.marks();
+        w.setPhotographs(record(m_files.at(1)), m_files.mid(2));    // whose reference is not read yet
+        w.setMarks(marks, {});
+        QTest::mouseClick(button(w, QStringLiteral("Follow")), Qt::LeftButton);
+        QVERIFY(w.isBusy() && says(w, QStringLiteral("Reading")));
+        QTest::mouseClick(button(w, QStringLiteral("Stop")), Qt::LeftButton);
+        QTRY_VERIFY_WITH_TIMEOUT(!w.isBusy(), 30000);
+        QVERIFY(w.frames().isEmpty());
+        QVERIFY(says(w, QStringLiteral("Stopped")));
+    }
+
     void photographs_that_change_during_a_run_leave_nothing_of_it()
     {
         MarksWindow w;

@@ -9,6 +9,9 @@
 // uncertainty of a movement is held by test_stereo_surface.
 // The expected error, 2026-12-26: caught when the two cameras' errors are held for separate, the
 // reference's match left out, or the axes not the specimen's.
+// Each side of a crack for itself, 2026-12-28: caught when the fit takes both sides. NOT caught when
+// only the stated error does (1 per cent apart), nor here at all for one camera carried around, whose
+// region takes the same way.
 // Not caught: the first guess in the right photograph without the left one's
 // stretch, which the solver makes good; and either guard that keeps unmeasured
 // points out of the strain, because their movement is not-a-number already.
@@ -250,6 +253,43 @@ private slots:
         QVERIFY(std::fabs(s.xy - std::sin(lean) * std::cos(lean) * 0.0191) < 1e-4);
     }
 
+    // Torn by a quarter of a millimeter and strained nowhere.
+    void each_side_of_a_crack_has_its_own_strain()
+    {
+        Surface after = kFlat;
+        after.torn = 0.25;
+        const Pair a = take("whole", kFlat), b = take("torn", after);
+        StereoMatchSettings settings;
+        settings.region.shapes = {{RegionShape::Rectangle, RegionShape::Add, {QPoint(0, 0), QPoint(kPhoto.width - 1, kPhoto.height - 1)}},
+                                  {RegionShape::Rectangle, RegionShape::Cut, {QPoint(-10, 311), QPoint(kPhoto.width + 10, 319)}}};
+        settings.cuts = settings.region;
+        QVector<QPoint> points;
+        for (const QPoint p : grid(40, 10))
+            if (regionContains(settings.region, p.x(), p.y()) && std::abs(p.y() - 315) < 70)
+                points.append(p);
+        StereoMeasurer measurer(m_rig.c, points, settings);
+        measurer.setReference(a.left, a.right);
+        const StereoFrame frame = measurer.measure(b.left, b.right);
+        QVERIFY2(frame.problem.isEmpty(), qPrintable(frame.problem));
+        double worst = 0, beside = 0, away = 0;
+        int strained = 0, nBeside = 0, nAway = 0;
+        for (int i = 0; i < points.size(); i++) {
+            const StereoMovement &p = frame.points.at(i);
+            if (!p.hasStrain())
+                continue;
+            strained++;
+            worst = std::max({worst, std::fabs(double(p.exx)), std::fabs(double(p.eyy))});
+            const int from = std::abs(points.at(i).y() - 315);
+            if (from < 12) { beside += double(p.strainError); nBeside++; }
+            if (from > 25 && from < 45) { away += double(p.strainError); nAway++; }
+        }
+        const QByteArray said = QStringLiteral("%1 strained, worst %2, error %3 beside, %4 away").arg(strained).arg(worst)
+                                    .arg(beside / nBeside).arg(away / nAway).toUtf8();
+        qInfo() << said.constData();
+        QVERIFY2(strained > 500 && worst < 0.006, said);
+        QVERIFY2(beside / nBeside > 1.5 * away / nAway, said);
+    }
+
     void a_frame_stands_on_its_own_and_not_on_those_before_it()
     {
         Surface after = kFlat;
@@ -396,7 +436,8 @@ private slots:
         };
         qInfo("%d of %d", frame.measured, int(points.size()));
         QVERIFY(report("left, px", inLeft) < 0.2);
-        QVERIFY(report("right, px", inRight) < 0.002);
+        // theirs are read with a cubic spline, and 0.0002 px off ours while ours were too
+        QVERIFY(report("right, px", inRight) < 0.02);
         QVERIFY(report("place, mm", inSpace) < 0.02);
         QVERIFY(frame.measured > 0.99 * points.size());
     }

@@ -113,12 +113,15 @@ CaptureTime fromTiff(QFile &file, qint64 base)
     const QByteArray exif = tiff.directory(unsignedAt(first, pointer + 8, 4, little));
 
     // An unset clock is written as zeros or blanks, neither of which is a date.
-    const QDateTime taken = QDateTime::fromString(tiff.text(exif, kDateTimeOriginal),
-                                                  QStringLiteral("yyyy:MM:dd HH:mm:ss"));
-    if (!taken.isValid())
+    // ⚑ Read as a day and a time of day, never as one moment: that would be a moment
+    // where this computer stands, and an hour there each spring does not exist.
+    const QString text = tiff.text(exif, kDateTimeOriginal);
+    const QDateTime taken(QDate::fromString(text.left(10), QStringLiteral("yyyy:MM:dd")),
+                          QTime::fromString(text.mid(11), QStringLiteral("HH:mm:ss")), QTimeZone::utc());
+    if (!taken.date().isValid() || !taken.time().isValid() || text.at(10) != QLatin1Char(' '))
         return time;
     time.known = true;
-    time.wallSeconds = QDateTime(taken.date(), taken.time(), QTimeZone::utc()).toSecsSinceEpoch();
+    time.wallSeconds = taken.toSecsSinceEpoch();
 
     // Digits after the decimal point, so "05" is a twentieth, not five.
     const QString sub = tiff.text(exif, kSubSecTimeOriginal);

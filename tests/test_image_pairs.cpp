@@ -41,6 +41,27 @@ private slots:
         QCOMPARE(p.pairs.at(1).second, QString("002_cam1.png"));
     }
 
+    // Red until 2026-12-28: the times of day alone told the photographs of each camera
+    // apart, and paired one of the first of October with one of the second.
+    void photographs_of_different_days_are_not_paired_by_the_time_of_day()
+    {
+        const ImagePairing p = pairByNumber({"L_20261001_120000.png", "L_20261002_120001.png"},
+                                            {"R_20261001_120001.png", "R_20261002_120000.png"});
+        QVERIFY(p.pairs.isEmpty());
+        QVERIFY2(p.problem.contains("L_20261001_120000.png") && p.problem.contains("R_20261002_120000.png"), qPrintable(p.problem));
+        // nor by a counter that began again
+        QVERIFY(pairByNumber({"a1_7.png", "a2_8.png"}, {"b1_8.png", "b2_7.png"}).pairs.isEmpty());
+    }
+
+    // A counter at the end, and a clock that is a little off between the cameras.
+    void clocks_that_differ_a_little_do_not_stand_in_the_way_of_a_counter()
+    {
+        const ImagePairing p = pairByNumber({"L_120000_1.png", "L_120010_2.png", "L_120010_3.png"},
+                                            {"R_120001_1.png", "R_120009_2.png", "R_120011_3.png"});
+        QVERIFY2(p.problem.isEmpty(), qPrintable(p.problem));
+        QCOMPARE(p.pairs.size(), 3);
+    }
+
     void what_cannot_be_paired_is_said()
     {
         QVERIFY(pairByNumber({"one.png"}, {"r1.png"}).problem.contains("one.png"));

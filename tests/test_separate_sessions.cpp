@@ -1055,10 +1055,10 @@ void TestSeparateSessions::first_order_subsets_under_a_tilt_are_cautioned()
     const Means m1 = measure(first.result), m2 = measure(second.result);
     qInfo("tilted, first order: error %.5f px; second order: %.5f px",
           m1.displacementError, m2.displacementError);
-    // The report quotes these two figures, 0.024 and 0.005 px: held here so
+    // The report quotes these two figures, 0.024 and 0.002 px: held here so
     // the sentence cannot drift from what the pair measures.
     QVERIFY2(std::abs(m1.displacementError - 0.024) < 0.003
-                 && std::abs(m2.displacementError - 0.005) < 0.002,
+                 && std::abs(m2.displacementError - 0.002) < 0.001,
              qPrintable(QStringLiteral("%1 against %2").arg(m1.displacementError).arg(m2.displacementError)));
     const QString caution = QStringLiteral("cannot follow the camera's tilt across a subset");
     QVERIFY2(alignmentReport(first.result.alignment).join(QLatin1Char(' ')).contains(caution),

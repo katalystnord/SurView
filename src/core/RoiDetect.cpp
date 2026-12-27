@@ -145,7 +145,15 @@ SpeckleField prepareSpeckleField(const QString &imagePath, int subsetRadius)
         auto data = std::make_shared<SpeckleFieldData>();
         data->mig = map.migMap();
         data->sssig = map.sssigMap();
-        data->noiseStdDev = double(Uncertainty2D::noiseStdDev(image));
+        // The maps are made from the picture in 8 bits, so the noise is put on that scale too.
+        const auto spread = [](const Eigen::MatrixXf &values) {
+            return std::sqrt(double((values.array() - values.mean()).square().mean()));
+        };
+        Eigen::MatrixXf eight;
+        cv::cv2eigen(image.cv_mat, eight);
+        const double own = spread(image.eg_mat);
+        const double scale = own > 0.0 ? spread(eight) / own : 1.0;
+        data->noiseStdDev = double(Uncertainty2D::noiseStdDev(image)) * scale;
         data->width = image.width;
         data->height = image.height;
         field.data = std::move(data);
@@ -287,6 +295,13 @@ std::shared_ptr<opencorr::OrderedRegion2D> engineRegion(const RegionOfInterest &
         }
     }
     return region;
+}
+
+std::shared_ptr<opencorr::ValidPixelMask2D> strainGround(const RegionOfInterest &roi, const QSize &image)
+{
+    if (!roi.isValid())
+        return nullptr;
+    return std::make_shared<opencorr::ValidPixelMask2D>(*engineRegion(roi), image.width(), image.height(), 0);
 }
 
 std::function<bool(int x, int y)> regionInsideTest(const RegionOfInterest &roi)

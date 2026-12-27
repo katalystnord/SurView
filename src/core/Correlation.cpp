@@ -27,31 +27,35 @@ using namespace opencorr;
 
 namespace {
 
-// Every pixel that still shows what it did and that no cut removes. Pulled back here, since
-// the two are pulled back differently: the mask made of it needs no more.
-class StillThePattern : public Shape2D
+// What the cuts leave, if there are any, without the pixels that no longer show what they did.
+class WholePicture : public Shape2D
 {
 public:
-    StillThePattern(const ChangedPixels &found, const ValidPixelMask2D *cuts) : m_found(found), m_cuts(cuts) {}
-    bool contains(int x, int y) const override
-    {
-        if (m_cuts && !m_cuts->isValid(x, y))
-            return false;
-        for (int b = std::max(0, y - kChangedPullIn); b <= std::min(getMaxY(), y + kChangedPullIn); b++)
-            for (int a = std::max(0, x - kChangedPullIn); a <= std::min(getMaxX(), x + kChangedPullIn); a++)
-                if (m_found.at(b, a))
-                    return false;
-        return true;
-    }
+    explicit WholePicture(const Image2D &image) : m_width(image.width), m_height(image.height) {}
+    bool contains(int, int) const override { return true; }
     int getMinX() const override { return 0; }
     int getMinY() const override { return 0; }
-    int getMaxX() const override { return int(m_found.at.cols()) - 1; }
-    int getMaxY() const override { return int(m_found.at.rows()) - 1; }
+    int getMaxX() const override { return m_width - 1; }
+    int getMaxY() const override { return m_height - 1; }
 
 private:
-    const ChangedPixels &m_found;
-    const ValidPixelMask2D *m_cuts;
+    int m_width, m_height;
 };
+
+std::unique_ptr<ValidPixelMask2D> stillThePattern(const ChangedPixels &found, const ValidPixelMask2D *cuts, const Image2D &image)
+{
+    auto still = cuts ? std::make_unique<ValidPixelMask2D>(*cuts)
+                      : std::make_unique<ValidPixelMask2D>(WholePicture(image), image.width, image.height, 0);
+    Eigen::Array<uint8_t, Eigen::Dynamic, Eigen::Dynamic> grown = found.at;
+    for (int y = 0; y < image.height; y++)
+        for (int x = 0; x < image.width; x++)
+            if (found.at(y, x))
+                for (int b = std::max(0, y - kChangedPullIn); b <= std::min(image.height - 1, y + kChangedPullIn); b++)
+                    for (int a = std::max(0, x - kChangedPullIn); a <= std::min(image.width - 1, x + kChangedPullIn); a++)
+                        grown(b, a) = 1;
+    still->leaveOut(grown);
+    return still;
+}
 
 // Build the solver the settings ask for. Returned as the DIC base so the
 // chunked loop below does not care which one it got.
@@ -886,7 +890,7 @@ void CorrelationRunner::run()
         std::vector<char> withoutChanged(size_t(total), 0);
         if (m_settings.leaveOutChanged && !m_cancelled) {
             result.changeLookedFor = true;
-            BicubicBspline moved(tar_img);
+            QuinticBspline moved(tar_img);
             moved.prepare();
             int before = 0;
             for (int round = 0; round < kChangedRounds && !m_cancelled; round++) {
@@ -897,8 +901,7 @@ void CorrelationRunner::run()
                     break;
                 before = found.changed;
                 result.changedPattern = found.judged > 0 ? double(found.changed) / found.judged : 0.0;
-                unchanged = std::make_unique<ValidPixelMask2D>(
-                    StillThePattern(found, mask.get()), ref_img.width, ref_img.height, 0);
+                unchanged = stillThePattern(found, mask.get(), ref_img);
                 solver->setValidPixels(unchanged.get(), minValidShare);
 
                 std::vector<int> which;
@@ -909,13 +912,18 @@ void CorrelationRunner::run()
                     if (!isFailureStatus(poi.result.zncc) && unchanged->validCount(x, y, radius, radius) < whole)
                         which.push_back(i);
                 }
+                const std::vector<POI2D> had = queue;
+                const auto startOf = [&](int i) {
+                    const int by = found.judgedBy[size_t(i)];
+                    return by < 0 ? had[size_t(i)] : movedWith(had[size_t(i)], had[size_t(by)]);
+                };
                 const int count = int(which.size());
                 const QString stageName = tr("leaving out what changed");
                 for (int start = 0; start < count && !m_cancelled; start += m_chunkPoints) {
                     const int end = std::min(count, start + m_chunkPoints);
                     std::vector<POI2D> chunk;
                     for (int k = start; k < end; k++)
-                        chunk.push_back(queue[size_t(which[size_t(k)])]);
+                        chunk.push_back(startOf(which[size_t(k)]));
                     solver->compute(chunk);
                     for (int k = start; k < end; k++) {
                         // With too little left, or no answer, the point keeps the one it had.
@@ -958,7 +966,7 @@ void CorrelationRunner::run()
                 onTheRest->prepare();
             }
 
-            BicubicBspline moved(tar_img);
+            QuinticBspline moved(tar_img);
             moved.prepare();
             errors.assign(queue.size(), -1.f);
 
@@ -1071,6 +1079,9 @@ void CorrelationRunner::run()
                         poi.result.zncc = -1.f;
                 }
             }
+            // Each point with those on the same ground (core/SameGround.h).
+            const std::shared_ptr<ValidPixelMask2D> ground = strainGround(m_roi, QSize(ref_img.width, ref_img.height));
+            strain.setValidPixels(ground.get());
             strain.prepare(fitOn);
 
             const QString stageName = tr("fitting strain");
@@ -1100,6 +1111,7 @@ void CorrelationRunner::run()
             result.strainMeasure = m_settings.strainMeasure;
             result.strainRadius = m_settings.strainRadius;
         }
+        result.picture = QSize(ref_img.width, ref_img.height);
 
         const QString notReached = tr("not reached before the run was stopped");
 

@@ -18,7 +18,7 @@ constexpr int kBlocksSecond = 5;
 
 } // namespace
 
-MatchPulls matchPulls(const Eigen::MatrixXf &reference, BicubicBspline &target, const POI2D &poi, int radius, int shapeOrder,
+MatchPulls matchPulls(const Eigen::MatrixXf &reference, QuinticBspline &target, const POI2D &poi, int radius, int shapeOrder,
                       const ValidPixelMask2D *valid)
 {
     if (!(poi.result.zncc > 0.f) || radius < 1)
@@ -29,6 +29,9 @@ MatchPulls matchPulls(const Eigen::MatrixXf &reference, BicubicBspline &target, 
     const int terms = second ? 6 : 3, unknowns = 2 * terms, blocks = second ? kBlocksSecond : kBlocksFirst;
     const DeformationVector2D &d = poi.deformation;
 
+    Eigen::MatrixXf counts;     // what the solver correlated over
+    if (valid)
+        valid->fillWeight(cx, cy, radius, radius, counts);
     struct Pixel { int x, y, block; };
     std::vector<Pixel> pixels;
     std::vector<float> was, is;
@@ -39,7 +42,7 @@ MatchPulls matchPulls(const Eigen::MatrixXf &reference, BicubicBspline &target, 
         for (int a = 0; a < n; a++) {
             const int x = cx - radius + a, y = cy - radius + b;
             // a pixel at the very edge of the picture has no slope
-            if (x < 1 || y < 1 || x > width - 2 || y > height - 2 || (valid && !valid->isValid(x, y)))
+            if (x < 1 || y < 1 || x > width - 2 || y > height - 2 || (valid && counts(b, a) == 0.f))
                 continue;
             const float dx = float(x) - poi.x, dy = float(y) - poi.y;
             float u = d.u + d.ux * dx + d.uy * dy, v = d.v + d.vx * dx + d.vy * dy;
@@ -49,7 +52,7 @@ MatchPulls matchPulls(const Eigen::MatrixXf &reference, BicubicBspline &target, 
             }
             Point2D there(float(x) + u, float(y) + v);
             const float value = target.compute(there);
-            if (value == BicubicBspline::OUT_OF_BOUNDS)
+            if (value == QuinticBspline::OUT_OF_BOUNDS)
                 continue;
             pixels.push_back({x, y, b * blocks / n * blocks + a * blocks / n});
             was.push_back(reference(y, x));
@@ -101,7 +104,7 @@ MatchPulls matchPulls(const Eigen::MatrixXf &reference, BicubicBspline &target, 
     return each.allFinite() ? each : MatchPulls();
 }
 
-double matchError(const Eigen::MatrixXf &reference, BicubicBspline &target, const POI2D &poi, int radius, int shapeOrder,
+double matchError(const Eigen::MatrixXf &reference, QuinticBspline &target, const POI2D &poi, int radius, int shapeOrder,
                   const ValidPixelMask2D *valid)
 {
     const MatchPulls each = matchPulls(reference, target, poi, radius, shapeOrder, valid);

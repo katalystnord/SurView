@@ -17,7 +17,64 @@ constexpr double kShareOfContrast = 0.2;
 
 } // namespace
 
-ChangedPixels changedPixels(const Eigen::MatrixXf &reference, BicubicBspline &target, const std::vector<POI2D> &points, int radius,
+POI2D movedWith(const POI2D &poi, const POI2D &other)
+{
+    const DeformationVector2D &d = other.deformation;
+    const float dx = poi.x - other.x, dy = poi.y - other.y;
+    POI2D moved = poi;
+    DeformationVector2D &m = moved.deformation;
+    m = d;
+    m.u = d.u + d.ux * dx + d.uy * dy + 0.5f * d.uxx * dx * dx + d.uxy * dx * dy + 0.5f * d.uyy * dy * dy;
+    m.v = d.v + d.vx * dx + d.vy * dy + 0.5f * d.vxx * dx * dx + d.vxy * dx * dy + 0.5f * d.vyy * dy * dy;
+    m.ux = d.ux + d.uxx * dx + d.uxy * dy;
+    m.uy = d.uy + d.uxy * dx + d.uyy * dy;
+    m.vx = d.vx + d.vxx * dx + d.vxy * dy;
+    m.vy = d.vy + d.vxy * dx + d.vyy * dy;
+    return moved;
+}
+
+namespace {
+
+// For each point the nearest one that correlates far better, within twice a subset's radius:
+// at the edge of a painted patch the one beside it may be astray as well.
+std::vector<int> betterBeside(const std::vector<POI2D> &points, int radius, int width, int height)
+{
+    const int side = std::max(1, radius), across = width / side + 1, down = height / side + 1;
+    std::vector<std::vector<int>> cell(size_t(across) * size_t(down));
+    const auto cellOf = [&](const POI2D &p) {
+        return std::pair<int, int>(std::clamp(int(p.x) / side, 0, across - 1), std::clamp(int(p.y) / side, 0, down - 1));
+    };
+    for (size_t i = 0; i < points.size(); i++) {
+        if (points[i].result.zncc > 0.f) {
+            const auto [a, b] = cellOf(points[i]);
+            cell[size_t(b) * size_t(across) + size_t(a)].push_back(int(i));
+        }
+    }
+    std::vector<int> better(points.size(), -1);
+    for (size_t i = 0; i < points.size(); i++) {
+        const POI2D &poi = points[i];
+        if (!(poi.result.zncc > 0.f))
+            continue;
+        const auto [a, b] = cellOf(poi);
+        const float limit = (1.f - poi.result.zncc) / kFarBetter;
+        double nearest = 2.0 * radius;
+        for (int y = std::max(0, b - 2); y <= std::min(down - 1, b + 2); y++)
+            for (int x = std::max(0, a - 2); x <= std::min(across - 1, a + 2); x++)
+                for (int k : cell[size_t(y) * size_t(across) + size_t(x)]) {
+                    const POI2D &other = points[size_t(k)];
+                    const double away = std::hypot(double(other.x) - poi.x, double(other.y) - poi.y);
+                    if (1.f - other.result.zncc < limit && away <= nearest) {
+                        nearest = away;
+                        better[i] = k;
+                    }
+                }
+    }
+    return better;
+}
+
+} // namespace
+
+ChangedPixels changedPixels(const Eigen::MatrixXf &reference, QuinticBspline &target, const std::vector<POI2D> &points, int radius,
                             int shapeOrder, const ValidPixelMask2D *valid, int threads)
 {
     const int width = int(reference.cols()), height = int(reference.rows()), n = 2 * radius + 1;
@@ -40,14 +97,13 @@ ChangedPixels changedPixels(const Eigen::MatrixXf &reference, BicubicBspline &ta
     ChangedPixels found;
     found.at.setZero(height, width);
     found.judged = int((owner >= 0).count());
-#pragma omp parallel for num_threads(threads) schedule(dynamic, 16)
-    for (int i = 0; i < int(points.size()); i++) {
-        const POI2D &poi = points[size_t(i)];
-        if (!(poi.result.zncc > 0.f))
-            continue;
+    found.judgedBy = betterBeside(points, radius, width, height);
+
+    // The target laid back over one subset, by a movement not always the point's own.
+    struct Laid { Eigen::ArrayXXd was, is, counts; };
+    const auto laidBack = [&](const POI2D &poi, const DeformationVector2D &d) {
         const int cx = int(poi.x), cy = int(poi.y);
-        const DeformationVector2D &d = poi.deformation;
-        Eigen::ArrayXXd was = Eigen::ArrayXXd::Zero(n, n), is = was, counts = was;
+        Laid laid{Eigen::ArrayXXd::Zero(n, n), Eigen::ArrayXXd::Zero(n, n), Eigen::ArrayXXd::Zero(n, n)};
         for (int b = 0; b < n; b++)
             for (int a = 0; a < n; a++) {
                 const int x = cx - radius + a, y = cy - radius + b;
@@ -61,47 +117,82 @@ ChangedPixels changedPixels(const Eigen::MatrixXf &reference, BicubicBspline &ta
                 }
                 Point2D there(float(x) + u, float(y) + v);
                 const float value = target.compute(there);
-                if (value == BicubicBspline::OUT_OF_BOUNDS)
+                if (value == QuinticBspline::OUT_OF_BOUNDS)
                     continue;
-                was(b, a) = double(reference(y, x));
-                is(b, a) = double(value);
-                counts(b, a) = 1;
+                laid.was(b, a) = double(reference(y, x));
+                laid.is(b, a) = double(value);
+                laid.counts(b, a) = 1;
             }
-        // brightness and contrast by the pixels that count so far
-        Eigen::ArrayXXd fair = counts;
-        if (valid)
-            for (int b = 0; b < n; b++)
-                for (int a = 0; a < n; a++)
-                    if (!valid->isValid(cx - radius + a, cy - radius + b))
-                        fair(b, a) = 0;
+        return laid;
+    };
+    // What is usual around a point: its brightness and contrast in both, and how far the two differ.
+    struct Usual { double wasMean = 0, isMean = 0, gain = 0, limit = 0; };
+    const auto differences = [&](const Laid &laid, const Usual &usual) {
+        const Eigen::ArrayXXd left = ((laid.is - usual.isMean) * usual.gain - (laid.was - usual.wasMean)) * laid.counts;
+        Eigen::ArrayXXd smooth = Eigen::ArrayXXd::Constant(n, n, -1);
+        for (int b = 0; b < n; b++)
+            for (int a = 0; a < n; a++) {
+                if (laid.counts(b, a) == 0)
+                    continue;
+                const int b0 = std::max(0, b - 1), a0 = std::max(0, a - 1), h = std::min(n, b + 2) - b0, w = std::min(n, a + 2) - a0;
+                smooth(b, a) = std::abs(left.block(b0, a0, h, w).sum() / laid.counts.block(b0, a0, h, w).sum());
+            }
+        return smooth;
+    };
+    const auto mark = [&](int i, const Eigen::ArrayXXd &smooth, double limit) {
+        for (int b = 0; b < n; b++)
+            for (int a = 0; a < n; a++) {
+                const int x = int(points[size_t(i)].x) - radius + a, y = int(points[size_t(i)].y) - radius + b;
+                // each pixel has one owner, so no two threads write the same
+                if (smooth(b, a) > limit && owner(y, x) == i)
+                    found.at(y, x) = 1;
+            }
+    };
+    std::vector<Usual> usual(points.size());
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 16)
+    for (int i = 0; i < int(points.size()); i++) {
+        const POI2D &poi = points[size_t(i)];
+        if (!(poi.result.zncc > 0.f))
+            continue;
+        const Laid laid = laidBack(poi, poi.deformation);
+        // by the pixels that count so far
+        Eigen::ArrayXXd fair = laid.counts;
+        if (valid) {
+            Eigen::MatrixXf kept;
+            valid->fillWeight(int(poi.x), int(poi.y), radius, radius, kept);
+            fair *= kept.cast<double>().array();
+        }
         const double many = fair.sum();
         if (many < 25)
             continue;
-        const double wasMean = (was * fair).sum() / many, isMean = (is * fair).sum() / many;
-        const double wasSize = std::sqrt(((was - wasMean).square() * fair).sum() / many),
-                     isSize = std::sqrt(((is - isMean).square() * fair).sum() / many);
+        Usual &of = usual[size_t(i)];
+        of.wasMean = (laid.was * fair).sum() / many;
+        of.isMean = (laid.is * fair).sum() / many;
+        const double wasSize = std::sqrt(((laid.was - of.wasMean).square() * fair).sum() / many),
+                     isSize = std::sqrt(((laid.is - of.isMean).square() * fair).sum() / many);
         if (!(wasSize > 0) || !(isSize > 0))
             continue;
-        const Eigen::ArrayXXd left = ((is - isMean) * (wasSize / isSize) - (was - wasMean)) * counts;
-        Eigen::ArrayXXd smooth = Eigen::ArrayXXd::Zero(n, n);
+        of.gain = wasSize / isSize;
+        const Eigen::ArrayXXd smooth = differences(laid, of);
         std::vector<double> sizes;
-        for (int b = 0; b < n; b++)
-            for (int a = 0; a < n; a++) {
-                if (counts(b, a) == 0)
-                    continue;
-                const int b0 = std::max(0, b - 1), a0 = std::max(0, a - 1), h = std::min(n, b + 2) - b0, w = std::min(n, a + 2) - a0;
-                smooth(b, a) = std::abs(left.block(b0, a0, h, w).sum() / counts.block(b0, a0, h, w).sum());
-                sizes.push_back(smooth(b, a));
-            }
+        for (double size : smooth.reshaped())
+            if (size >= 0)
+                sizes.push_back(size);
         std::nth_element(sizes.begin(), sizes.begin() + sizes.size() / 2, sizes.end());
-        const double limit = std::max(kTimesUsual * 1.4826 * sizes[sizes.size() / 2], kShareOfContrast * wasSize);
-        for (int b = 0; b < n; b++)
-            for (int a = 0; a < n; a++) {
-                const int x = cx - radius + a, y = cy - radius + b;
-                // each pixel has one owner, so no two threads write the same
-                if (counts(b, a) != 0 && smooth(b, a) > limit && owner(y, x) == i)
-                    found.at(y, x) = 1;
-            }
+        of.limit = std::max(kTimesUsual * 1.4826 * sizes[sizes.size() / 2], kShareOfContrast * wasSize);
+        if (found.judgedBy[size_t(i)] < 0)
+            mark(i, smooth, of.limit);
+    }
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 16)
+    for (int i = 0; i < int(points.size()); i++) {
+        const POI2D &poi = points[size_t(i)];
+        // ⚑ Where another is asked how the point moves, it is asked what is usual as well: with
+        // most of a subset changed, the change is what is usual there.
+        const int by = found.judgedBy[size_t(i)];
+        if (by < 0 || !(usual[size_t(by)].limit > 0))
+            continue;
+        const Usual &of = usual[size_t(by)];
+        mark(i, differences(laidBack(poi, movedWith(poi, points[size_t(by)]).deformation), of), of.limit);
     }
     found.changed = int(found.at.cast<int>().sum());
     return found;

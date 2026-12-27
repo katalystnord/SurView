@@ -662,10 +662,10 @@ ProjectLoad loadProject(const QString &path)
         times[QStringLiteral("secondsBetween")].toDouble(frameTimes.secondsBetween);
 
     // Written without a zone, because it is whatever the camera's clock read.
-    QDateTime loaded = QDateTime::fromString(times[QStringLiteral("loadedAt")].toString(),
-                                             QStringLiteral("yyyy-MM-ddTHH:mm:ss"));
-    loaded.setTimeZone(QTimeZone::utc());
-    if (loaded.isValid()) {
+    const QString loadedAt = times[QStringLiteral("loadedAt")].toString();
+    const QDateTime loaded(QDate::fromString(loadedAt.left(10), QStringLiteral("yyyy-MM-dd")),
+                           QTime::fromString(loadedAt.mid(11), QStringLiteral("HH:mm:ss")), QTimeZone::utc());
+    if (loaded.date().isValid() && loaded.time().isValid()) {
         frameTimes.fromLoading = true;
         frameTimes.loadedAt = loaded.toSecsSinceEpoch();
     }
