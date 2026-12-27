@@ -51,8 +51,11 @@ times. Turned by more than about ten degrees a subset gains less.
 - **The volume solver for the card** is on the fork's `webgpu-spike` branch, with the CPU's
   answers. On the RX 9070 (2026-12-26) it is about three times as fast as 24 threads on the aluminum
   foam: 6 to 7 s against 20 to 22, the CPU having other work. ⚑ One point to an invocation, as for
-  photographs, was five times SLOWER than the CPU; now 64 share a point. Open: how a
-  program written in C++ is to reach the card at all, which is a new library to ship.
+  photographs, was five times SLOWER than the CPU; now 64 share a point.
+- **C++ reaches a card through wgpu-native** (2026-12-27, same branch): one library of 9 MB, ready-built for
+  Linux, Windows and macOS, looked for when needed and never linked, so without it the CPU engine
+  does the work. Same answers for photographs and volumes, on the software driver. Next: a card.
+  ⚑ For photographs the software driver is now half as fast as the CPU engine: it is for testing.
 - **Left as it is, worth knowing**: the simplex search stops after 200 steps by default, before most
   points have settled (23 per cent solved, 99 with 1,000).
 
@@ -1469,9 +1472,9 @@ as a backlog with everything in it.
   (2026-12-23, `webgpu/` on the fork's branch `webgpu-spike`): one shader for
   ICGN2D1 and both reliability figures, which together are over 90 per cent of a
   run. It gives the CPU engine's answers, within 0.0002 px on 195,779 points, on
-  Mesa's software driver, where it is about 1.3 times as fast as the CPU engine
-  on 24 threads. No graphics card has been measured yet; that decides whether it
-  goes further. Probably without VTK's pipeline, which distributions do not build.
+  Mesa's software driver. On an RX 9070 (2026-12-25) solving and reliability took
+  0.10 s for 210,749 points, copying included; the CPU engine, faster now than it was then, takes 1.3 s. Without VTK's
+  pipeline, which distributions do not build: see *C++ reaches a card* above.
 - **Global/regularized DIC** as a third solver family, for specimens where
   local subset solving diverges. Scoped, not planned; revisit on concrete need.
 - **Topology-aware ROI** beyond the multiply-connected regions already

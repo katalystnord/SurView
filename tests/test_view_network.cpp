@@ -6,6 +6,8 @@
 // numbers of the lens changed about; the lens not undone; the mismatch added up over the rounds; the
 // specimen's points kept out; two photographs, or a few dots, let through. Not caught: a point
 // from one photograph, which gives no number anyway.
+// And five on the drift (2026-12-27), each red: the board's say on the cameras, or the lens, left out;
+// a point's own place not taken out; its turn the wrong way about; the last photograph not at the end.
 #include "core/ViewNetwork.h"
 
 #include <QtTest>

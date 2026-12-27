@@ -10,14 +10,13 @@ on:
     branches: [windows-macos]
   workflow_dispatch:
 
-concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   windows:
     name: Windows (MSYS2, UCRT64)
     runs-on: windows-latest
+    concurrency:
+      group: windows-${{ github.ref }}
+      cancel-in-progress: true
     timeout-minutes: 90
     defaults:
       run:
@@ -49,12 +48,26 @@ jobs:
         run: cmake -S SurView -B build -G Ninja
       - name: Build
         run: cmake --build build -- -k 0
+      - name: What a package would have to carry
+        # Every library SurView loads, which package it is of, and that one's license.
+        if: always()
+        run: |
+          ldd build/src/SurView.exe | awk '$3 ~ /^\/ucrt64/ {print $3}' | sort -u > needed.txt
+          wc -l < needed.txt
+          xargs pacman -Qqo < needed.txt | sort -u | while read -r one; do
+            echo "$one: $(pacman -Qi "$one" | sed -n 's/^Licenses *: //p')"
+          done
       - name: Test
+        if: always()
         run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 4 -E 'walkthrough|two_camera_window|carried_window' --timeout 900
 
   macos:
     name: macOS (arm64)
     runs-on: macos-15
+    # Never canceled by a newer push: the wait for one of these machines can take hours.
+    concurrency:
+      group: macos-${{ github.ref }}
+      cancel-in-progress: false
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4

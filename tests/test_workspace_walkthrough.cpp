@@ -3401,7 +3401,8 @@ void TestWorkspaceWalkthrough::strain_is_shown_as_a_relief_that_cannot_be_taken_
     actors->InitTraversal();
     while (vtkActor *actor = actors->GetNextActor()) {
         // the words are pictures of words, on one tile each
-        if (actor->GetMapper()->GetInputAsDataSet() && actor->GetMapper()->GetInputAsDataSet()->GetNumberOfCells() <= 2)
+        auto *shape = vtkDataSet::SafeDownCast(actor->GetMapper()->GetInputDataObject(0, 0));
+        if (shape && shape->GetNumberOfCells() <= 2)
             continue;
         QVERIFY(!actor->GetTexture());
         QVERIFY(!actor->GetProperty()->GetLighting());

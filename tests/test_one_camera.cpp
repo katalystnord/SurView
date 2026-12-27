@@ -6,6 +6,8 @@
 // own uncertainty, or the reference's part, left out of the error; movements and strain not along
 // the specimen's axes; a state of two photographs let through. Not checked by itself: that the first
 // guess takes in how far the specimen moved, since here it moved little.
+// And three more, each red: a later state that fails stops the run; the drift given along the board's
+// axes; any drift at all called a movement.
 #include "core/OneCamera.h"
 #include "view_photos.h"
 
