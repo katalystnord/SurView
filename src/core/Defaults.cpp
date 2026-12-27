@@ -153,6 +153,7 @@ QVector<SettingLine> settingLines(const RunDefaults &defaults)
         {correlation, minValidShareLabel(),
          QObject::tr("%1 %").arg(qRound(s.minValidShare * 100.0)),
          QObject::tr("%1 %").arg(qRound(o.minValidShare * 100.0))},
+        {correlation, leaveOutChangedLabel(), onOff(s.leaveOutChanged), onOff(o.leaveOutChanged)},
         {strain, QObject::tr("Fit strain from the displacement field"),
          onOff(s.strainEnabled), onOff(o.strainEnabled)},
         {strain, QObject::tr("Subregion radius"),
@@ -200,6 +201,7 @@ QJsonObject correlationSettingsToJson(const CorrelationSettings &s)
     settings[QStringLiteral("convergence")] = s.convergence;
     settings[QStringLiteral("maskAtCuts")] = s.maskAtCuts;
     settings[QStringLiteral("minValidShare")] = s.minValidShare;
+    settings[QStringLiteral("leaveOutChanged")] = s.leaveOutChanged;
     settings[QStringLiteral("separateSessions")] = s.separateSessions;
     settings[QStringLiteral("perspective")] = s.perspective;
     settings[QStringLiteral("tiltAutomatic")] = s.tiltAutomatic;
@@ -227,6 +229,7 @@ CorrelationSettings correlationSettingsFromJson(const QJsonObject &settings)
     s.convergence = settings[QStringLiteral("convergence")].toDouble(s.convergence);
     s.maskAtCuts = settings[QStringLiteral("maskAtCuts")].toBool(s.maskAtCuts);
     s.minValidShare = settings[QStringLiteral("minValidShare")].toDouble(s.minValidShare);
+    s.leaveOutChanged = settings[QStringLiteral("leaveOutChanged")].toBool(s.leaveOutChanged);
     s.separateSessions =
         settings[QStringLiteral("separateSessions")].toBool(s.separateSessions);
     s.perspective = settings[QStringLiteral("perspective")].toBool(s.perspective);

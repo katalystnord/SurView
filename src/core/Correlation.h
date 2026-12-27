@@ -65,6 +65,12 @@ struct CorrelationSettings
     // be applied afterwards.
     double minValidShare = 0.25;
 
+    // Find where the pattern itself changed, paint that came off or a stain, and
+    // measure the subsets that reach it again without those pixels
+    // (core/ChangedPattern.h). One camera only so far. Does nothing where
+    // nothing changed, to the last digit.
+    bool   leaveOutChanged = true;
+
     // --- a target from a separate session -----------------------------------
     // The reference and target were photographed in separate sessions, so the
     // camera may have moved and the target may differ in size. The run aligns
@@ -279,6 +285,9 @@ struct CorrelationPoint
     float validShare = 1.f;
     bool  masked = false;
 
+    // The share of its subset left out because the pattern there had changed.
+    float changedShare = 0.f;
+
     // Where the point is and how it moved, in millimeters, when two cameras
     // measured it. u and v are then its movement in the LEFT photograph, px.
     SpaceReading space;
@@ -322,8 +331,16 @@ struct CorrelationResult
     // to (core/CarriedCuts.h), rather than used where they were drawn.
     bool   maskCarried = false;
 
-    // Points measured on part of their subset, counted among the solved.
+    // Points measured on part of their subset beside a cut, counted among the solved.
     int maskedPoints = 0;
+
+    // Where the pattern itself had changed (leaveOutChanged): whether it was looked
+    // for, what share of the pixels under the points it was, the points measured
+    // without it, and those left as they were because too little would have remained.
+    bool   changeLookedFor = false;
+    double changedPattern = 0.0;
+    int    changedPoints = 0;
+    int    changedTooMuch = 0;
 
     // Why masking was asked for and not applied, in a reader's words; empty
     // when it was applied or not asked for.

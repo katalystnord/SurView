@@ -503,6 +503,20 @@ void TestFieldExport::the_share_each_point_was_measured_on_travels_with_the_fiel
                  && text.contains(QStringLiteral("30 %"))
                  && text.contains(QStringLiteral("outer edge was not masked")),
              qPrintable(text));
+
+    // The same of what was left out because the pattern there had changed, where that was looked for.
+    QVERIFY(!grid->GetPointData()->GetArray("changed_share"));
+    result.changeLookedFor = true;
+    result.changedPattern = 0.03;
+    result.changedPoints = 1;
+    result.points[2].changedShare = 0.375f;
+    result.points[2].validShare = 0.625f;
+    QCOMPARE(writeFieldVtu(path, result, provenanceFor()), QString());
+    grid = readBack(path);
+    auto *changed = grid->GetPointData()->GetArray("changed_share");
+    QVERIFY(changed);
+    QCOMPARE(float(changed->GetComponent(2, 0)), 0.375f);
+    QVERIFY2(allFieldText(grid).contains(QStringLiteral("3 % of what was measured")), qPrintable(allFieldText(grid)));
 }
 
 void TestFieldExport::the_file_says_how_the_target_was_aligned_to_the_reference()

@@ -1,0 +1,178 @@
+// Leaving out where the pattern itself changed (core/ChangedPattern.h,
+// CorrelationSettings::leaveOutChanged).
+//
+// Photographs of speckles drawn from a formula, moved exactly, some of them then moved
+// elsewhere as paint that came off, and measured as any others.
+//
+// Negative checks, 2026-12-28. Caught: either of the two limits gone; brightness not evened
+// out, or evened by what had changed; pixels judged one by one; the cuts forgotten; one round
+// only; an answer the solver failed at taken; no pull-in; the error stated for the whole
+// subset; the share not stated, and the points with too little left not counted.
+// NOT caught: the second-order terms left out in the judging, which are small over the few
+// pixels that each point judges.
+#include "core/Correlation.h"
+#include "core/Masking.h"
+#include "core/Roi.h"
+
+#include "speckle_photos.h"
+
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
+
+#include <cmath>
+#include <functional>
+
+using namespace speckle_photos;
+
+namespace {
+
+struct Scores { double truth = 0, expected = 0; int n = 0; };
+
+class TestChangedPattern : public QObject
+{
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+
+    CorrelationResult measure(const cv::Mat &before, const cv::Mat &after, bool leaveOut, int order = 1, const RegionOfInterest &region = {},
+                              CorrelationSettings::Solver solver = CorrelationSettings::ICGN)
+    {
+        const QString a = m_dir.filePath(QStringLiteral("a.png")), b = m_dir.filePath(QStringLiteral("b.png"));
+        cv::imwrite(a.toStdString(), before);
+        cv::imwrite(b.toStdString(), after);
+        CorrelationSettings s;
+        s.solver = solver;
+        s.shapeOrder = order;
+        s.gridStep = 12;
+        s.maxIterations = 20;
+        s.leaveOutChanged = leaveOut;
+        CorrelationRunner runner(s, region, a, b);
+        CorrelationResult result;
+        connect(&runner, &CorrelationRunner::finished, this, [&](const CorrelationResult &r) { result = r; });
+        runner.run();
+        return result;
+    }
+
+    static Scores score(const CorrelationResult &r, const std::function<bool(const CorrelationPoint &)> &which = {})
+    {
+        Scores s;
+        for (const CorrelationPoint &p : r.points) {
+            if (!p.converged || (which && !which(p)))
+                continue;
+            const cv::Point2d to = speckle_photos::moved(p.x, p.y);
+            s.truth += (std::pow(p.x + p.u - to.x, 2) + std::pow(p.y + p.v - to.y, 2)) / 2;
+            s.expected += double(p.expectedError) * p.expectedError;
+            s.n++;
+        }
+        return {std::sqrt(s.truth / s.n), std::sqrt(s.expected / s.n), s.n};
+    }
+    static QByteArray said(const Scores &a, const Scores &b)
+    {
+        return QStringLiteral("kept in: %1 px off, %2 expected, %3 points; left out: %4, %5, %6")
+            .arg(a.truth).arg(a.expected).arg(a.n).arg(b.truth).arg(b.expected).arg(b.n).toUtf8();
+    }
+
+private slots:
+    void where_nothing_changed_the_answers_are_the_same_to_the_last_digit()
+    {
+        const auto speckles = pattern(3);
+        const cv::Mat before = drawn(speckles, false, 1), after = drawn(speckles, true, 2);
+        const CorrelationResult in = measure(before, after, false), out = measure(before, after, true);
+        QVERIFY(out.changeLookedFor && !in.changeLookedFor);
+        QCOMPARE(out.changedPattern, 0.0);
+        QCOMPARE(out.points.size(), in.points.size());
+        QVERIFY(in.converged > 500);
+        for (int i = 0; i < in.points.size(); i++) {
+            const CorrelationPoint &a = in.points[i], &b = out.points[i];
+            QVERIFY(a.u == b.u && a.v == b.v && a.zncc == b.zncc && a.eyy == b.eyy && a.expectedError == b.expectedError
+                    && b.changedShare == 0.f && b.validShare == 1.f);
+        }
+        QVERIFY(changedPatternReport(out).isEmpty());
+    }
+
+    void speckles_that_went_elsewhere_no_longer_pull_at_the_points()
+    {
+        const auto speckles = pattern(3);
+        const cv::Mat before = drawn(speckles, false, 1), after = drawn(replaced(speckles, 0.05, 9), true, 2);
+        for (const SolverChoice &c : offeredSolverChoices()) {
+            const CorrelationResult out = measure(before, after, true, c.shapeOrder, {}, c.solver);
+            const Scores in = score(measure(before, after, false, c.shapeOrder, {}, c.solver)), left = score(out);
+            qInfo() << solverDisplayName(c.solver) << c.shapeOrder << said(in, left).constData() << out.changedPattern;
+            QVERIFY2(left.truth < in.truth / 5 && left.n >= in.n, said(in, left));
+            // and what it says of itself is still about right
+            QVERIFY2(left.expected > 0.75 * left.truth && left.expected < 1.8 * left.truth, said(in, left));
+            QVERIFY(out.changedPattern > 0.01 && out.changedPattern < 0.2 && out.changedPoints > 0.9 * out.converged);
+            QVERIFY(!changedPatternReport(out).isEmpty());
+        }
+    }
+
+    void other_light_and_a_softer_focus_are_not_a_changed_pattern()
+    {
+        const auto speckles = pattern(3);
+        const cv::Mat before = drawn(speckles, false, 1);
+        cv::Mat soft, light;
+        cv::GaussianBlur(drawn(speckles, true, 2), soft, {}, 1.0);
+        drawn(speckles, true, 2).convertTo(light, CV_32F);
+        for (int y = 0; y < kHeight; y++)
+            for (int x = 0; x < kWidth; x++)
+                light.at<float>(y, x) *= float(0.7 + 0.3 * x / kWidth);
+        light.convertTo(light, CV_8U);
+        for (const cv::Mat &after : {soft, light}) {
+            const Scores in = score(measure(before, after, false)), out = score(measure(before, after, true));
+            qInfo() << said(in, out).constData();
+            QVERIFY2(out.truth < 1.05 * in.truth && out.n == in.n, said(in, out));
+        }
+    }
+
+    void beside_a_cut_both_are_left_out_and_told_apart()
+    {
+        const auto speckles = pattern(3);
+        const cv::Mat before = drawn(speckles, false, 1);
+        cv::Mat after = drawn(replaced(speckles, 0.05, 9), true, 2);
+        const cv::Rect hole(180, 150, 70, 60);
+        drawn(pattern(77), true, 5)(hole).copyTo(after(hole));
+        RegionOfInterest region;
+        region.shapes = {{RegionShape::Rectangle, RegionShape::Add, {QPoint(0, 0), QPoint(kWidth - 1, kHeight - 1)}},
+                         {RegionShape::Rectangle, RegionShape::Cut,
+                          {QPoint(hole.x - 4, hole.y - 4), QPoint(hole.x + hole.width + 4, hole.y + hole.height + 4)}}};
+        const CorrelationResult in = measure(before, after, false, 1, region), out = measure(before, after, true, 1, region);
+        const auto beside = [](const CorrelationPoint &p) { return p.masked; };
+        const Scores a = score(in, beside), b = score(out, beside);
+        QVERIFY2(b.n > 20 && b.truth < a.truth / 3, said(a, b));
+        QCOMPARE(out.maskedPoints, in.maskedPoints);
+        for (int i = 0; i < in.points.size(); i++) {
+            QCOMPARE(out.points[i].masked, in.points[i].masked);
+            QVERIFY(std::abs(out.points[i].validShare + out.points[i].changedShare - in.points[i].validShare) < 1e-5f);
+        }
+    }
+
+    void where_too_little_is_left_the_point_keeps_its_answer_and_is_counted()
+    {
+        // A patch painted over altogether: nothing in it can be measured again.
+        const auto speckles = pattern(3);
+        const cv::Mat before = drawn(speckles, false, 1);
+        cv::Mat after = drawn(speckles, true, 2);
+        const cv::Rect patch(170, 140, 80, 80);
+        drawn(pattern(77), true, 5)(patch).copyTo(after(patch));
+        const CorrelationResult in = measure(before, after, false), out = measure(before, after, true);
+        QCOMPARE(out.converged, in.converged);
+        QVERIFY(out.changedTooMuch > 0);
+        QCOMPARE(changedPatternReport(out).size(), 2);
+        // and around it the points come right
+        const auto around = [&](const CorrelationPoint &p) {
+            return p.x > patch.x - 14 && p.x < patch.x + 94 && p.y > patch.y - 14 && p.y < patch.y + 94
+                   && !(p.x > patch.x - 4 && p.x < patch.x + 84 && p.y > patch.y - 4 && p.y < patch.y + 84);
+        };
+        const Scores a = score(in, around), b = score(out, around);
+        qInfo() << said(a, b).constData();
+        QVERIFY2(b.n >= 10 && b.truth < a.truth / 3, said(a, b));
+    }
+};
+
+} // namespace
+
+QTEST_GUILESS_MAIN(TestChangedPattern)
+#include "test_changed_pattern.moc"

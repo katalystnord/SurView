@@ -47,6 +47,8 @@ unstructured grid.
   direction, from how far the parts of a subset disagree; since 2026-12-26,
   and with two cameras in mm, section 2.1),
   `match_conditioning` (beta), `subset_clipped_share`, `measured_share`,
+  `changed_share` (the share of the subset left out because the pattern there had
+  changed; only where that was looked for, since 2026-12-28),
   and, only when strain was fitted, `strain_exx`, `strain_eyy`,
   `strain_exy` and `strain_expected_error` (one standard deviation of the
   least certain of the three, from the expected error of the movements the fit
@@ -54,7 +56,7 @@ unstructured grid.
 - **Field data**: one string array per statement (`producer`, `engine`,
   `coordinate_frame`, `reference_image` and its `_sha256`, the same for
   the target, `correlation`, `region_of_interest`, `strain`,
-  `spatial_resolution`, `reliability`, `masking`, `session_alignment`,
+  `spatial_resolution`, `reliability`, `masking`, `changed_pattern` (where looked for), `session_alignment`,
   `result`). Each is a sentence for a person.
 
 Three gaps stop a program from comparing against it: the settings a

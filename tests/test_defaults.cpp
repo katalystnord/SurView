@@ -37,6 +37,7 @@ RunDefaults lopsided()
     s.convergence = 0.0007;
     s.maskAtCuts = false;
     s.minValidShare = 0.37;
+    s.leaveOutChanged = false;
     s.separateSessions = true;   // negative-checked: key not written, red
     s.perspective = true;
     s.tiltAutomatic = false;
@@ -110,6 +111,7 @@ void TestDefaults::saved_defaults_are_read_back_exactly()
     QCOMPARE(s.convergence, 0.0007);
     QCOMPARE(s.maskAtCuts, false);
     QCOMPARE(s.minValidShare, 0.37);
+    QCOMPARE(s.leaveOutChanged, false);
     QCOMPARE(s.separateSessions, true);
     QCOMPARE(s.perspective, true);
     QCOMPARE(s.tiltAutomatic, false);

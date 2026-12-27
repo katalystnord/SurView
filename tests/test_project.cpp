@@ -77,6 +77,7 @@ Project sampleProject(const QString &dir)
     project.settings.separateSessions = true;
     project.settings.perspective = true;
     project.settings.tiltAutomatic = false;
+    project.settings.leaveOutChanged = false;
 
     // Deliberately every field different from its default, so a field the
     // writer forgot cannot pass by coming back as the default it never left.
@@ -249,6 +250,7 @@ private slots:
     void ground_is_kept_from_a_surview_that_would_measure_it();
     void a_known_length_is_kept_from_a_surview_that_would_ignore_it();
     void a_tilted_camera_is_kept_from_a_surview_that_would_fit_a_similarity();
+    void a_project_from_before_changed_patterns_were_left_out_measures_as_it_did();
     void a_project_from_before_tilts_were_looked_for_measures_as_it_did();
 
 #ifndef Q_OS_WIN
@@ -689,6 +691,33 @@ void TestProject::a_tilted_camera_is_kept_from_a_surview_that_would_fit_a_simila
     const QJsonObject root = QJsonDocument::fromJson(written.readAll()).object();
     QVERIFY2(root[QStringLiteral("version")].toInt() >= 5,
              "a SurView that fits only a similarity would open this file");
+}
+
+void TestProject::a_project_from_before_changed_patterns_were_left_out_measures_as_it_did()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("worn.svproj"));
+    Project project = sampleProject(dir.path());
+    project.otherViews.clear();
+    project.calibrationPath.clear();
+    project.settings.leaveOutChanged = true;
+    QVERIFY(saveProject(path, project).isEmpty());
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+    file.close();
+    // A SurView that would keep the worn places in refuses the file.
+    QCOMPARE(root[QStringLiteral("version")].toInt(), 12);
+    QVERIFY(loadProject(path).project.settings.leaveOutChanged);
+
+    QJsonObject settings = root[QStringLiteral("settings")].toObject();
+    settings.remove(QStringLiteral("leaveOutChanged"));
+    root[QStringLiteral("settings")] = settings;
+    root[QStringLiteral("version")] = 5;
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QJsonDocument(root).toJson());
+    file.close();
+    QVERIFY(!loadProject(path).project.settings.leaveOutChanged);
 }
 
 void TestProject::a_project_from_before_tilts_were_looked_for_measures_as_it_did()

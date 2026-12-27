@@ -526,6 +526,7 @@ void TestSequenceRunner::after_a_re_anchor_the_cuts_are_carried_with_the_specime
     roi.shapes << specimen << hole;
 
     CorrelationSettings settings = coarseSettings();
+    settings.leaveOutChanged = false;   // which finds a hole by itself
     settings.gridStep = 8;
     settings.maxIterations = 20;
     const QStringList targets = holeSequence();

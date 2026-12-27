@@ -2,6 +2,7 @@
 #include "core/Correlation.h"
 #include "core/Clipping.h"
 #include "core/CodeMarkers.h"
+#include "core/ChangedPattern.h"
 #include "core/MatchError.h"
 #include "core/StrainError.h"
 #include "core/RoiDetect.h"
@@ -25,6 +26,32 @@
 using namespace opencorr;
 
 namespace {
+
+// Every pixel that still shows what it did and that no cut removes. Pulled back here, since
+// the two are pulled back differently: the mask made of it needs no more.
+class StillThePattern : public Shape2D
+{
+public:
+    StillThePattern(const ChangedPixels &found, const ValidPixelMask2D *cuts) : m_found(found), m_cuts(cuts) {}
+    bool contains(int x, int y) const override
+    {
+        if (m_cuts && !m_cuts->isValid(x, y))
+            return false;
+        for (int b = std::max(0, y - kChangedPullIn); b <= std::min(getMaxY(), y + kChangedPullIn); b++)
+            for (int a = std::max(0, x - kChangedPullIn); a <= std::min(getMaxX(), x + kChangedPullIn); a++)
+                if (m_found.at(b, a))
+                    return false;
+        return true;
+    }
+    int getMinX() const override { return 0; }
+    int getMinY() const override { return 0; }
+    int getMaxX() const override { return int(m_found.at.cols()) - 1; }
+    int getMaxY() const override { return int(m_found.at.rows()) - 1; }
+
+private:
+    const ChangedPixels &m_found;
+    const ValidPixelMask2D *m_cuts;
+};
 
 // Build the solver the settings ask for. Returned as the DIC base so the
 // chunked loop below does not care which one it got.
@@ -850,6 +877,66 @@ void CorrelationRunner::run()
                                           m_settings.recovery).size());
         }
 
+        // --- where the pattern itself changed ---------------------------------
+        // Everything so far took the pattern for the same one, moved. What came off
+        // or was added pulls at every subset that reaches it, so it is looked for
+        // with the answers there are, and those subsets measured again without it.
+        // The new answers lie better and show more of it, hence the rounds.
+        std::unique_ptr<ValidPixelMask2D> unchanged;
+        std::vector<char> withoutChanged(size_t(total), 0);
+        if (m_settings.leaveOutChanged && !m_cancelled) {
+            result.changeLookedFor = true;
+            BicubicBspline moved(tar_img);
+            moved.prepare();
+            int before = 0;
+            for (int round = 0; round < kChangedRounds && !m_cancelled; round++) {
+                const ValidPixelMask2D *known = unchanged ? unchanged.get() : mask.get();
+                const ChangedPixels found = changedPixels(ref_img.eg_mat, moved, queue, radius,
+                                                          m_settings.shapeOrder, known, threads);
+                if (found.changed == before)
+                    break;
+                before = found.changed;
+                result.changedPattern = found.judged > 0 ? double(found.changed) / found.judged : 0.0;
+                unchanged = std::make_unique<ValidPixelMask2D>(
+                    StillThePattern(found, mask.get()), ref_img.width, ref_img.height, 0);
+                solver->setValidPixels(unchanged.get(), minValidShare);
+
+                std::vector<int> which;
+                for (int i = 0; i < total; i++) {
+                    const POI2D &poi = queue[size_t(i)];
+                    const int x = qRound(poi.x), y = qRound(poi.y);
+                    const int whole = mask ? mask->validCount(x, y, radius, radius) : (2 * radius + 1) * (2 * radius + 1);
+                    if (!isFailureStatus(poi.result.zncc) && unchanged->validCount(x, y, radius, radius) < whole)
+                        which.push_back(i);
+                }
+                const int count = int(which.size());
+                const QString stageName = tr("leaving out what changed");
+                for (int start = 0; start < count && !m_cancelled; start += m_chunkPoints) {
+                    const int end = std::min(count, start + m_chunkPoints);
+                    std::vector<POI2D> chunk;
+                    for (int k = start; k < end; k++)
+                        chunk.push_back(queue[size_t(which[size_t(k)])]);
+                    solver->compute(chunk);
+                    for (int k = start; k < end; k++) {
+                        // With too little left, or no answer, the point keeps the one it had.
+                        const int i = which[size_t(k)];
+                        const POI2D &again = chunk[size_t(k - start)];
+                        withoutChanged[size_t(i)] = !isFailureStatus(again.result.zncc) && again.result.zncc > 0.f;
+                        if (withoutChanged[size_t(i)])
+                            queue[size_t(i)] = again;
+                    }
+                    emit progress(end, count, stageName);
+                }
+                result.changedTooMuch = 0;
+                for (int i : which)
+                    result.changedTooMuch += !withoutChanged[size_t(i)];
+            }
+            solver->setValidPixels(mask.get(), minValidShare);
+            if (m_cancelled)
+                result.cancelled = true;
+        }
+        const auto maskOf = [&](int i) { return withoutChanged[size_t(i)] ? unchanged.get() : mask.get(); };
+
         // --- how far each point can be trusted --------------------------------
         // Always run, with no setting to turn it off: under tenet 9 the account
         // of how far a measurement can be trusted is not an optional extra, and
@@ -862,6 +949,14 @@ void CorrelationRunner::run()
             reliability.setImages(ref_img, tar_img);
             reliability.setValidPixels(mask.get(), minValidShare);
             reliability.prepare();
+            // Another for the points measured without what changed: it holds one mask.
+            std::unique_ptr<Uncertainty2D> onTheRest;
+            if (unchanged) {
+                onTheRest = std::make_unique<Uncertainty2D>(radius, radius, threads);
+                onTheRest->setImages(ref_img, tar_img);
+                onTheRest->setValidPixels(unchanged.get(), minValidShare);
+                onTheRest->prepare();
+            }
 
             BicubicBspline moved(tar_img);
             moved.prepare();
@@ -880,10 +975,10 @@ void CorrelationRunner::run()
 #pragma omp parallel for num_threads(threads)
                 for (int i = start; i < start + count; i++) {
                     POI2D &poi = queue[size_t(i)];
-                    reliability.compute(&poi);
+                    (withoutChanged[size_t(i)] ? *onTheRest : reliability).compute(&poi);
                     if (!isFailureStatus(poi.result.zncc)) {
                         errors[size_t(i)] = float(matchError(ref_img.eg_mat, moved, poi, radius,
-                                                             m_settings.shapeOrder, mask.get()));
+                                                             m_settings.shapeOrder, maskOf(i)));
                     }
                 }
                 emit progress(start + count, total, stageName);
@@ -1044,6 +1139,11 @@ void CorrelationRunner::run()
                 point.validShare = mask->validShare(qRound(poi.x), qRound(poi.y), radius, radius);
                 point.masked = point.validShare < 1.f;
             }
+            if (withoutChanged[size_t(i)]) {
+                const float kept = unchanged->validShare(qRound(poi.x), qRound(poi.y), radius, radius);
+                point.changedShare = point.validShare - kept;
+                point.validShare = kept;
+            }
 
             if (i >= solvedUpTo) {
                 // Stopped before the solver reached this point. Counted and
@@ -1063,6 +1163,8 @@ void CorrelationRunner::run()
                     result.converged++;
                     if (point.masked)
                         result.maskedPoints++;
+                    if (point.changedShare > 0.f)
+                        result.changedPoints++;
                     if (point.clippedShareMeasured
                         && double(point.clippedShare) > kMostlyClipped)
                         result.mostlyClipped++;

@@ -490,6 +490,7 @@ private slots:
         };
         Project project;
         project.referencePath = m_left.at(0);
+        project.settings.leaveOutChanged = false;   // a reason of its own
         QCOMPARE(version(project), 5);
         project.otherViews = {{m_right.at(0), {}}};
         QCOMPARE(version(project), 6);

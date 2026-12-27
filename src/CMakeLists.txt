@@ -109,6 +109,8 @@ add_library(surview_core STATIC
     core/SpatialResolution.cpp
     core/SpatialResolution.h
     core/Clipping.cpp
+    core/ChangedPattern.cpp
+    core/ChangedPattern.h
     core/MatchError.cpp
     core/MatchError.h
     core/Clipping.h

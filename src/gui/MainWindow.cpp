@@ -857,6 +857,7 @@ void MainWindow::applySettings(const CorrelationSettings &settings,
     m_maxIterations->setValue(settings.maxIterations);
     m_convergence->setValue(settings.convergence);
     m_maskAtCuts->setChecked(settings.maskAtCuts);
+    m_leaveOutChanged->setChecked(settings.leaveOutChanged);
     m_minValidShare->setValue(qRound(settings.minValidShare * 100.0));
 
     m_strainEnabled->setChecked(settings.strainEnabled);
@@ -1495,6 +1496,16 @@ QWidget *MainWindow::createAnalysisPanel()
     m_maskingNote = new NoteLabel;
     m_maskingNote->setStyleSheet(QStringLiteral("color: #55616d; font-size: 11px;"));
     form->addRow(QString(), m_maskingNote);
+
+    m_leaveOutChanged = new QCheckBox(leaveOutChangedLabel());
+    m_leaveOutChanged->setChecked(CorrelationSettings().leaveOutChanged);
+    form->addRow(QString(), m_leaveOutChanged);
+    m_leaveOutChangedNote = new NoteLabel;
+    m_leaveOutChangedNote->setStyleSheet(QStringLiteral("color: #55616d; font-size: 11px;"));
+    m_leaveOutChangedNote->setText(leaveOutChangedNote(m_leaveOutChanged->isChecked()));
+    form->addRow(QString(), m_leaveOutChangedNote);
+    connect(m_leaveOutChanged, &QCheckBox::toggled, this,
+            [this](bool on) { m_leaveOutChangedNote->setText(leaveOutChangedNote(on)); });
 
     connect(m_maskAtCuts, &QCheckBox::toggled, this, &MainWindow::updateMaskingNote);
     connect(m_maskAtCuts, &QCheckBox::toggled, this, &MainWindow::updateSectionSummaries);
@@ -3296,6 +3307,7 @@ void MainWindow::updateCameras()
     m_twoCameraSettingsNote->setVisible(inSpace());
     m_solver->setEnabled(!inSpace());
     m_shape->setEnabled(!inSpace());
+    m_leaveOutChanged->setEnabled(!inSpace());
     updateReferenceUpdateControls();
     updateRecoveryControls();
     updateSectionSummaries();
@@ -3587,6 +3599,7 @@ CorrelationSettings MainWindow::currentSettings() const
     settings.convergence = m_convergence->value();
     settings.maskAtCuts = m_maskAtCuts->isChecked();
     settings.minValidShare = m_minValidShare->value() / 100.0;
+    settings.leaveOutChanged = m_leaveOutChanged->isChecked();
     settings.separateSessions = m_separateSessions && m_separateSessions->isChecked();
     settings.perspective = m_perspective && m_perspective->isChecked();
     settings.tiltAutomatic = !m_tiltAutomatic || m_tiltAutomatic->isChecked();
@@ -4885,7 +4898,7 @@ void MainWindow::logFrameResult(int frame, const CorrelationResult &result)
 
     // Whether subsets beside a cut were left out, and what that cost; or, with
     // masking off, how many points correlated over a cut (core/Masking.h).
-    for (const QString &line : maskingReport(result))
+    for (const QString &line : maskingReport(result) + changedPatternReport(result))
         log(QStringLiteral("  ") + line);
 
     for (const QString &line : twoCameraReport(result))

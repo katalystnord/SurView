@@ -19,6 +19,21 @@ the measured field, the stated answer and the difference between them side by
 side on one shared colour scale.
 
 
+## A creep test of half a year, simulated (2026-12-28)
+
+`surview_creep OUTDIR` draws a strip under a weight beside a still frame, on ten days of half a year, and
+measures it. A camera moved or tilted, other light and another focus leave the average strain within 40
+microstrain. A worn pattern did not: 365 off at 60 days with 3 per cent of the speckles lost. With the changed
+places left out (on by default, one camera):
+
+| off by, at the last day, 10 per cent lost | before | after |
+|---|---|---|
+| points | 0.119 px | 0.013 px |
+| strain of single points | 3670 microstrain | 365 |
+| average strain | 204 microstrain | 46 |
+
+Next: the same with two cameras and in scans. Not simulated: a pattern that fades or yellows evenly.
+
 ## Restructuring the engine: done, but for the graphics card (2026-12-26)
 
 Six steps, each a commit of its own on the fork that gave the old answers. What every solver

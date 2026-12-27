@@ -31,6 +31,14 @@ QString maskingPanelNote(const CorrelationSettings &settings, const RegionOfInte
 // The run report's lines about masking; empty when there was nothing to say.
 QStringList maskingReport(const CorrelationResult &result);
 
+// Leaving out where the pattern itself changed (CorrelationSettings::leaveOutChanged): the
+// switch, the note under it, what the report says and what the files say. The last two are
+// empty where it was not looked for.
+QString leaveOutChangedLabel();
+QString leaveOutChangedNote(bool on);
+QStringList changedPatternReport(const CorrelationResult &result);
+QString changedPatternStatement(const CorrelationResult &result);
+
 // What the exported files say about masking, in one sentence: whether it was
 // applied, with what pull-in and floor, and that the outer edge was not masked.
 QString maskingStatement(const CorrelationResult &result);

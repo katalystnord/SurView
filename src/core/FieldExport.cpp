@@ -345,6 +345,7 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     auto conditioning = namedArray("match_conditioning", 1, count);
     auto clipped = namedArray("subset_clipped_share", 1, count);
     auto measuredShare = namedArray("measured_share", 1, count);
+    auto changedShare = namedArray("changed_share", 1, count);
 
     const bool withStrain = result.strainRequested;
     auto exx = namedArray("strain_exx", 1, count);
@@ -397,6 +398,7 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
         // Of every point attempted: a point refused for too little ground beside
         // a cut is explained by it.
         measuredShare->SetTuple1(i, point.validShare);
+        changedShare->SetTuple1(i, point.changedShare);
 
         if (withStrain) {
             const bool fitted = point.strainFitted;
@@ -434,6 +436,8 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     grid->GetPointData()->AddArray(conditioning);
     grid->GetPointData()->AddArray(clipped);
     grid->GetPointData()->AddArray(measuredShare);
+    if (result.changeLookedFor)
+        grid->GetPointData()->AddArray(changedShare);
     if (twoCameras) {
         grid->GetPointData()->AddArray(sigma);
         grid->GetPointData()->AddArray(mismatch);
@@ -586,6 +590,8 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
               + (withStrain ? QLatin1Char(' ') + strainErrorStatement() : QString()));
 
     state(grid, "masking", maskingStatement(result));
+    if (result.changeLookedFor)
+        state(grid, "changed_pattern", changedPatternStatement(result));
     state(grid, "frame_time", frameTimeStatement(provenance));
     // The same names for both, since either can be known without the other.
     for (const auto &[image, force] : {std::pair("frame", provenance.force),
@@ -930,6 +936,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
     if (withStrain)
         csvNote(out, strainErrorStatement());
     csvNote(out, QObject::tr("masking: %1").arg(maskingStatement(result)));
+    if (result.changeLookedFor)
+        csvNote(out, QObject::tr("changed pattern: %1").arg(changedPatternStatement(result)));
     if (provenance.frame > 0)
         csvNote(out, QObject::tr("frame: %1").arg(provenance.frame));
     csvNote(out, QObject::tr("frame time: %1").arg(frameTimeStatement(provenance)));
@@ -963,6 +971,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                         QStringLiteral("match_conditioning"),
                         QStringLiteral("clipped_share"),
                         QStringLiteral("measured_share")};
+    if (result.changeLookedFor)
+        columns << QStringLiteral("changed_share");
     // Absent rather than present and empty when strain was never asked for. A
     // column of empty strain cells reads as a fit that failed everywhere, which
     // is a far more alarming statement than "not attempted" -- the same
@@ -1010,6 +1020,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
             << csvValue(point.conditioningMeasured, double(point.conditioning))
             << csvValue(point.clippedShareMeasured, double(point.clippedShare))
             << csvValue(true, double(point.validShare));
+        if (result.changeLookedFor)
+            row << csvValue(true, double(point.changedShare));
 
         if (withStrain) {
             row << csvValue(point.strainFitted, double(point.exx))

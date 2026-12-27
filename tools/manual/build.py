@@ -1353,9 +1353,21 @@ part3_body = """
     Where the pattern itself changed, they do not cancel. Paint flakes off, a stain
     spreads, metal corrodes, a surface yellows under months of light. In simulated photographs with one
     speckle in twenty replaced, points were 0.085 pixels off on average. Their noise floor
-    still said 0.005, and the expected error said 0.12. For a creep test that runs for months
-    this is the number to watch. When it is four times the noise floor or more, the run
-    report says so.
+    still said 0.005, and the expected error said 0.12. When it is four times the noise floor
+    or more, the run report says so.
+  </p>
+  <p>
+    <strong>Leave out where the pattern changed</strong>, in the Correlation section of the
+    Analysis panel, does something about it. It is on unless you switch it off. Once the points are measured, SurView looks
+    for places that no longer show what they did, and measures the subsets that reach them again
+    without those places. In the same photographs the points then came within 0.008 pixels.
+    In a simulated creep test of half a year, where a tenth of the speckles was lost in the
+    end, the strain of single points was off by 0.0004 where it had been 0.004.
+    The report says how much had changed, and both exported files give each point's share as
+    <code>changed_share</code>. Where nothing changed, the answers are the same to the last digit.
+    A point with less than the least share of its subset left keeps its first answer, and its
+    expected error tells you how far to trust it. It works with one camera and photographs, not yet with
+    two cameras.
   </p>
   <p>
     It has limits too. It does not see out-of-plane motion or a lens that bends the
@@ -3369,6 +3381,7 @@ appendix_body = """
       <tr><td>Turn the recovery pass on and adjust it</td><td><strong>Analysis</strong> panel, "Points that failed" group</td></tr>
       <tr><td>Choose the settings a new project starts from</td><td>File menu: <strong>Settings</strong></td></tr>
       <tr><td>Leave cuts out of the subsets beside them, and the least share kept</td><td>Analysis panel, <strong>Correlation</strong> section</td></tr>
+      <tr><td>Leave out where paint came off or a stain appeared</td><td>Analysis panel, <strong>Correlation</strong> section</td></tr>
       <tr><td>Start or stop measuring</td><td>Toolbar: <strong>Run Correlation</strong>, <strong>Stop</strong></td></tr>
       <tr><td>Read a value at one point of the field</td><td><strong>Point</strong> panel; hover the field, click to pin</td></tr>
       <tr><td>Switch between displacement, strain, and reliability channels</td><td>The "Showing" selector above the field</td></tr>

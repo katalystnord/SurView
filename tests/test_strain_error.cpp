@@ -41,6 +41,7 @@ class TestStrainError : public QObject
         cv::imwrite(a.toStdString(), before);
         cv::imwrite(b.toStdString(), after);
         CorrelationSettings s;
+        s.leaveOutChanged = false;   // what it says of a pattern that is not left out
         s.solver = CorrelationSettings::ICGN;
         s.shapeOrder = order;
         s.subsetRadius = 12;

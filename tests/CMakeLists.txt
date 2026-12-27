@@ -47,6 +47,7 @@ set(SURVIEW_UNIT_TESTS
     test_grid_margin
     test_strain_measure
     test_uncertainty_measure
+    test_changed_pattern
     test_match_error
     test_strain_error
     test_point_readout
@@ -222,3 +223,5 @@ add_executable(surview_measure ${CMAKE_SOURCE_DIR}/tools/measure/surview_measure
 target_link_libraries(surview_measure PRIVATE surview_core)
 add_executable(surview_measure_volume ${CMAKE_SOURCE_DIR}/tools/measure/surview_measure_volume.cpp)
 target_link_libraries(surview_measure_volume PRIVATE surview_core)
+add_executable(surview_creep ${CMAKE_SOURCE_DIR}/tools/measure/surview_creep.cpp)
+target_link_libraries(surview_creep PRIVATE surview_core ${OpenCV_LIBS})

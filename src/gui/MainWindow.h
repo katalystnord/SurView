@@ -473,6 +473,8 @@ private:
     QCheckBox *m_maskAtCuts = nullptr;
     QSpinBox *m_minValidShare = nullptr;
     NoteLabel *m_maskingNote = nullptr;
+    QCheckBox *m_leaveOutChanged = nullptr;
+    NoteLabel *m_leaveOutChangedNote = nullptr;
 
     QCheckBox *m_strainEnabled = nullptr;
     QDoubleSpinBox *m_strainRadius = nullptr;

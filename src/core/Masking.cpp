@@ -19,6 +19,12 @@ QString carriedSentence()
                        "the movement measured around them.");
 }
 
+QString wholeElsewhere(const CorrelationResult &result)
+{
+    return result.changedPoints > 0 ? QObject::tr("measured_share is below 1 only where the pattern changed.")
+                                    : QObject::tr("measured_share is 1 at every point.");
+}
+
 }  // namespace
 
 QString maskAtCutsLabel()
@@ -58,6 +64,46 @@ QString maskingPanelNote(const CorrelationSettings &settings, const RegionOfInte
                        "clear is refused. Each point's share is in its readout.")
         .arg(kMaskPullIn)
         .arg(percent(settings.minValidShare));
+}
+
+QString leaveOutChangedLabel()
+{
+    return QObject::tr("Leave out where the pattern changed");
+}
+
+QString leaveOutChangedNote(bool on)
+{
+    return on ? QObject::tr("Paint that came off, a stain or a scratch pulls at every subset that reaches it. "
+                            "Such places are found once the points are measured, and those subsets measured "
+                            "again without them. Where nothing changed, nothing is done.")
+              : QObject::tr("Off: a subset keeps every pixel, also where paint came off or a stain appeared.");
+}
+
+QStringList changedPatternReport(const CorrelationResult &result)
+{
+    if (!result.changeLookedFor || result.changedPattern <= 0.0)
+        return {};
+    QStringList lines;
+    lines << QObject::tr("The pattern itself had changed on %1 % of what was measured. %2 point(s) were measured "
+                         "without those places.")
+                 .arg(QString::number(100.0 * result.changedPattern, 'g', 2))
+                 .arg(result.changedPoints);
+    if (result.changedTooMuch > 0) {
+        lines << QObject::tr("At %1 point(s) too little of the pattern was left for that. They keep the answer from "
+                             "the whole subset: see their expected error.")
+                     .arg(result.changedTooMuch);
+    }
+    return lines;
+}
+
+QString changedPatternStatement(const CorrelationResult &result)
+{
+    if (!result.changeLookedFor)
+        return {};
+    if (result.changedPattern <= 0.0)
+        return QObject::tr("looked for, and found nowhere.");
+    return changedPatternReport(result).join(QLatin1Char(' '))
+           + QLatin1Char(' ') + QObject::tr("changed_share is the share, 0 to 1, of each point's subset left out for it.");
 }
 
 QStringList maskingReport(const CorrelationResult &result)
@@ -123,12 +169,11 @@ QString maskingStatement(const CorrelationResult &result)
     }
     if (!result.maskingNote.isEmpty())
         return result.maskingNote + QLatin1Char(' ')
-               + QObject::tr("measured_share is 1 at every point.");
+               + wholeElsewhere(result);
     if (result.subsetsReachingAHole > 0) {
         return QObject::tr("subsets beside a cut were NOT masked: %1 measured "
-                           "point(s) correlated over a cut. measured_share is 1 at "
-                           "every point.")
-            .arg(result.subsetsReachingAHole);
+                           "point(s) correlated over a cut. ")
+            .arg(result.subsetsReachingAHole) + wholeElsewhere(result);
     }
-    return QObject::tr("no subset reached a cut. measured_share is 1 at every point.");
+    return QObject::tr("no subset reached a cut. ") + wholeElsewhere(result);
 }

@@ -214,6 +214,7 @@ private slots:
     void every_attempted_point_gets_a_row();
     void the_clipped_share_is_written_for_every_point_attempted();
     void the_share_each_point_was_measured_on_is_written_for_every_point_attempted();
+    void what_was_left_out_because_the_pattern_changed_is_a_column_only_where_it_was_looked_for();
     void the_columns_name_themselves_and_their_units();
     void a_measured_point_carries_its_measurement();
 
@@ -302,6 +303,31 @@ void TestFieldCsv::the_share_each_point_was_measured_on_is_written_for_every_poi
     QVERIFY2(text.contains(QStringLiteral("measured_share is the share"))
                  && text.contains(QStringLiteral("30 %")),
              "the file does not say what measured_share is, or under what floor");
+}
+
+void TestFieldCsv::what_was_left_out_because_the_pattern_changed_is_a_column_only_where_it_was_looked_for()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("field.csv"));
+    CorrelationResult result = plainResult();
+    QVERIFY(writeFieldCsv(path, result, plainProvenance()).isEmpty());
+    QVERIFY(!contentsOf(path).contains(QStringLiteral("changed_share")) && !contentsOf(path).contains(QStringLiteral("changed pattern")));
+
+    result.changeLookedFor = true;
+    QVERIFY(writeFieldCsv(path, result, plainProvenance()).isEmpty());
+    QCOMPARE(cell(contentsOf(path), 0, QStringLiteral("changed_share")).toDouble(), 0.0);
+    QVERIFY(contentsOf(path).contains(QStringLiteral("found nowhere")));
+
+    result.changedPattern = 0.042;
+    result.changedPoints = 1;
+    result.points[0].changedShare = 0.25f;
+    result.points[0].validShare = 0.75f;
+    QVERIFY(writeFieldCsv(path, result, plainProvenance()).isEmpty());
+    const QString text = contentsOf(path);
+    QCOMPARE(cell(text, 0, QStringLiteral("changed_share")).toDouble(), 0.25);
+    QCOMPARE(cell(text, 0, QStringLiteral("measured_share")).toDouble(), 0.75);
+    QVERIFY2(text.contains(QStringLiteral("4.2 %")) && !text.contains(QStringLiteral("measured_share is 1 at every point")),
+             qPrintable(text));
 }
 
 void TestFieldCsv::the_columns_name_themselves_and_their_units()

@@ -53,7 +53,10 @@ constexpr const char *kMagic = "SurView DIC project";
 //
 // 10 since 2026-12-27, and only for one camera with more than one SIDE: a version 9 SurView would open the first alone.
 // 11 since 2026-12-27, and only where one mark of several is the specimen: version 10 would take all of them.
-constexpr int kVersion = 11;
+// 12 since 2026-12-28, and only for one camera that leaves out where the pattern changed: an older
+// SurView would measure worn places as they are.
+constexpr int kVersion = 12;
+constexpr int kVersionMark = 11;
 constexpr int kVersionSides = 10;
 constexpr int kVersionCarried = 9;
 constexpr int kVersionMaterial = 8;     // a scan's specimen marked
@@ -370,8 +373,10 @@ QString saveProject(const QString &path, const Project &project)
     QJsonObject root;
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
-    root[QStringLiteral("version")] = project.volumes.settings.material.rule == VolumeMaterial::Rule::File
-                                                 && project.volumes.settings.material.mark != 0 ? kVersion
+    root[QStringLiteral("version")] = oneCamera && !project.carried && !project.referencePath.isEmpty() && project.settings.leaveOutChanged
+            ? kVersion
+        : project.volumes.settings.material.rule == VolumeMaterial::Rule::File
+                                                 && project.volumes.settings.material.mark != 0 ? kVersionMark
         : project.carried && !project.otherSides.isEmpty() ? kVersionSides
         : project.carried ? kVersionCarried
         : project.volumes.settings.material.isChosen() ? kVersionMaterial
@@ -638,6 +643,9 @@ ProjectLoad loadProject(const QString &path)
 
     out.project.settings =
         correlationSettingsFromJson(root[QStringLiteral("settings")].toObject());
+    // ⚑ A file from before it existed was measured without, and must measure so again.
+    if (!root[QStringLiteral("settings")].toObject().contains(QStringLiteral("leaveOutChanged")))
+        out.project.settings.leaveOutChanged = false;
     out.project.referenceUpdate =
         referencePolicyFromJson(root[QStringLiteral("referenceUpdate")].toObject());
 
