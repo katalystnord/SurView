@@ -4470,7 +4470,8 @@ void MainWindow::runCorrelation()
         job.states << m_states.first().paths();
         for (int state : around.order)
             job.states << m_states.at(state).paths();
-        job.referencePhoto = around.referencePhoto;
+        job.sides.resize(1);
+        job.sides.first().referencePhoto = around.referencePhoto;
     }
     m_runner = carried ? new CarriedRunner(settings, m_roi, job, QSize(m_referenceRecord.width, m_referenceRecord.height))
                : two ? new StereoRunner(settings, m_roi, m_cameras, m_referenceRecord.filePath,

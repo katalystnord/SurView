@@ -56,9 +56,8 @@ struct Place
 };
 
 // `side` and `up` in degrees around the scene's middle.
-inline Place place(double side, double up, double away = 430)
+inline Place place(double side, double up, double away = 430, const cv::Vec3d &middle = {8, 0, 430})
 {
-    const cv::Vec3d middle(8, 0, 430);
     const double a = side * CV_PI / 180, b = up * CV_PI / 180;
     const cv::Vec3d stood = middle + away * cv::Vec3d(std::sin(a) * std::cos(b), std::sin(b), -std::cos(a) * std::cos(b));
     const cv::Vec3d z = cv::normalize(middle - stood), x = cv::normalize(cv::Vec3d(0, 1, 0).cross(z)), y = z.cross(x);
@@ -84,6 +83,15 @@ struct Scene
     // Of the board: a place on it is at boardTurn * place + boardAt.
     cv::Matx33d boardTurn;
     cv::Vec3d boardAt{14, -26, 432};
+    // mm. Where given, a whole column this high to either side, seen from all round: what is nearer hides what is
+    // behind it, and the back of the board and of a marker shows nothing.
+    double halfHeight = 0.0;
+
+    // Half as wide as the specimen is, around its near side, mm.
+    bool onSpecimen(const cv::Point2d &on) const
+    {
+        return halfHeight > 0 ? std::fabs(on.y) < halfHeight : std::fabs(on.x) < 36 && std::fabs(on.y) < 62;
+    }
 
     Scene()
     {
@@ -114,15 +122,14 @@ struct Studio
         return out;
     }
 
-    // Half as wide as the specimen is, around its near side, mm.
-    static bool onSpecimen(const cv::Point2d &on) { return std::fabs(on.x) < 36 && std::fabs(on.y) < 62; }
-
     cv::Mat photograph(const Scene &scene, const Place &from, int seed, double noise = 1.5) const
     {
         cv::Mat specimenAt(rays.size(), CV_32FC2), boardAt(rays.size(), CV_32FC2);
         const cv::Matx33d back = from.turn.t(), toBoard = scene.boardTurn.t();
         const cv::Vec3d stood = -(back * from.shift), stoodB = toBoard * (stood - scene.boardAt);
         const double spacing = board().spacing;
+        const bool round = scene.halfHeight > 0;
+        cv::Mat deep(rays.size(), CV_32F, cv::Scalar(1e9));     // along the ray, to what is nearest
         cv::parallel_for_(cv::Range(0, rays.rows), [&](const cv::Range &rows) {
             for (int y = rows.start; y < rows.end; y++)
                 for (int x = 0; x < rays.cols; x++) {
@@ -131,12 +138,16 @@ struct Studio
                     cv::Vec3d at;
                     cv::Point2d on;
                     cv::Point2f p(-1e6f, -1e6f), b(-1e6f, -1e6f);
-                    if (scene.specimen.hit(stood, along, at, on) && onSpecimen(on))
+                    if (scene.specimen.hit(stood, along, at, on) && scene.onSpecimen(on)) {
                         p = {float(on.x * stereo_photos::kPxPerMm + pattern.cols / 2.0 - 0.5),
                              float(on.y * stereo_photos::kPxPerMm + pattern.rows / 2.0 - 0.5)};
+                        deep.at<float>(y, x) = float((at - stood).dot(along) / along.dot(along));
+                    }
                     const cv::Vec3d alongB = toBoard * along;
                     const cv::Vec3d there = stoodB - stoodB[2] / alongB[2] * alongB;
                     b = {float((there[0] + spacing) * kDotPxPerMm - 0.5), float((there[1] + spacing) * kDotPxPerMm - 0.5)};
+                    if (round && stoodB[2] > 0)
+                        b = {-1e6f, -1e6f};
                     specimenAt.at<cv::Point2f>(y, x) = p;
                     boardAt.at<cv::Point2f>(y, x) = b;
                 }
@@ -156,6 +167,8 @@ struct Studio
             const cv::Matx33d toMarker = turn.t();
             const cv::Vec3d stoodM = toMarker * (stood - m.at);
             const double px = 300 / m.side;
+            if (round && stoodM[2] > 0)
+                continue;
             cv::Mat where(rays.size(), CV_32FC2);
             cv::parallel_for_(cv::Range(0, rays.rows), [&](const cv::Range &rows) {
                 for (int y = rows.start; y < rows.end; y++)
@@ -164,10 +177,15 @@ struct Studio
                         const cv::Vec3d along = toMarker * (back * cv::Vec3d(ray[0], ray[1], 1));
                         const cv::Vec3d there = stoodM - stoodM[2] / along[2] * along;
                         where.at<cv::Point2f>(y, x) = {float(there[0] * px + 199.5), float(there[1] * px + 199.5)};
+                        const double far = -stoodM[2] / along[2];
+                        if (round && (far <= 0 || far > deep.at<float>(y, x)))
+                            where.at<cv::Point2f>(y, x) = {-1e6f, -1e6f};
                     }
             });
             cv::remap(drawing, on, where, cv::noArray(), cv::INTER_LINEAR, cv::BORDER_CONSTANT, 0);
             on.copyTo(under, on > 0);
+            if (round)
+                fine.setTo(0, on > 0);
         }
         under.copyTo(fine, fine == 0);
         fine.convertTo(fine, CV_32F, 170.0 / 255.0, 35.0);
@@ -189,7 +207,7 @@ struct Studio
         const cv::Matx33d back = from.turn.t();
         cv::Point2d on;
         cv::Vec3d at;
-        if (!before.specimen.hit(-(back * from.shift), back * cv::Vec3d(ray[0], ray[1], 1), at, on) || !onSpecimen(on))
+        if (!before.specimen.hit(-(back * from.shift), back * cv::Vec3d(ray[0], ray[1], 1), at, on) || !before.onSpecimen(on))
             return false;
         // Against the board, which is what everything is measured against.
         const cv::Vec3d now = after.specimen.where(on);

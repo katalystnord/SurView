@@ -20,6 +20,8 @@ using namespace pattern_search;
 namespace {
 
 constexpr double kAgreeing = 0.3;       // px; up to here photographs agree, whatever is usual
+constexpr double kCorner = 0.05;        // px, how surely a corner of a code marker is read
+constexpr double kFacing = 0.17;        // cosine of 80 degrees: a camera turned farther sees another side
 
 // What one photograph shows of the points, once it has been searched.
 struct Seen
@@ -32,138 +34,46 @@ struct Seen
 // A feature of the reference photograph, and the photographs of a state that show it.
 using Tracks = std::map<std::pair<float, float>, QVector<Sight>>;
 
-struct Measurer : PatternSearch
+// What is known of all photographs together.
+struct Common
 {
     const OneCameraJob &job;
     OneCameraResult &result;
-    std::function<bool(double)> goOn;
 
     QVector<int> photoOf;               // of a view, its place in result.photos
     QVector<QVector<int>> viewsOf;      // of a state
-    int referenceView = 0;
     QVector<BoardView> boards;
-    std::vector<Seen> seen;             // of a view
-    std::vector<float> sigma;           // of a point
-    QMap<int, QString> lost;            // a later state, and why it could not be measured
     ViewNetwork byBoard;                // before the specimen had a say in it
-    QVector<MarkerSight> markers;       // code markers, in every photograph with the board
-    QString family;                     // of the first of them; another family's numbers mean other markers
+    std::map<int, SiftFeatures2D> features;     // of a view, while its state is searched
     QSize size;
-
-    Measurer(const OneCameraJob &j, OneCameraResult &r, std::function<bool(double)> g) : job(j), result(r), goOn(std::move(g))
-    {
-        points = j.points;
-        settings = j.settings;
-        threads = solverThreadCount(QThread::idealThreadCount());
-        omp_set_num_threads(threads);
-    }
-
-    // A test over months must not be lost for one state that went wrong. Without the first there is nothing.
-    void lose(int state, const QString &why)
-    {
-        if (state == 0)
-            throw why;
-        lost[state] = why;
-    }
 
     static QString wrongSize() { return QObject::tr("The photographs are not all of one size. One camera with one setting takes them all."); }
 
-    // Where the board is in each photograph, and from that where the camera stood.
-    void findBoard(const Step &step)
+    QString path(int view) const { return result.photos.at(photoOf.at(view)).path; }
+    // The way the camera looked, in the board's frame.
+    Eigen::Vector3d looked(int view) const
     {
-        const CalibrationBoard &b = job.board;
-        CameraCalibrator finder(b.columns, b.rows, float(b.spacing), b.originRing.x(), b.originRing.y(),
-                                b.xRing.x() - b.originRing.x() + 1, b.yRing.y() - b.originRing.y() + 1);
-        const double scaleX = job.checkLengthX > 0 && b.checkLengthX > 0 ? job.checkLengthX / b.checkLengthX : 1.0;
-        const double scaleY = job.checkLengthY > 0 && b.checkLengthY > 0 ? job.checkLengthY / b.checkLengthY : 1.0;
-        QVector<std::array<double, 3>> dots;
-        for (int row = 0; row < b.rows; row++)
-            for (int column = 0; column < b.columns; column++)
-                dots.append({column * b.spacing * scaleX, row * b.spacing * scaleY, 0.0});
-
-        qsizetype all = 0, done = 0;
-        for (const QStringList &state : job.states)
-            all += state.size();
-        viewsOf.resize(job.states.size());
-        referenceView = -1;
-        for (int state = 0; state < job.states.size(); state++) {
-            for (int k = 0; k < job.states.at(state).size(); k++) {
-                OneCameraPhoto photo;
-                photo.state = state;
-                photo.path = job.states.at(state).at(k);
-                if (finder.addImage(photo.path.toStdString())) {
-                    BoardView view;
-                    const int last = finder.imageCount() - 1;
-                    for (int dot : finder.gridIndices(last))
-                        view.dots.append(dot);
-                    for (const cv::Point2f &at : finder.imagePoints(last))
-                        view.places.append(QPointF(at.x, at.y));
-                    photo.dots = int(view.dots.size());
-                    if (state == 0 && k == job.referencePhoto)
-                        referenceView = int(boards.size());
-                    viewsOf[state].append(int(boards.size()));
-                    readMarkers(photo.path, int(boards.size()));
-                    photoOf.append(int(result.photos.size()));
-                    boards.append(view);
-                } else {
-                    photo.problem = QString::fromStdString(finder.lastProblem());
-                    if (state == 0 && k == job.referencePhoto)
-                        throw QObject::tr("The board could not be read in the reference photograph: %1").arg(photo.problem);
-                }
-                result.photos.append(photo);
-                step(double(++done) / double(all));
-            }
-            if (viewsOf.at(state).size() < kLeastViews)
-                lose(state, QObject::tr("State %1 has %2 photographs the board could be read in. At least %3 are needed.")
-                                .arg(state + 1).arg(viewsOf.at(state).size()).arg(kLeastViews));
-        }
-        if (referenceView < 0)
-            throw QObject::tr("There is no reference photograph.");
-        size = left ? QSize(left->width, left->height) : QSize();
-        m_dots = dots;
-        solve({});
-        byBoard = result.network;
+        const ViewPlace &v = byBoard.views.at(view);
+        cv::Matx33d turn;
+        cv::Rodrigues(cv::Vec3d(v.turn[0], v.turn[1], v.turn[2]), turn);
+        return {turn(2, 0), turn(2, 1), turn(2, 2)};
     }
+};
 
-    void readMarkers(const QString &path, int view)
-    {
-        const CodeMarkers read = readCodeMarkers(path);
-        if (read.found.isEmpty() || (!family.isEmpty() && read.family != family))
-            return;
-        family = read.family;
-        for (const CodeMarker &m : read.found) {
-            if (!m.sharp)
-                continue;
-            MarkerSight s;
-            s.view = view;
-            s.marker = m.number;
-            std::copy(std::begin(m.corner), std::end(m.corner), std::begin(s.corner));
-            markers.append(s);
-        }
-    }
+// One reference photograph and its points.
+struct Side : PatternSearch
+{
+    Common &all;
+    OneCameraResult &result;
+    int referenceView = 0;
+    QVector<QVector<int>> viewsOf;      // of a state, those that look at this side
+    std::vector<Seen> seen;             // of a view
+    std::vector<float> sigma;           // of a point
+    std::vector<Known> depth;           // how deep the reference photograph has it, 1/z
+    QMap<int, QString> lost;            // a later state, and why it could not be measured
+    std::vector<std::vector<QVector<Sight>>> located;   // of a state, of a point: what places it
 
-    // A marker goes by the table only if it is neither on the board nor on what is measured.
-    bool besideBoth(const SpacePoint &p) const
-    {
-        const CalibrationBoard &b = job.board;
-        const double edge = 2 * b.spacing;
-        if (std::fabs(p.z) < 1.0 && p.x > -edge && p.y > -edge && p.x < (b.columns - 1) * b.spacing + edge
-            && p.y < (b.rows - 1) * b.spacing + edge)
-            return false;
-        const QPointF at = seenBy(byBoard, referenceView, p);
-        const double near = 3 * settings.subsetRadius;
-        for (const QPoint &q : points)
-            if (std::fabs(q.x() - at.x()) < near && std::fabs(q.y() - at.y()) < near)
-                return false;
-        return true;
-    }
-
-    void solve(const QVector<Sight> &sights)
-    {
-        result.network = solveViews(m_dots, size, boards, sights);
-        if (!result.network.problem.isEmpty())
-            throw result.network.problem;
-    }
+    explicit Side(Common &c) : all(c), result(c.result) {}
 
     // A place in the reference photograph's frame, given in the board's; and back.
     Eigen::Matrix3d referenceTurn() const
@@ -244,22 +154,23 @@ struct Measurer : PatternSearch
         return near;
     }
 
-    // Everything one state shows of the specimen. `depth` is how deep the reference photograph has it,
-    // 1/z about each point; empty for the reference state, which finds it first.
-    void searchState(int state, std::vector<Known> &depth, const Step &step)
+    // Everything one state shows of this side. The reference state comes first and finds how deep it is.
+    void searchState(int state, const Step &step)
     {
         const QVector<int> &views = viewsOf.at(state);
         const ViewNetwork &network = result.network;
         // One photograph at a time, and read again for the solving. ⚑ Finding features takes
         // hundreds of bytes a pixel while it runs: seven small photographs at once took 2 GB more.
-        const auto photograph = [&](int view) { return read(result.photos.at(photoOf.at(view)).path, size, wrongSize()); };
+        const auto photograph = [&](int view) { return read(all.path(view), all.size, Common::wrongSize()); };
         Tracks tracks;
         for (int k = 0; k < views.size(); k++) {
             if (views.at(k) == referenceView)
                 continue;
-            const SiftFeatures2D features = featuresOf(*photograph(views.at(k)));
+            auto found = all.features.find(views.at(k));
+            if (found == all.features.end())
+                found = all.features.emplace(views.at(k), featuresOf(*photograph(views.at(k)))).first;
             SIFT2D sift;
-            matchFeatures(leftFeatures, features, sift);
+            matchFeatures(leftFeatures, found->second, sift);
             for (size_t i = 0; i < sift.ref_matched_kp.size(); i++) {
                 const Point2D &a = sift.ref_matched_kp[i], &b = sift.tar_matched_kp[i];
                 tracks[{a.x, a.y}].append({views.at(k), 0, QPointF(b.x, b.y), 1.0});
@@ -412,13 +323,13 @@ struct Measurer : PatternSearch
     // its state do. Every match in it is perfect, and it would draw every point along and raise the
     // mismatch they are all judged by. So photographs are judged first, each as a whole: the few without
     // which the others agree are set aside, and named.
-    void setAsideStrangers(int state)
+    QVector<int> setAsideStrangers(int state)
     {
         const int every = std::max(1, int(points.size() / 200));
-        const QVector<int> all = viewsOf.at(state);
+        const QVector<int> whole = viewsOf.at(state);
         const double before = usualMismatch(state, every);
         double now = before;
-        while (now > kAgreeing && viewsOf.at(state).size() > std::max(kLeastViews, int(all.size() / 2 + 1))) {
+        while (now > kAgreeing && viewsOf.at(state).size() > std::max(kLeastViews, int(whole.size() / 2 + 1))) {
             const QVector<int> left = viewsOf.at(state);
             double best = 1e300;
             int worst = 0;
@@ -437,18 +348,14 @@ struct Measurer : PatternSearch
         }
         // Where that does not help, the photographs are all at fault, or the camera is.
         if (now > std::max(kAgreeing, before / 3)) {
-            viewsOf[state] = all;
-            return;
+            viewsOf[state] = whole;
+            return {};
         }
-        for (int view : all) {
-            if (viewsOf.at(state).contains(view))
-                continue;
-            if (view == referenceView)
-                throw QObject::tr("The reference photograph shows the specimen elsewhere than the others of its state do. "
-                                  "Choose another one.");
-            result.photos[photoOf.at(view)].problem =
-                QObject::tr("it shows the specimen elsewhere than the others of its state do; was something touched?");
-        }
+        QVector<int> strangers;
+        for (int view : whole)
+            if (!viewsOf.at(state).contains(view))
+                strangers.append(view);
+        return strangers;
     }
 
     // Takes out the photographs whose match is wrong, while enough others are left to say so.
@@ -557,72 +464,56 @@ struct Measurer : PatternSearch
         }
     }
 
-    void run()
+    // Tells every side the same photographs, a subset apart: closer ones say the same thing twice.
+    void addTies(int state, QVector<Sight> &ties, int &number) const
     {
-        if (points.isEmpty())
-            throw QObject::tr("There are no points to measure.");
-        if (job.states.size() < 2)
-            throw QObject::tr("Two states at least are needed: before, and after.");
-        if (job.referencePhoto < 0 || job.referencePhoto >= job.states.first().size())
-            throw QObject::tr("There is no reference photograph.");
-        const int states = int(job.states.size());
-        left = read(job.states.first().at(job.referencePhoto), {}, wrongSize());
-        findBoard(part(goOn, 0.0, 0.2));
-        leftFeatures = featuresOf(*left);
-        prepareReference(*left);
-        sigma.assign(size_t(points.size()), 0.f);
-        seen.resize(size_t(boards.size()));
-        std::vector<Known> depth;
-        for (int state = 0; state < states; state++) {
-            if (lost.contains(state))
-                continue;
-            try {
-                searchState(state, depth, part(goOn, 0.2 + 0.65 * state / states, 0.2 + 0.65 * (state + 1) / states));
-            } catch (const QString &why) {
-                lose(state, why);
-            }
-        }
-        if (lost.size() == states - 1)
-            throw lost.first();
-
-        // Again with the specimen's points, about a subset apart: closer ones say the same thing twice.
-        QVector<Sight> ties;
         const int apart = 2 * settings.subsetRadius + 1;
         std::map<std::pair<int, int>, bool> taken;
-        std::vector<int> chosen;
+        const double limit = std::max(kAgreeing, 5.0 * usualMismatch(state));
         for (int i = 0; i < int(points.size()); i++) {
             bool &there = taken[{points.at(i).x() / apart, points.at(i).y() / apart}];
-            if (!there)
-                chosen.push_back(i);
-            there = true;
-        }
-        int number = 0;
-        std::vector<Drift> drifts(static_cast<size_t>(states));
-        for (int state = 0; state < states; state++) {
-            if (lost.contains(state))
+            if (there)
                 continue;
-            setAsideStrangers(state);
-            const qsizetype before = ties.size();
-            const double limit = std::max(kAgreeing, 5.0 * usualMismatch(state));
-            for (int i : chosen) {
-                const QVector<Sight> sights = agreeing(state, i, limit);
-                for (Sight s : sights) {
-                    s.point = number;       // of its own in every state
-                    ties.append(s);
-                }
-                number += !sights.isEmpty();
+            there = true;
+            const QVector<Sight> sights = agreeing(state, i, limit);
+            for (Sight s : sights) {
+                s.point = number;       // of its own in every state
+                ties.append(s);
             }
-            drifts[size_t(state)] = driftOver(byBoard, viewsOf.at(state), ties.mid(before));
+            number += !sights.isEmpty();
         }
-        solve(ties);
-        part(goOn, 0.85, 0.9)(1.0);
+    }
 
-        // The answers.
-        const Eigen::Matrix3d turn = referenceTurn();
-        result.mismatch = usualMismatch(0);
-        result.noise = Uncertainty2D::noiseStdDev(*left);
-        const std::vector<QVector<Sight>> first = agreed(0, result.mismatch);
-        std::vector<int> used(size_t(boards.size()), 0);
+    Eigen::Matrix3d along(const SpecimenAxes &axes) const
+    {
+        Eigen::Matrix3d a;
+        a << Eigen::Map<const Eigen::RowVector3d>(axes.x), Eigen::Map<const Eigen::RowVector3d>(axes.y),
+            Eigen::Map<const Eigen::RowVector3d>(axes.z);
+        return a * referenceTurn();
+    }
+
+    // The same x as the first side's, `length` in the board's frame, unless this one looks along it.
+    void turnAxes(SpecimenAxes &axes, const Eigen::Vector3d &length) const
+    {
+        const Eigen::Vector3d x = referenceTurn() * length;
+        const Eigen::Vector3d z = Eigen::Map<const Eigen::Vector3d>(axes.z) - Eigen::Map<const Eigen::Vector3d>(axes.z).dot(x) * x;
+        if (z.norm() < 0.3)
+            return;
+        Eigen::Map<Eigen::Vector3d>(axes.x) = x;
+        Eigen::Map<Eigen::Vector3d>(axes.z) = z.normalized();
+        Eigen::Map<Eigen::Vector3d>(axes.y) = z.normalized().cross(x);
+    }
+
+    // The answers. `length` is the x of all sides, given by the first of them.
+    OneCameraSide answers(int states, std::optional<Eigen::Vector3d> &length, std::vector<int> &used, const Step &step)
+    {
+        OneCameraSide out;
+        out.view = referenceView;
+        out.mismatch = usualMismatch(0);
+        out.noise = Uncertainty2D::noiseStdDev(*left);
+        located.assign(size_t(states), {});
+        located[0] = agreed(0, out.mismatch);
+        const std::vector<QVector<Sight>> &first = located[0];
         QVector<SpacePoint> places;
         for (int i = 0; i < int(points.size()); i++) {
             StereoMatch point;
@@ -643,42 +534,26 @@ struct Measurer : PatternSearch
                 }
             }
             places.append(point.place);
-            result.reference.append(point);
+            out.reference.append(point);
         }
-        result.axes = specimenAxes(places);
-        if (!result.axes.isValid())
+        out.axes = specimenAxes(places);
+        if (!out.axes.isValid())
             throw QObject::tr("Too few points were located in the first state to give the specimen axes.");
-        Eigen::Matrix3d along;
-        along << Eigen::Map<const Eigen::RowVector3d>(result.axes.x), Eigen::Map<const Eigen::RowVector3d>(result.axes.y),
-            Eigen::Map<const Eigen::RowVector3d>(result.axes.z);
-        along = along * turn;
-
-        for (const Drift &drift : drifts) {
-            StateDrift one;
-            if (drift.known) {
-                const Eigen::Vector3d by = along * drift.by;
-                const Eigen::Vector3d sure = (along * drift.spread * along.transpose()).diagonal().cwiseSqrt();
-                std::copy_n(by.data(), 3, one.by);
-                std::copy_n(sure.data(), 3, one.sigma);
-            }
-            result.drifts.append(one);
-        }
-
-        for (int state = 0; state < states; state++)
-            result.boardStill.append(state == 0 || lost.contains(state)
-                                         ? BoardStill()
-                                         : boardAgainstMarkers(byBoard, viewsOf.first(), viewsOf.at(state), markers,
-                                                               [this](const SpacePoint &p) { return besideBoth(p); }));
-
+        if (length)
+            turnAxes(out.axes, *length);
+        else
+            length = along(out.axes).row(0).transpose();
+        const Eigen::Matrix3d along = this->along(out.axes);
         for (int state = 1; state < states; state++) {
             StereoFrame frame;
             if (lost.contains(state)) {
                 frame.problem = lost.value(state);
-                result.states.append(frame);
+                out.states.append(frame);
                 continue;
             }
             frame.mismatch = usualMismatch(state);
-            const std::vector<QVector<Sight>> now = agreed(state, frame.mismatch);
+            located[size_t(state)] = agreed(state, frame.mismatch);
+            const std::vector<QVector<Sight>> &now = located[size_t(state)];
             frame.points.resize(points.size());
 #pragma omp parallel for schedule(dynamic, 16)
             for (int i = 0; i < int(points.size()); i++) {
@@ -712,16 +587,364 @@ struct Measurer : PatternSearch
                 if (point.isMeasured())
                     for (const Sight &s : now[size_t(i)])
                         used[size_t(s.view)]++;
-                from.append(result.axes.place(result.reference.at(i).place));
-                least.push_back(std::min(result.reference.at(i).zncc, point.leftZncc));
+                from.append(out.axes.place(out.reference.at(i).place));
+                least.push_back(std::min(out.reference.at(i).zncc, point.leftZncc));
             }
             if (frame.measured == 0)
                 frame.problem = QObject::tr("Nothing of the reference could be found in these photographs.");
             else if (settings.strain)
                 strain(frame, from, least);
-            result.states.append(frame);
-            part(goOn, 0.9, 1.0)(double(state) / (states - 1));
+            out.states.append(frame);
+            step(double(state) / (states - 1));
         }
+        return out;
+    }
+};
+
+// A photograph as it was read, before it is known whether its place can be told.
+struct Candidate
+{
+    BoardView board;
+    std::vector<MarkerSight> markers;
+    int photo = 0;
+};
+
+struct Measurer : Common
+{
+    std::function<bool(double)> goOn;
+    std::vector<std::unique_ptr<Side>> sides;
+    QMap<int, QString> lost;            // a later state no side of which can be measured
+    QVector<MarkerSight> markers;       // code markers that are sharp, in every photograph used
+    QVector<FixedMarker> fixed;         // those that place photographs; none if the board is in all of them
+    QString family;                     // of the first of them; another family's numbers mean other markers
+    int threads = 1;
+
+    Measurer(const OneCameraJob &j, OneCameraResult &r, std::function<bool(double)> g) : Common{j, r, {}, {}, {}, {}, {}, {}}, goOn(std::move(g))
+    {
+        threads = solverThreadCount(QThread::idealThreadCount());
+        omp_set_num_threads(threads);
+        for (const OneCameraSideJob &one : job.sides) {
+            sides.push_back(std::make_unique<Side>(*this));
+            sides.back()->points = one.points;
+            sides.back()->settings = job.settings;
+            sides.back()->threads = threads;
+        }
+    }
+
+    // A test over months must not be lost for one state that went wrong. Without the first there is nothing.
+    void lose(int state, const QString &why)
+    {
+        if (state == 0)
+            throw why;
+        lost[state] = why;
+    }
+
+    QString named(size_t side, const QString &what) const
+    {
+        return sides.size() > 1 ? QObject::tr("Side %1: %2").arg(side + 1).arg(what) : what;
+    }
+
+    // Where the board is in each photograph, and from that where the camera stood.
+    void findBoard(const Step &step)
+    {
+        const CalibrationBoard &b = job.board;
+        CameraCalibrator finder(b.columns, b.rows, float(b.spacing), b.originRing.x(), b.originRing.y(),
+                                b.xRing.x() - b.originRing.x() + 1, b.yRing.y() - b.originRing.y() + 1);
+        const double scaleX = job.checkLengthX > 0 && b.checkLengthX > 0 ? job.checkLengthX / b.checkLengthX : 1.0;
+        const double scaleY = job.checkLengthY > 0 && b.checkLengthY > 0 ? job.checkLengthY / b.checkLengthY : 1.0;
+        QVector<std::array<double, 3>> dots;
+        for (int row = 0; row < b.rows; row++)
+            for (int column = 0; column < b.columns; column++)
+                dots.append({column * b.spacing * scaleX, row * b.spacing * scaleY, 0.0});
+        std::vector<Candidate> all;
+        qsizetype count = 0;
+        for (const QStringList &state : job.states)
+            count += state.size();
+        for (int state = 0; state < job.states.size(); state++)
+            for (const QString &path : job.states.at(state)) {
+                OneCameraPhoto photo;
+                photo.state = state;
+                photo.path = path;
+                Candidate one;
+                one.photo = int(result.photos.size());
+                if (finder.addImage(path.toStdString())) {
+                    const int last = finder.imageCount() - 1;
+                    for (int dot : finder.gridIndices(last))
+                        one.board.dots.append(dot);
+                    for (const cv::Point2f &at : finder.imagePoints(last))
+                        one.board.places.append(QPointF(at.x, at.y));
+                    photo.dots = int(one.board.dots.size());
+                } else {
+                    photo.problem = QString::fromStdString(finder.lastProblem());
+                }
+                one.markers = readMarkers(path);
+                result.photos.append(photo);
+                all.push_back(one);
+                step(double(all.size()) / double(count));
+            }
+
+        // ⚑ Within each state by itself: that a marker stayed where it was is not taken for granted.
+        QVector<BoardView> every;
+        QVector<FixedMarker> marks;
+        for (int v = 0; v < int(all.size()); v++) {
+            every.append(all[size_t(v)].board);
+            for (const MarkerSight &m : all[size_t(v)].markers)
+                marks.append(fixedMarker(m, v, result.photos.at(v).state));
+        }
+        const QVector<int> out = outOfReach(every, marks);
+        viewsOf.resize(job.states.size());
+        for (int v = 0; v < int(all.size()); v++) {
+            if (out.contains(v))
+                continue;
+            const int view = int(boards.size());
+            result.photos[v].problem.clear();
+            viewsOf[result.photos.at(v).state].append(view);
+            photoOf.append(v);
+            boards.append(all[size_t(v)].board);
+            for (MarkerSight m : all[size_t(v)].markers) {
+                m.view = view;
+                markers.append(m);
+            }
+        }
+        for (size_t k = 0; k < sides.size(); k++) {
+            const int photo = job.sides.at(qsizetype(k)).referencePhoto;    // of the first state, whose photographs come first
+            if (out.contains(photo))
+                throw named(k, QObject::tr("The board could not be read in the reference photograph: %1").arg(result.photos.at(photo).problem));
+            sides[k]->referenceView = int(photoOf.indexOf(photo));
+        }
+        for (int state = 0; state < job.states.size(); state++)
+            if (viewsOf.at(state).size() < kLeastViews)
+                lose(state, QObject::tr("State %1 has %2 photographs the board could be read in. At least %3 are needed.")
+                                .arg(state + 1).arg(viewsOf.at(state).size()).arg(kLeastViews));
+        m_dots = dots;
+
+        const bool boardInAll = std::all_of(boards.begin(), boards.end(), [](const BoardView &b) { return !b.dots.isEmpty(); });
+        for (const MarkerSight &m : std::as_const(markers))
+            if (!boardInAll)
+                fixed.append(fixedMarker(m, m.view, result.photos.at(photoOf.at(m.view)).state));
+        solve({});
+        byBoard = result.network;
+        compareMarkers();
+        if (boardInAll)
+            return;
+        // Those that stayed where they were hold the states together from behind too.
+        fixed.clear();
+        for (const MarkerSight &m : std::as_const(markers)) {
+            const int state = result.photos.at(photoOf.at(m.view)).state;
+            const QVector<MarkerAgainstBoard> &told = result.boardStill.at(state).markers;
+            const bool stayed = state == 0 || std::any_of(told.begin(), told.end(), [&](const MarkerAgainstBoard &one) {
+                return one.marker == m.marker && !one.moved;
+            });
+            fixed.append(fixedMarker(m, m.view, stayed ? 0 : state));
+        }
+        solve({});
+        byBoard = result.network;
+    }
+
+    static FixedMarker fixedMarker(const MarkerSight &m, int view, int state)
+    {
+        FixedMarker f;
+        f.view = view;
+        f.number = m.marker + 100000 * state;
+        for (int c = 0; c < 4; c++)
+            f.corner[size_t(c)] = m.corner[c];
+        f.sigma = kCorner;
+        return f;
+    }
+
+    // Whether the board stood where it did, state by state.
+    void compareMarkers()
+    {
+        for (int state = 0; state < job.states.size(); state++)
+            result.boardStill.append(state == 0 || lost.contains(state)
+                                         ? BoardStill()
+                                         : boardAgainstMarkers(byBoard, viewsOf.first(), viewsOf.at(state), markers,
+                                                               [this](const SpacePoint &p) { return besideBoth(p); }));
+    }
+
+    std::vector<MarkerSight> readMarkers(const QString &path)
+    {
+        std::vector<MarkerSight> all;
+        const CodeMarkers read = readCodeMarkers(path);
+        if (read.found.isEmpty() || (!family.isEmpty() && read.family != family))
+            return all;
+        family = read.family;
+        for (const CodeMarker &m : read.found) {
+            if (!m.sharp)
+                continue;
+            MarkerSight s;
+            s.marker = m.number;
+            std::copy(std::begin(m.corner), std::end(m.corner), std::begin(s.corner));
+            all.push_back(s);
+        }
+        return all;
+    }
+
+    // A marker goes by the table only if it is neither on the board nor on what is measured.
+    bool besideBoth(const SpacePoint &p) const
+    {
+        const CalibrationBoard &b = job.board;
+        const double edge = 2 * b.spacing;
+        if (std::fabs(p.z) < 1.0 && p.x > -edge && p.y > -edge && p.x < (b.columns - 1) * b.spacing + edge
+            && p.y < (b.rows - 1) * b.spacing + edge)
+            return false;
+        const double near = 3 * job.settings.subsetRadius;
+        for (const auto &side : sides) {
+            // ⚑ Only one that photograph shows: another lies behind the specimen, where it would seem to be on it.
+            const QPointF at = seenBy(byBoard, side->referenceView, p);
+            const bool shown = std::any_of(markers.begin(), markers.end(), [&](const MarkerSight &m) {
+                const QPointF off = (m.corner[0] + m.corner[2]) / 2 - at;
+                return m.view == side->referenceView && std::hypot(off.x(), off.y()) < near;
+            });
+            if (!shown)
+                continue;
+            for (const QPoint &q : side->points)
+                if (std::fabs(q.x() - at.x()) < near && std::fabs(q.y() - at.y()) < near)
+                    return false;
+        }
+        return true;
+    }
+
+    void solve(const QVector<Sight> &sights)
+    {
+        result.network = solveViews(m_dots, size, boards, sights, fixed);
+        if (!result.network.problem.isEmpty())
+            throw result.network.problem;
+    }
+
+    // ⚑ A photograph that shows the specimen elsewhere is a stranger to every side, whichever noticed.
+    void setAsideStrangers(int state)
+    {
+        QVector<int> strangers;
+        for (const auto &side : sides)
+            if (!side->lost.contains(state))
+                strangers += side->setAsideStrangers(state);
+        for (int view : std::as_const(strangers)) {
+            for (size_t k = 0; k < sides.size(); k++) {
+                if (sides[k]->referenceView == view)
+                    throw named(k, QObject::tr("The reference photograph shows the specimen elsewhere than the others of its state do. "
+                                               "Choose another one."));
+                sides[k]->viewsOf[state].removeAll(view);
+            }
+            viewsOf[state].removeAll(view);
+            result.photos[photoOf.at(view)].problem =
+                QObject::tr("it shows the specimen elsewhere than the others of its state do; was something touched?");
+        }
+    }
+
+    void compareSides()
+    {
+        std::vector<MeasuredSide> measured;
+        for (const auto &side : sides) {
+            MeasuredSide one;
+            const std::array<double, 3> at = result.network.views.at(side->referenceView).camera();
+            one.camera = Eigen::Vector3d(at[0], at[1], at[2]);
+            for (const auto &its : side->located) {
+                one.places.emplace_back(size_t(side->points.size()));
+                for (size_t i = 0; i < its.size(); i++)
+                    if (!its[i].isEmpty()) {
+                        const SpacePoint p = locate(result.network, its[i]);
+                        one.places.back()[i] = Eigen::Vector3d(p.x, p.y, p.z);
+                    }
+            }
+            measured.push_back(std::move(one));
+        }
+        for (size_t a = 0; a < sides.size(); a++)
+            for (size_t b = a + 1; b < sides.size(); b++)
+                if (auto both = overlapOf(measured[a], measured[b])) {
+                    both->first = int(a);
+                    both->second = int(b);
+                    result.overlaps.append(*both);
+                }
+    }
+
+    void run()
+    {
+        if (sides.empty() || std::any_of(sides.begin(), sides.end(), [](const auto &s) { return s->points.isEmpty(); }))
+            throw QObject::tr("There are no points to measure.");
+        if (job.states.size() < 2)
+            throw QObject::tr("Two states at least are needed: before, and after.");
+        for (const OneCameraSideJob &one : job.sides)
+            if (one.referencePhoto < 0 || one.referencePhoto >= job.states.first().size())
+                throw QObject::tr("There is no reference photograph.");
+        const int states = int(job.states.size());
+        for (size_t k = 0; k < sides.size(); k++) {
+            sides[k]->left = PatternSearch::read(job.states.first().at(job.sides.at(qsizetype(k)).referencePhoto), size, wrongSize());
+            size = QSize(sides[k]->left->width, sides[k]->left->height);
+        }
+        findBoard(part(goOn, 0.0, 0.2));
+        for (const auto &side : sides) {
+            side->leftFeatures = PatternSearch::featuresOf(*side->left);
+            side->prepareReference(*side->left);
+            side->sigma.assign(size_t(side->points.size()), 0.f);
+            side->seen.resize(size_t(boards.size()));
+            side->lost = lost;
+            for (const QVector<int> &views : std::as_const(viewsOf)) {
+                QVector<int> its;
+                for (int view : views)
+                    if (looked(view).dot(looked(side->referenceView)) > kFacing)
+                        its.append(view);
+                side->viewsOf.append(its);
+            }
+        }
+        const double steps = double(states) * double(sides.size());
+        for (int state = 0; state < states; state++) {
+            for (size_t k = 0; k < sides.size(); k++) {
+                Side &side = *sides[k];
+                if (side.lost.contains(state))
+                    continue;
+                const double done = state * double(sides.size()) + double(k);
+                try {
+                    if (side.viewsOf.at(state).size() < kLeastViews)
+                        throw QObject::tr("State %1 has %2 photographs that look at it. At least %3 are needed.")
+                            .arg(state + 1).arg(side.viewsOf.at(state).size()).arg(kLeastViews);
+                    side.searchState(state, part(goOn, 0.2 + 0.65 * done / steps, 0.2 + 0.65 * (done + 1) / steps));
+                } catch (const QString &why) {
+                    if (state == 0)
+                        throw named(k, why);
+                    side.lost[state] = why;
+                }
+            }
+            features.clear();
+        }
+        if (std::all_of(sides.begin(), sides.end(), [&](const auto &s) { return s->lost.size() == states - 1; }))
+            throw named(0, sides.front()->lost.first());
+
+        // Again with the specimen's points.
+        QVector<Sight> ties;
+        int number = 0;
+        std::vector<Drift> drifts(static_cast<size_t>(states));
+        for (int state = 0; state < states; state++) {
+            if (std::all_of(sides.begin(), sides.end(), [&](const auto &s) { return s->lost.contains(state); }))
+                continue;
+            setAsideStrangers(state);
+            const qsizetype before = ties.size();
+            for (const auto &side : sides)
+                if (!side->lost.contains(state))
+                    side->addTies(state, ties, number);
+            drifts[size_t(state)] = driftOver(byBoard, viewsOf.at(state), ties.mid(before));
+        }
+        solve(ties);
+        part(goOn, 0.85, 0.9)(1.0);
+
+        std::optional<Eigen::Vector3d> length;
+        std::vector<int> used(size_t(boards.size()), 0);
+        for (size_t k = 0; k < sides.size(); k++) {
+            const double one = 0.1 / double(sides.size());
+            result.sides.append(sides[k]->answers(states, length, used, part(goOn, 0.9 + one * double(k), 0.9 + one * double(k + 1))));
+        }
+        const Eigen::Matrix3d along = sides.front()->along(result.sides.first().axes);
+        for (const Drift &drift : drifts) {
+            StateDrift one;
+            if (drift.known) {
+                const Eigen::Vector3d by = along * drift.by;
+                const Eigen::Vector3d sure = (along * drift.spread * along.transpose()).diagonal().cwiseSqrt();
+                std::copy_n(by.data(), 3, one.by);
+                std::copy_n(sure.data(), 3, one.sigma);
+            }
+            result.drifts.append(one);
+        }
+        compareSides();
         for (int view = 0; view < boards.size(); view++) {
             OneCameraPhoto &photo = result.photos[photoOf.at(view)];
             photo.points = used[size_t(view)];

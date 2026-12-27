@@ -2,6 +2,7 @@
 
 #include "core/BoardStill.h"
 #include "core/CalibrationBoard.h"
+#include "core/SideOverlap.h"
 #include "core/StereoMatch.h"
 #include "core/ViewNetwork.h"
 
@@ -16,8 +17,18 @@
 // ⚑ EVERY POINT IS LOOKED FOR FROM ONE REFERENCE PHOTOGRAPH, in every photograph of every state,
 // so nothing adds up from state to state.
 //
-// ⚑ STATES ARE TIED TO EACH OTHER BY THE BOARD ALONE. Laying them over each other on the specimen
-// would take up the movement that is asked for.
+// A SIDE is a reference photograph with points of its own. All round a specimen there are several, and they
+// are in one frame because the camera's places are: never laid over each other on the specimen.
+//
+// ⚑ STATES ARE TIED TO EACH OTHER BY THE BOARD, and by code markers fixed to what the board is fixed to where
+// photographs do not show it. Laying them over each other on the specimen would take up the movement
+// that is asked for.
+
+struct OneCameraSideJob
+{
+    int referencePhoto = 0;     // of the first state; `points` are its pixels
+    QVector<QPoint> points;
+};
 
 struct OneCameraJob
 {
@@ -26,8 +37,7 @@ struct OneCameraJob
     double checkLengthX = 0.0, checkLengthY = 0.0;
     QVector<QStringList> states;
     // ⚑ In the order they were taken: that is how movement during a state is found.
-    int referencePhoto = 0;     // of the first state; `points` are its pixels
-    QVector<QPoint> points;
+    QVector<OneCameraSideJob> sides;    // the first gives the axes
     StereoMatchSettings settings;
 };
 
@@ -52,25 +62,33 @@ struct StateDrift
     bool isMovement() const;    // more than three standard deviations, along any axis
 };
 
-struct OneCameraResult
+// All of it in the side's reference photograph's own frame (x right, y down, z away, mm), as with two
+// cameras; movements along `axes`.
+struct OneCameraSide
 {
-    QString problem;            // why nothing was measured; empty otherwise
-    QVector<OneCameraPhoto> photos;
-    ViewNetwork network;        // a view for each photograph used, in that order; the board's frame
-
-    // All below in the reference photograph's own frame (x right, y down, z away, mm), as with two
-    // cameras; movements along `axes`.
+    int view = 0;                       // of ViewNetwork::views, its reference photograph
+    // ⚑ x is the same direction on all sides, the first one's. y and z are the side's own, z toward its camera.
     SpecimenAxes axes;
     QVector<StereoMatch> reference;     // `right` is not used
     // From the second one on; one that could not be measured says why, and the others go on. `left` is
     // where the reference photograph would have it, taken now; both correlations are the least of all.
     QVector<StereoFrame> states;
-    QVector<StateDrift> drifts;         // of every state, the reference state's first
+    double noise = 0.0;                 // gray levels, of the reference photograph
+    double mismatch = SpacePoint::kNone;    // px, the middle one, on the reference state
+};
+
+struct OneCameraResult
+{
+    QString problem;            // why nothing was measured; empty otherwise
+    QVector<OneCameraPhoto> photos;
+    ViewNetwork network;        // a view for each photograph used, in that order; the board's frame
+    QVector<OneCameraSide> sides;
+    QVector<SideOverlap> overlaps;
+
+    QVector<StateDrift> drifts;         // of every state, the reference state's first; along the first side's axes
     // Of every state against the first one, whose own says nothing: whether the board stood where it did,
     // by code markers beside it. Told, and never corrected for.
     QVector<BoardStill> boardStill;
-    double noise = 0.0;                 // gray levels, of the reference photograph
-    double mismatch = SpacePoint::kNone;    // px, the middle one, on the reference state
 };
 
 // The fewest photographs a point is placed from: with two, nothing tells a wrong match.

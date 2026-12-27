@@ -1222,6 +1222,8 @@ shape, and no other picture may have them.
   one on the board or on the specimen. Said, never corrected for.
 - ⚑ **A photograph from the side always looks as if the pattern had changed**, so the report does not say it did.
 - Each later state is a target, as its first photograph, for its time and force. No target is measured by itself.
+- **All round a specimen** (measuring only, no screen yet): several SIDES, each a reference photograph with points of its
+  own, all in the board's frame. ⚑ Never laid over each other; how far two disagree where both show a spot is reported.
 - ⚑ **Photographs are read one at a time.** Nine copies of its test at once took the whole computer's memory: the camera
   tests share a lock and never run beside each other.
 
@@ -1235,7 +1237,8 @@ workspace has a third direction. Manual chapter 20.
 - ⚑ **A repeating material is found again in the wrong place, and correlates
   there** (up to 0.83, 17 voxels off, in a test), so correlation cannot tell. A point more
   than half a subset radius from the median movement of those right around it is tried
-  again from its neighbors, and set aside and counted if it stays.
+  again from its neighbors, and set aside and counted if it stays. ⚑ One set aside has no say about the next, and
+  where fewer than five are left, those farther off are asked: wrong places come together at the rim.
 - ⚑ **Air and noise converge too**, so there is a least correlation, 0.5.
 - **Strain only where ten points lie within the radius.** The engine takes the
   nearest ones however far off; here that is no strain.

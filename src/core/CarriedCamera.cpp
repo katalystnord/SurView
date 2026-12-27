@@ -218,7 +218,9 @@ void CarriedRunner::run()
     }
     CorrelationResult base = spaceBase(m_settings, m_roi, grid, m_job.settings);
     base.twoCameras.carried = true;
-    m_job.points = pointsOf(grid);
+    if (m_job.sides.isEmpty())
+        m_job.sides.resize(1);
+    m_job.sides.first().points = pointsOf(grid);
 
     QElapsedTimer clock;
     clock.start();
@@ -237,16 +239,17 @@ void CarriedRunner::run()
         emit failed(tr("The photographs could not be measured. %1").arg(seen.problem));
         return;
     }
-    base.referenceNoise = seen.noise;
-    base.twoCameras.referenceMismatch = std::isfinite(seen.mismatch) ? seen.mismatch : 0.0;
-    base.twoCameras.axes = seen.axes;
+    const OneCameraSide &side = seen.sides.first();
+    base.referenceNoise = side.noise;
+    base.twoCameras.referenceMismatch = std::isfinite(side.mismatch) ? side.mismatch : 0.0;
+    base.twoCameras.axes = side.axes;
     base.twoCameras.referenceDrift = driftStatement(seen.drifts.first());
 
-    const int states = int(seen.states.size());
+    const int states = int(side.states.size());
     const double each = double(clock.elapsed()) / 1000.0 / std::max(1, states);
     for (int i = 0; i < states; i++) {
-        const StereoFrame &state = seen.states.at(i);
-        CorrelationResult result = spaceResult(base, grid, seen.reference, seen.axes, state);
+        const StereoFrame &state = side.states.at(i);
+        CorrelationResult result = spaceResult(base, grid, side.reference, side.axes, state);
         TwoCameraRecord &record = result.twoCameras;
         record.mismatch = std::isfinite(state.mismatch) ? state.mismatch : 0.0;
         for (const OneCameraPhoto &photo : seen.photos) {

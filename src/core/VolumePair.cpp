@@ -35,44 +35,61 @@ DeformationVector3D carried(const DeformationVector3D &start, float x, float y, 
 // ⚑ Whatever their correlation: a wrong place has been seen to correlate at 0.83.
 // The median, because one more wrong point must not move it, and because at the
 // face of a crack most of the neighbors are on the point's own side.
+//
+// ⚑ Wrong places come together where the right ones have left the scan, at its rim, and there are few others
+// there. So one that is set aside has no say about the next, and where fewer than five are left to ask, those a
+// step or two farther off are asked as well.
 std::vector<char> againstNeighbors(const std::vector<POI3D> &pois, const VolumeGrid &grid, int radius, double least)
 {
+    constexpr int kEnough = 5, kFarthest = 3, kRounds = 10;
     std::vector<char> against(pois.size(), 0);
     const auto &n = grid.count;
     const auto index = [&](int i, int j, int k) { return (size_t(k) * size_t(n[1]) + size_t(j)) * size_t(n[0]) + size_t(i); };
+    for (int round = 0; round < kRounds; round++) {
+        std::vector<char> now(pois.size(), 0);
 #pragma omp parallel for
-    for (int k = 0; k < n[2]; k++) {
-        for (int j = 0; j < n[1]; j++) {
-            for (int i = 0; i < n[0]; i++) {
-                const POI3D &here = pois[index(i, j, k)];
-                if (!measured(here, least))
-                    continue;
-                std::array<std::array<float, 26>, 3> around;
-                int count = 0;
-                for (int c = std::max(0, k - 1); c <= std::min(n[2] - 1, k + 1); c++) {
-                    for (int b = std::max(0, j - 1); b <= std::min(n[1] - 1, j + 1); b++) {
-                        for (int a = std::max(0, i - 1); a <= std::min(n[0] - 1, i + 1); a++) {
-                            const POI3D &there = pois[index(a, b, c)];
-                            if ((a == i && b == j && c == k) || !measured(there, least))
-                                continue;
-                            const auto said = carried(there.deformation, here.x - there.x, here.y - there.y, here.z - there.z);
-                            around[0][size_t(count)] = said.u;
-                            around[1][size_t(count)] = said.v;
-                            around[2][size_t(count)] = said.w;
-                            count++;
+        for (int k = 0; k < n[2]; k++) {
+            std::array<std::vector<float>, 3> around;
+            for (int j = 0; j < n[1]; j++) {
+                for (int i = 0; i < n[0]; i++) {
+                    const POI3D &here = pois[index(i, j, k)];
+                    if (!measured(here, least))
+                        continue;
+                    for (int reach = 1; reach <= kFarthest; reach++) {
+                        for (auto &one : around)
+                            one.clear();
+                        for (int c = std::max(0, k - reach); c <= std::min(n[2] - 1, k + reach); c++) {
+                            for (int b = std::max(0, j - reach); b <= std::min(n[1] - 1, j + reach); b++) {
+                                for (int a = std::max(0, i - reach); a <= std::min(n[0] - 1, i + reach); a++) {
+                                    const size_t other = index(a, b, c);
+                                    const POI3D &there = pois[other];
+                                    if ((a == i && b == j && c == k) || against[other] || !measured(there, least))
+                                        continue;
+                                    const auto said = carried(there.deformation, here.x - there.x, here.y - there.y, here.z - there.z);
+                                    around[0].push_back(said.u);
+                                    around[1].push_back(said.v);
+                                    around[2].push_back(said.w);
+                                }
+                            }
                         }
+                        if (around[0].size() >= size_t(kEnough))
+                            break;
                     }
-                }
-                if (count < 5)
-                    continue;       // too few to say which of them is wrong
-                const float own[3] = {here.deformation.u, here.deformation.v, here.deformation.w};
-                for (size_t d = 0; d < 3; d++) {
-                    std::nth_element(around[d].begin(), around[d].begin() + count / 2, around[d].begin() + count);
-                    if (std::abs(own[d] - around[d][size_t(count / 2)]) > 0.5f * float(radius))
-                        against[index(i, j, k)] = 1;
+                    if (around[0].size() < size_t(kEnough))
+                        continue;       // too few to say which of them is wrong
+                    const float own[3] = {here.deformation.u, here.deformation.v, here.deformation.w};
+                    for (size_t d = 0; d < 3; d++) {
+                        const auto middle = around[d].begin() + std::ptrdiff_t(around[d].size() / 2);
+                        std::nth_element(around[d].begin(), middle, around[d].end());
+                        if (std::abs(own[d] - *middle) > 0.5f * float(radius))
+                            now[index(i, j, k)] = 1;
+                    }
                 }
             }
         }
+        if (now == against)
+            break;
+        against = now;
     }
     return against;
 }

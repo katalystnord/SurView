@@ -31,6 +31,8 @@ add_library(surview_core STATIC
     core/CarriedCamera.h
     core/BoardStill.cpp
     core/BoardStill.h
+    core/SideOverlap.cpp
+    core/SideOverlap.h
     core/OneCamera.cpp
     core/OneCamera.h
     core/PatternSearch.cpp

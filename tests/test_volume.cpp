@@ -15,6 +15,7 @@
 // scaled by what lies under it; the window's origin forgotten; a cube believed alone.
 // Not caught: following from neighbor to neighbor without slopes, since the second
 // tries make it good. Not checked: axes of one file in different units.
+// For wrong places at the rim (2026-12-27): one set aside that still has its say; nobody farther off asked.
 #include "core/TurnSearch.h"
 #include "core/VolumeCorrelation.h"
 #include "core/VolumeExport.h"
@@ -506,6 +507,32 @@ private slots:
         QCOMPARE(r.shift, (std::array<int, 3>{17, -15, 12}));
         QVERIFY2(r.solved > 0.5 * r.points.size(), qPrintable(volumeReport(r)));
         QVERIFY(worst(r, [&](Place p) { return Place{p[0] + shift[0], p[1] + shift[1], p[2] + shift[2]}; }) < 0.03);
+    }
+
+    // Where the turn carried the right place out of the scan, a wrong one is found now and then, and at the rim
+    // there are few neighbors to say so, some of them as wrong. Nine such points in twelve materials, 14 to 23
+    // voxels off, were given out as measured until 2026-12-27; in these there were two, four and two.
+    void at_the_rim_wrong_places_do_not_vouch_for_each_other()
+    {
+        const std::array<int, 3> size{190, 180, 40};
+        const double c = std::cos(0.14), s = std::sin(0.14);
+        for (unsigned seed : {3u, 6u, 10u}) {
+            const SimulatedMaterial material(seed);
+            const Volume before = scan(material, size);
+            const Volume after = scan(material, size, [&](Place p) {
+                const double x = p[0] - 95, y = p[1] - 90;
+                return Place{95 + c * x + s * y, 90 - s * x + c * y, p[2]};
+            });
+            VolumeSettings set = settings();
+            set.strain = false;
+            const VolumeResult r = measureVolume(before, after, set);
+            const double off = worst(r, [&](Place p) {
+                const double x = p[0] - 95, y = p[1] - 90;
+                return Place{95 + c * x - s * y, 90 + s * x + c * y, p[2]};
+            });
+            QVERIFY2(off < 0.05, qPrintable(QStringLiteral("material %1: %2").arg(seed).arg(off)));
+            QCOMPARE(r.solved, 1575);       // and no right one was lost
+        }
     }
 
     void ground_the_first_try_cannot_reach_is_measured_from_its_neighbors()

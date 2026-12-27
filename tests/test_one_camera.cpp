@@ -70,12 +70,12 @@ class TestOneCamera : public QObject
         Off off;
         const auto along = [](const double *axis, const cv::Vec3d &v) { return axis[0] * v[0] + axis[1] * v[1] + axis[2] * v[2]; };
         for (int i = 0; i < points.size(); i++) {
-            const StereoMovement &p = r.states.at(state).points.at(i);
+            const StereoMovement &p = r.sides.at(0).states.at(state).points.at(i);
             cv::Vec3d was, is;
             if (!p.isMeasured() || !m_studio.moved(points.at(i), m_reference, m_before, after, was, is))
                 continue;
             const cv::Vec3d by = is - was;
-            const cv::Vec3d d(p.movement.x - along(r.axes.x, by), p.movement.y - along(r.axes.y, by), p.movement.z - along(r.axes.z, by));
+            const cv::Vec3d d(p.movement.x - along(r.sides.at(0).axes.x, by), p.movement.y - along(r.sides.at(0).axes.y, by), p.movement.z - along(r.sides.at(0).axes.z, by));
             const double s[3] = {p.movement.sigmaX(), p.movement.sigmaY(), p.movement.sigmaZ()};
             for (int k = 0; k < 3; k++) {
                 off.mean[k] += d[k];
@@ -97,6 +97,7 @@ private slots:
     void initTestCase()
     {
         m_job.board = board();
+        m_job.sides.resize(1);
         // On the table below and above the board, each a little turned; and one stuck to the board itself.
         m_before.markers = {{3, {32, 46, 428}, {0.05, 0.1, 0.4}}, {7, {66, -48, 436}, {-0.08, 0.05, -0.2}}};
         m_after = m_before;
@@ -109,7 +110,7 @@ private slots:
         m_job.states = {first, photographs(m_after, "second", 3)};
         for (int y = 150; y <= 650; y += 10)
             for (int x = 200; x <= 460; x += 10)
-                m_job.points.append({x, y});
+                m_job.sides[0].points.append({x, y});
         QElapsedTimer clock;
         clock.start();
         m_result = measureOneCamera(m_job);
@@ -121,10 +122,10 @@ private slots:
     {
         int n = 0;
         double sum = 0;
-        for (int i = 0; i < m_job.points.size(); i++) {
-            const StereoMatch &p = m_result.reference.at(i);
+        for (int i = 0; i < m_job.sides.at(0).points.size(); i++) {
+            const StereoMatch &p = m_result.sides.at(0).reference.at(i);
             cv::Vec3d was, is;
-            if (!p.isMatched() || !m_studio.moved(m_job.points.at(i), m_reference, m_before, m_before, was, is))
+            if (!p.isMatched() || !m_studio.moved(m_job.sides.at(0).points.at(i), m_reference, m_before, m_before, was, is))
                 continue;
             n++;
             // On the board. In the camera's own frame it is a few hundredths of a mm to the side, by
@@ -132,28 +133,28 @@ private slots:
             const cv::Vec3d there = m_before.boardTurn.t() * (m_reference.turn.t() * (was - m_reference.shift) - m_before.boardAt);
             sum += std::pow(cv::norm(onBoard(m_result, p.place) - there), 2);
         }
-        qInfo("%d of %d points, off by %.4f mm, mismatch %.3f px, focal length %.1f", n, int(m_job.points.size()),
-              std::sqrt(sum / n), m_result.mismatch, m_result.network.camera.fx);
-        QVERIFY(n > 0.95 * m_job.points.size());
+        qInfo("%d of %d points, off by %.4f mm, mismatch %.3f px, focal length %.1f", n, int(m_job.sides.at(0).points.size()),
+              std::sqrt(sum / n), m_result.sides.at(0).mismatch, m_result.network.camera.fx);
+        QVERIFY(n > 0.95 * m_job.sides.at(0).points.size());
         QVERIFY(std::sqrt(sum / n) < 0.01);
     }
 
     void how_it_moved_is_found_against_the_board_from_other_places()
     {
-        const Off off = movements(m_result, 0, m_after, m_job.points);
+        const Off off = movements(m_result, 0, m_after, m_job.sides.at(0).points);
         qInfo("%d points, mean %.4f %.4f %.4f, rms %.4f %.4f %.4f mm, %.2f of the noise floor, %.2f of the expected error", off.n, off.mean[0], off.mean[1],
               off.mean[2], off.rms[0], off.rms[1], off.rms[2], off.said, off.expected);
-        QVERIFY(off.n > 0.9 * m_job.points.size());
+        QVERIFY(off.n > 0.9 * m_job.sides.at(0).points.size());
         QVERIFY(off.rms[0] < 0.002 && off.rms[1] < 0.002 && off.rms[2] < 0.005);
         // As with two cameras, the noise floor is about two thirds of the truth.
         QVERIFY(off.said < 2.2 && off.expected > 0.6 && off.expected < 1.5);
         // Where the camera stood is uncertain too, and that comes on top of the matching at both ends.
         double whole = 0, matching = 0;
-        for (int i = 0; i < m_job.points.size(); i++) {
-            const StereoMovement &p = m_result.states.first().points.at(i);
+        for (int i = 0; i < m_job.sides.at(0).points.size(); i++) {
+            const StereoMovement &p = m_result.sides.at(0).states.first().points.at(i);
             for (int k : {0, 3, 5}) {
                 whole += p.movement.covariance[k];
-                matching += p.place.covariance[k] + m_result.reference.at(i).place.covariance[k];
+                matching += p.place.covariance[k] + m_result.sides.at(0).reference.at(i).place.covariance[k];
             }
         }
         qInfo("with the cameras %.3f times the matching alone", std::sqrt(whole / matching));
@@ -165,14 +166,14 @@ private slots:
             QVERIFY(d.isKnown() && !d.isMovement());
         }
         // Where the reference photograph would have it now.
-        for (int i = 0; i < m_job.points.size(); i += 40) {
+        for (int i = 0; i < m_job.sides.at(0).points.size(); i += 40) {
             cv::Vec3d was, is;
-            const StereoMovement &p = m_result.states.first().points.at(i);
-            if (!p.isMeasured() || !m_studio.moved(m_job.points.at(i), m_reference, m_before, m_after, was, is))
+            const StereoMovement &p = m_result.sides.at(0).states.first().points.at(i);
+            if (!p.isMeasured() || !m_studio.moved(m_job.sides.at(0).points.at(i), m_reference, m_before, m_after, was, is))
                 continue;
             std::vector<cv::Point2d> at;
             cv::projectPoints(std::vector<cv::Vec3d>{was, is}, cv::Vec3d(), cv::Vec3d(), kCamera, kLens, at);
-            QVERIFY(std::hypot(p.left.x() - m_job.points.at(i).x() - (at[1].x - at[0].x), p.left.y() - m_job.points.at(i).y() - (at[1].y - at[0].y)) < 0.05);
+            QVERIFY(std::hypot(p.left.x() - m_job.sides.at(0).points.at(i).x() - (at[1].x - at[0].x), p.left.y() - m_job.sides.at(0).points.at(i).y() - (at[1].y - at[0].y)) < 0.05);
         }
     }
 
@@ -188,7 +189,7 @@ private slots:
         // Knocked by a tenth of a millimeter, specimen untouched. A third marker is stuck to the board and goes
         // along: it must not speak for it.
         OneCameraJob job = m_job;
-        job.points = m_job.points.mid(300, 200);
+        job.sides[0].points = m_job.sides.at(0).points.mid(300, 200);
         Scene before = m_before;
         const auto stuck = [](const Scene &s) {
             cv::Vec3d turn;
@@ -210,7 +211,7 @@ private slots:
         QVERIFY(std::fabs(gone.largest() - 0.1) < 0.03);
         // and the specimen, which nobody touched, seems to have moved: the reason for all this
         double seems = 0;
-        for (const StereoMovement &p : r.states.first().points)
+        for (const StereoMovement &p : r.sides.at(0).states.first().points)
             if (p.isMeasured())
                 seems = std::max(seems, std::hypot(p.movement.x, p.movement.y, p.movement.z));
         qInfo("the specimen seems to have moved by %.3f mm", seems);
@@ -222,7 +223,7 @@ private slots:
     void a_state_that_moved_while_it_was_photographed_is_told_and_one_that_failed_costs_only_itself()
     {
         OneCameraJob job = m_job;
-        job.points = m_job.points.mid(300, 300);
+        job.sides[0].points = m_job.sides.at(0).points.mid(300, 300);
         const cv::Vec3d by(0.03, 0.10, -0.02);
         QStringList paths;
         for (int k = 0; k < 8; k++) {
@@ -235,16 +236,16 @@ private slots:
         job.states = {m_job.states.first(), m_job.states.at(1).mid(0, 2), paths};
         const OneCameraResult r = measureOneCamera(job);
         QVERIFY2(r.problem.isEmpty(), qPrintable(r.problem));
-        QCOMPARE(r.states.size(), 2);
-        QVERIFY(r.states.at(0).problem.contains("State 2"));
+        QCOMPARE(r.sides.at(0).states.size(), 2);
+        QVERIFY(r.sides.at(0).states.at(0).problem.contains("State 2"));
         QVERIFY(!r.drifts.at(1).isKnown());
-        QVERIFY(r.states.at(1).measured > 0.95 * job.points.size());
+        QVERIFY(r.sides.at(0).states.at(1).measured > 0.95 * job.sides.at(0).points.size());
         const StateDrift &d = r.drifts.at(2);
         // the board is turned against the camera; its axes in the reference photograph's frame
         const cv::Vec3d seen = m_reference.turn * by;
         double off = 0;
         for (int k = 0; k < 3; k++) {
-            const double *axis = k == 0 ? r.axes.x : k == 1 ? r.axes.y : r.axes.z;
+            const double *axis = k == 0 ? r.sides.at(0).axes.x : k == 1 ? r.sides.at(0).axes.y : r.sides.at(0).axes.z;
             const double truth = axis[0] * seen[0] + axis[1] * seen[1] + axis[2] * seen[2];
             qInfo("%.4f mm, was %.4f, sure to %.4f", d.by[k], truth, d.sigma[k]);
             off = std::max(off, std::fabs(d.by[k] - truth) / d.sigma[k]);
@@ -259,7 +260,7 @@ private slots:
         double exx = 0, eyy = 0;
         int n = 0;
         double off = 0, said = 0;
-        for (const StereoMovement &p : m_result.states.first().points)
+        for (const StereoMovement &p : m_result.sides.at(0).states.first().points)
             if (p.hasStrain()) {
                 // x is along the length of what was measured, which is upright
                 off = std::max(off, std::max(std::fabs(p.exx - 0.004), std::fabs(p.eyy)));
@@ -269,7 +270,7 @@ private slots:
                 n++;
             }
         qInfo("%d strains, exx %.5f eyy %.5f, at worst %.5f off, said %.5f", n, exx / n, eyy / n, off, said / n);
-        QVERIFY(n > 0.95 * m_job.points.size());
+        QVERIFY(n > 0.95 * m_job.sides.at(0).points.size());
         QVERIFY(std::fabs(exx / n - 0.004) < 5e-5 && std::fabs(eyy / n) < 5e-5);
         QVERIFY(said / n > 0 && off < 6 * said / n);
     }
@@ -283,14 +284,14 @@ private slots:
         covered.copyTo(whole(cv::Rect(0, 0, 480, kPhoto.height)));
         cv::imwrite(bare.toStdString(), whole);
         job.states[1][2] = bare;
-        job.points = m_job.points.mid(300, 300);
+        job.sides[0].points = m_job.sides.at(0).points.mid(300, 300);
         const OneCameraResult r = measureOneCamera(job);
         QVERIFY2(r.problem.isEmpty(), qPrintable(r.problem));
         QVERIFY(!r.photos.at(10).problem.isEmpty());
         QCOMPARE(r.photos.at(10).path, bare);
         QCOMPARE(r.photos.at(10).points, 0);
         QVERIFY(r.photos.at(11).points > 250);
-        QVERIFY(r.states.first().measured > 0.95 * job.points.size());
+        QVERIFY(r.sides.at(0).states.first().measured > 0.95 * job.sides.at(0).points.size());
     }
 
     void too_few_photographs_and_other_refusals_are_said_in_words()
@@ -302,7 +303,7 @@ private slots:
         job.states.resize(1);
         QVERIFY(measureOneCamera(job).problem.contains("Two states"));
         job = m_job;
-        job.points.clear();
+        job.sides[0].points.clear();
         QVERIFY(measureOneCamera(job).problem.contains("no points"));
         job = m_job;
         const QString small = m_dir.filePath("small.png");
@@ -325,11 +326,11 @@ private slots:
         OneCameraJob job = m_job;
         job.checkLengthX = m_job.board.checkLengthX * 1.01;
         job.checkLengthY = m_job.board.checkLengthY * 1.01;
-        job.points = m_job.points.mid(300, 300);
+        job.sides[0].points = m_job.sides.at(0).points.mid(300, 300);
         const OneCameraResult r = measureOneCamera(job);
         QVERIFY2(r.problem.isEmpty(), qPrintable(r.problem));
-        const SpacePoint a = r.reference.at(0).place, b = r.reference.at(290).place;
-        const SpacePoint c = m_result.reference.at(300).place, d = m_result.reference.at(590).place;
+        const SpacePoint a = r.sides.at(0).reference.at(0).place, b = r.sides.at(0).reference.at(290).place;
+        const SpacePoint c = m_result.sides.at(0).reference.at(300).place, d = m_result.sides.at(0).reference.at(590).place;
         const double longer = std::hypot(b.x - a.x, b.y - a.y, b.z - a.z) / std::hypot(d.x - c.x, d.y - c.y, d.z - c.z);
         QVERIFY2(std::fabs(longer - 1.01) < 2e-4, qPrintable(QString::number(longer, 'f', 5)));
     }
@@ -344,15 +345,15 @@ private slots:
         cv::imwrite(path.toStdString(), m_studio.photograph(bumped, place(3, 11, 431), 9));
         OneCameraJob job = m_job;
         job.states[1][3] = path;
-        job.points = m_job.points.mid(300, 300);
+        job.sides[0].points = m_job.sides.at(0).points.mid(300, 300);
         const OneCameraResult r = measureOneCamera(job);
         QVERIFY2(r.problem.isEmpty(), qPrintable(r.problem));
-        const Off off = movements(r, 0, m_after, job.points);
+        const Off off = movements(r, 0, m_after, job.sides.at(0).points);
         qInfo("%d points, rms %.4f %.4f %.4f, used for %d points", off.n, off.rms[0], off.rms[1], off.rms[2], r.photos.at(11).points);
         QCOMPARE(r.photos.at(11).points, 0);
         QVERIFY(r.photos.at(11).problem.contains("elsewhere"));
         QCOMPARE(std::count_if(r.photos.begin(), r.photos.end(), [](const OneCameraPhoto &p) { return !p.problem.isEmpty(); }), 1);
-        QVERIFY(off.n > 0.95 * job.points.size());
+        QVERIFY(off.n > 0.95 * job.sides.at(0).points.size());
         QVERIFY(off.rms[0] < 0.003 && off.rms[1] < 0.003 && off.rms[2] < 0.006);
     }
 };
