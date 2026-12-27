@@ -35,6 +35,8 @@ CorrelationResult spaceBase(const CorrelationSettings &from, const RegionOfInter
     settings.strainMeasure = from.strainMeasure;
     settings.minValidShare = from.minValidShare;
     settings.region = roi;
+    settings.leaveOutChanged = from.leaveOutChanged;
+    base.changeLookedFor = from.leaveOutChanged;
     if (roi.isValid() && roi.hasCuts()) {
         if (from.maskAtCuts) {
             settings.cuts = roi;
@@ -61,6 +63,9 @@ CorrelationResult spaceResult(const CorrelationResult &base, const PoiGrid &grid
 {
     CorrelationResult result = base;
     result.twoCameras.mismatch = std::isfinite(seen.mismatch) ? seen.mismatch : 0.0;
+    result.changedPattern = seen.changedPattern;
+    result.changedPoints = seen.changedPoints;
+    result.changedTooMuch = seen.changedTooMuch;
     for (int i = 0; i < grid.cells.size(); i++) {
         const StereoMatch &first = reference.at(i);
         CorrelationPoint point;
@@ -103,8 +108,10 @@ CorrelationResult spaceResult(const CorrelationResult &base, const PoiGrid &grid
         result.maskedPoints += point.masked;
         result.mostlyClipped += point.clippedShareMeasured && double(point.clippedShare) > kMostlyClipped;
         result.belowStrainFloor += point.zncc < kStrainFitCorrelationFloor;
+        point.validShare = std::min(point.validShare, now.validShare);
+        point.changedShare = now.changedShare;
         if (first.sigma > 0.f) {
-            point.noiseFloor = first.sigma;
+            point.noiseFloor = std::max(first.sigma, now.sigma);
             point.noiseFloorMeasured = true;
             result.noiseFloorMeasured++;
         }

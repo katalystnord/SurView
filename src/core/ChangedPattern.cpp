@@ -197,3 +197,96 @@ ChangedPixels changedPixels(const Eigen::MatrixXf &reference, QuinticBspline &ta
     found.changed = int(found.at.cast<int>().sum());
     return found;
 }
+
+namespace {
+
+// What the cuts leave, if there are any, without the pixels that no longer show what they did.
+class WholePicture : public Shape2D
+{
+public:
+    explicit WholePicture(const Image2D &image) : m_width(image.width), m_height(image.height) {}
+    bool contains(int, int) const override { return true; }
+    int getMinX() const override { return 0; }
+    int getMinY() const override { return 0; }
+    int getMaxX() const override { return m_width - 1; }
+    int getMaxY() const override { return m_height - 1; }
+
+private:
+    int m_width, m_height;
+};
+
+std::unique_ptr<ValidPixelMask2D> stillThePattern(const ChangedPixels &found, const ValidPixelMask2D *cuts, const Image2D &image)
+{
+    auto still = cuts ? std::make_unique<ValidPixelMask2D>(*cuts)
+                      : std::make_unique<ValidPixelMask2D>(WholePicture(image), image.width, image.height, 0);
+    Eigen::Array<uint8_t, Eigen::Dynamic, Eigen::Dynamic> grown = found.at;
+    for (int y = 0; y < image.height; y++)
+        for (int x = 0; x < image.width; x++)
+            if (found.at(y, x))
+                for (int b = std::max(0, y - kChangedPullIn); b <= std::min(image.height - 1, y + kChangedPullIn); b++)
+                    for (int a = std::max(0, x - kChangedPullIn); a <= std::min(image.width - 1, x + kChangedPullIn); a++)
+                        grown(b, a) = 1;
+    still->leaveOut(grown);
+    return still;
+}
+
+} // namespace
+
+WithoutChanged::WithoutChanged() = default;
+WithoutChanged::WithoutChanged(WithoutChanged &&) noexcept = default;
+WithoutChanged &WithoutChanged::operator=(WithoutChanged &&) noexcept = default;
+WithoutChanged::~WithoutChanged() = default;
+
+WithoutChanged leaveOutChanged(const Image2D &reference, Image2D &target, std::vector<POI2D> &queue, int radius, int shapeOrder,
+                               const ValidPixelMask2D *cuts, const ChangedPixels *already, int threads,
+                               const std::function<bool(const ValidPixelMask2D &, std::vector<POI2D> &)> &solve)
+{
+    WithoutChanged result;
+    result.without.assign(queue.size(), 0);
+    QuinticBspline moved(target);
+    moved.prepare();
+    const int whole = (2 * radius + 1) * (2 * radius + 1);
+    int before = 0;
+    // The new answers lie better and show more of it, hence the rounds.
+    for (int round = 0; round < kChangedRounds; round++) {
+        ChangedPixels found = changedPixels(reference.eg_mat, moved, queue, radius, shapeOrder,
+                                            result.kept ? result.kept.get() : cuts, threads);
+        if (already) {
+            found.at = (found.at != 0 && already->at == 0).cast<uint8_t>();
+            found.changed = int(found.at.cast<int>().sum());
+        }
+        if (found.changed == before)
+            break;
+        before = found.changed;
+        result.share = found.judged > 0 ? double(found.changed) / found.judged : 0.0;
+        result.kept = stillThePattern(found, cuts, reference);
+
+        std::vector<int> which;
+        std::vector<POI2D> again;
+        for (int i = 0; i < int(queue.size()); i++) {
+            const POI2D &poi = queue[size_t(i)];
+            if (!(poi.result.zncc > 0.f))
+                continue;
+            const int x = int(std::lround(poi.x)), y = int(std::lround(poi.y));
+            if (result.kept->validCount(x, y, radius, radius) == (cuts ? cuts->validCount(x, y, radius, radius) : whole))
+                continue;
+            const int by = found.judgedBy[size_t(i)];
+            which.push_back(i);
+            again.push_back(by < 0 ? poi : movedWith(poi, queue[size_t(by)]));
+        }
+        if (!solve(*result.kept, again))
+            break;
+        result.stayed.assign(queue.size(), 0);
+        for (size_t k = 0; k < which.size(); k++) {
+            // With too little left, or no answer, the point keeps the one it had.
+            const size_t i = size_t(which[k]);
+            result.without[i] = again[k].result.zncc > 0.f;
+            if (result.without[i])
+                queue[i] = again[k];
+            else
+                result.stayed[i] = 1;
+        }
+        result.tooMuch = int(std::count(result.stayed.begin(), result.stayed.end(), 1));
+    }
+    return result;
+}

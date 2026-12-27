@@ -373,7 +373,7 @@ QString saveProject(const QString &path, const Project &project)
     QJsonObject root;
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
-    root[QStringLiteral("version")] = oneCamera && !project.carried && !project.referencePath.isEmpty() && project.settings.leaveOutChanged
+    root[QStringLiteral("version")] = !project.carried && !project.referencePath.isEmpty() && project.settings.leaveOutChanged
             ? kVersion
         : project.volumes.settings.material.rule == VolumeMaterial::Rule::File
                                                  && project.volumes.settings.material.mark != 0 ? kVersionMark

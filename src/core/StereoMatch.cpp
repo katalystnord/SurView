@@ -23,6 +23,8 @@ struct StereoMeasurer::Private : PatternSearch
     std::vector<float> sigma;
     std::vector<MatchPulls> rightPulls;     // of the reference's matches
 
+    ChangedPixels differed;     // between the two cameras on the reference
+
     Private(const StereoCalibration &c, const QVector<QPoint> &p, const StereoMatchSettings &s)
         : calibration(c), surface(c)
     {
@@ -189,6 +191,12 @@ const StereoMatching &StereoMeasurer::setReference(const QString &leftPath, cons
         const std::vector<POI2D> queue = d->judged(*right, seen);
         result.noise = Uncertainty2D::noiseStdDev(*d->left);
         d->rightPulls = d->pullsIn(*right, seen);
+        // What the two cameras see differently already, which is no change of the pattern.
+        if (d->settings.leaveOutChanged) {
+            QuinticBspline there(*right);
+            there.prepare();
+            d->differed = changedPixels(d->left->eg_mat, there, d->queueOf(seen), d->settings.subsetRadius, 2, d->mask.get(), d->threads);
+        }
 
         for (size_t i = 0; i < seen.size(); i++) {
             StereoMatch point;
@@ -247,6 +255,11 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
             rightFeatures = Private::featuresOf(*right);
         }
         d->inLeft(*left, leftFeatures, inLeft, frame.rounds, part(goOn, 0.2, 0.5));
+        WithoutChanged leftRest, rightRest;
+        leftRest.without.assign(inLeft.size(), 0);
+        rightRest.without.assign(inLeft.size(), 0);
+        if (d->settings.leaveOutChanged)
+            leftRest = d->leaveOut(*left, inLeft, nullptr);
 
         const std::vector<Known> known = d->depths(leftFeatures, rightFeatures);
         std::vector<Sighting> inRight(inLeft.size());
@@ -257,8 +270,13 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
         }
         std::vector<SpacePoint> places(inLeft.size());
         d->inRight(*right, known, &inLeft, inRight, places, frame.mismatch, frame.rounds, part(goOn, 0.6, 0.85));
-        const std::vector<POI2D> leftJudged = d->judged(*left, inLeft), rightJudged = d->judged(*right, inRight);
-        const std::vector<MatchPulls> leftPulls = d->pullsIn(*left, inLeft), rightPulls = d->pullsIn(*right, inRight);
+        if (d->settings.leaveOutChanged)
+            rightRest = d->leaveOut(*right, inRight, &d->differed);
+        frame.changedPattern = std::max(leftRest.share, rightRest.share);
+        const std::vector<POI2D> leftJudged = d->judged(*left, inLeft, &leftRest),
+                                 rightJudged = d->judged(*right, inRight, &rightRest);
+        const std::vector<MatchPulls> leftPulls = d->pullsIn(*left, inLeft, &leftRest),
+                                      rightPulls = d->pullsIn(*right, inRight, &rightRest);
 
         for (size_t i = 0; i < inLeft.size(); i++) {
             StereoMovement point;
@@ -269,6 +287,25 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
                 point.left = seenAt(inLeft[i].poi);
                 point.right = seenAt(inRight[i].poi);
                 point.place = places[i];
+                point.validShare = d->reference.points.at(qsizetype(i)).validShare;
+                const int radius = d->settings.subsetRadius, x = d->points.at(qsizetype(i)).x(), y = d->points.at(qsizetype(i)).y();
+                const float whole = point.validShare;
+                for (const WithoutChanged *rest : {&leftRest, &rightRest}) {
+                    if (rest->without[i])
+                        point.validShare = std::min(point.validShare, rest->kept->validShare(x, y, radius, radius));
+                }
+                point.changedShare = whole - point.validShare;
+                frame.changedPoints += point.changedShare > 0.f;
+                if (rightRest.without[i]) {
+                    // the only one of the two that moved after its place was found
+                    const double l = leftJudged[i].result.sigma, r = rightJudged[i].result.sigma;
+                    const SpacePoint again = l > 0 && r > 0 ? d->surface.locate(point.left, point.right, l, r)
+                                                            : d->surface.locate(point.left, point.right);
+                    if (again.isMeasured())
+                        point.place = again;
+                }
+                if (point.changedShare > 0.f)
+                    point.sigma = std::max(leftJudged[i].result.sigma, rightJudged[i].result.sigma);
                 point.secondPass = inLeft[i].secondPass || inRight[i].secondPass;
                 const float a = leftJudged[i].result.beta, b = rightJudged[i].result.beta;
                 if (a > 0.f && b > 0.f)
@@ -279,6 +316,10 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
                 frame.measured++;
             }
             frame.points.append(point);
+        }
+        for (size_t i = 0; i < inLeft.size(); i++) {
+            const auto kept = [i](const WithoutChanged &rest) { return rest.stayed.empty() || !rest.stayed[i]; };
+            frame.changedTooMuch += frame.points.at(qsizetype(i)).isMeasured() && !(kept(leftRest) && kept(rightRest));
         }
         if (frame.measured == 0)
             throw tr("Nothing of the reference could be found in these photographs.");

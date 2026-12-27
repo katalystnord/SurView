@@ -37,6 +37,8 @@ CarriedPlan planCarried(const CalibrationBoard &board, const QVector<CarriedStat
 
 QString carriedCameraLabel();
 QString carriedCameraNote(bool on, const CarriedPlan &plan, const QVector<CarriedState> &states, const ImageRecord &reference);
+// ⚑ Without leaving out a changed pattern: seen from the side, every pattern looks changed.
+CorrelationSettings carriedCameraSettings(CorrelationSettings settings);
 QString carriedCameraSettingsNote();
 QString boardNote(const CalibrationBoard &board);
 // ⚑ What no photograph can show. Stated wherever a result is.

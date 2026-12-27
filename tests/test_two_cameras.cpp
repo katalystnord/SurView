@@ -11,6 +11,7 @@
 // coordinates called pixels; a landmark in the hole given a place; the project
 // still version 5; the right photographs lost on opening.
 
+#include "core/CarriedCamera.h"
 #include "core/CalibrationFile.h"
 #include "core/FieldExport.h"
 #include "core/FieldLayout.h"
@@ -215,7 +216,7 @@ private slots:
         QVERIFY(frame.maskingApplied);
         QVERIFY(frame.maskedPoints > 5);
         for (const CorrelationPoint &point : frame.points)
-            QCOMPARE(point.masked, point.validShare < 1.f);
+            QCOMPARE(point.masked, point.validShare + point.changedShare < 1.f);
         CorrelationSettings off = settings();
         off.maskAtCuts = false;
         StereoRunner runner(off, m_roi, m_rig.c, m_left.at(0), m_right.at(0), {m_left.at(1)}, {m_right.at(1)});
@@ -261,7 +262,7 @@ private slots:
         QCOMPARE(used.shapeOrder, 2);
         QVERIFY(!used.separateSessions && !used.perspective && used.recovery.enabled);
         QCOMPARE(used.subsetRadius, 21);
-        QVERIFY(used.maskAtCuts);
+        QVERIFY(used.maskAtCuts && used.leaveOutChanged && !carriedCameraSettings(panel).leaveOutChanged);
     }
 
     // --- what is read from it -----------------------------------------------

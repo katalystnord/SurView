@@ -109,7 +109,6 @@ CorrelationSettings twoCameraSettings(CorrelationSettings settings)
     settings.shapeOrder = 2;
     settings.separateSessions = false;
     settings.perspective = false;
-    settings.leaveOutChanged = false;
     settings.recovery = RecoveryPolicy();
     settings.recovery.enabled = true;
     return settings;
@@ -119,7 +118,7 @@ QString twoCameraSettingsNote()
 {
     return QObject::tr("With two cameras the solver is ICGN with a second order shape, because perspective "
                        "bends a subset, and every frame is measured from the left reference image. The second "
-                       "pass always runs. Re-anchoring, separate sessions, leaving out a changed pattern and those choices are therefore "
+                       "pass always runs. Re-anchoring, separate sessions and those choices are therefore "
                        "grayed below.");
 }
 

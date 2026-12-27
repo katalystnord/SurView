@@ -66,6 +66,8 @@ struct StereoMatchSettings
     // drawn, so they are where they were drawn for every frame.
     RegionOfInterest cuts;
     double minValidShare = 0.25;
+    // Where the pattern itself changed since the reference (core/ChangedPattern.h).
+    bool leaveOutChanged = false;
     // The region measured, over which strain keeps to its own side of a crack
     // (core/SameGround.h), whether or not the cuts are left out of the patches.
     RegionOfInterest region;
@@ -103,6 +105,9 @@ struct StereoMovement
                            SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone};
     float strainError = -1.f;   // core/StrainError.h; -1 if unknown
     float conditioning = -1.f;  // the worse of the two matches' beta; -1 if unusable
+    float validShare = 1.f;     // of the subset, in the camera that had less of it
+    float changedShare = 0.f;   // left out there because the pattern changed
+    float sigma = -1.f;         // px, the noise floor on what was left; -1 where the reference's holds
     bool secondPass = false;
     SpacePoint place;           // now, in the left camera's frame, mm
     SpacePoint movement;        // since the reference, along the specimen's axes, mm
@@ -125,6 +130,8 @@ struct StereoFrame
     int strained = 0;
     int rounds = 0;
     double mismatch = SpacePoint::kNone;    // px, the middle one, as in StereoMatching
+    double changedPattern = 0.0;            // share of the pattern that changed, in the camera that saw more
+    int changedPoints = 0, changedTooMuch = 0;
 };
 
 // Measures a specimen with two cameras: first where it is, then how it moved.

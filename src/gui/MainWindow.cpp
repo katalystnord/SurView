@@ -2408,7 +2408,8 @@ void MainWindow::updateSectionSummaries()
         return;
 
     const bool two = inSpace();
-    const CorrelationSettings settings = two ? twoCameraSettings(currentSettings()) : currentSettings();
+    const CorrelationSettings settings = carriedCamera() ? carriedCameraSettings(currentSettings())
+                                         : two       ? twoCameraSettings(currentSettings()) : currentSettings();
 
     // Folded, the section still governs the run, and leaving cuts out changes
     // the field beside every one, so the summary says which way it is set.
@@ -3308,7 +3309,7 @@ void MainWindow::updateCameras()
     m_twoCameraSettingsNote->setVisible(inSpace());
     m_solver->setEnabled(!inSpace());
     m_shape->setEnabled(!inSpace());
-    m_leaveOutChanged->setEnabled(!inSpace());
+    m_leaveOutChanged->setEnabled(!carriedCamera());
     updateReferenceUpdateControls();
     updateRecoveryControls();
     updateSectionSummaries();
@@ -4620,7 +4621,8 @@ void MainWindow::runCorrelation()
         return;
     }
 
-    const CorrelationSettings settings = inSpace() ? twoCameraSettings(currentSettings()) : currentSettings();
+    const CorrelationSettings settings = carriedCamera() ? carriedCameraSettings(currentSettings())
+                                         : inSpace() ? twoCameraSettings(currentSettings()) : currentSettings();
     if (!settings.isAvailable()) {
         QMessageBox::warning(this, tr("Settings not available"),
                              settings.unavailableReason());

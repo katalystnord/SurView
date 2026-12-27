@@ -27,36 +27,6 @@ using namespace opencorr;
 
 namespace {
 
-// What the cuts leave, if there are any, without the pixels that no longer show what they did.
-class WholePicture : public Shape2D
-{
-public:
-    explicit WholePicture(const Image2D &image) : m_width(image.width), m_height(image.height) {}
-    bool contains(int, int) const override { return true; }
-    int getMinX() const override { return 0; }
-    int getMinY() const override { return 0; }
-    int getMaxX() const override { return m_width - 1; }
-    int getMaxY() const override { return m_height - 1; }
-
-private:
-    int m_width, m_height;
-};
-
-std::unique_ptr<ValidPixelMask2D> stillThePattern(const ChangedPixels &found, const ValidPixelMask2D *cuts, const Image2D &image)
-{
-    auto still = cuts ? std::make_unique<ValidPixelMask2D>(*cuts)
-                      : std::make_unique<ValidPixelMask2D>(WholePicture(image), image.width, image.height, 0);
-    Eigen::Array<uint8_t, Eigen::Dynamic, Eigen::Dynamic> grown = found.at;
-    for (int y = 0; y < image.height; y++)
-        for (int x = 0; x < image.width; x++)
-            if (found.at(y, x))
-                for (int b = std::max(0, y - kChangedPullIn); b <= std::min(image.height - 1, y + kChangedPullIn); b++)
-                    for (int a = std::max(0, x - kChangedPullIn); a <= std::min(image.width - 1, x + kChangedPullIn); a++)
-                        grown(b, a) = 1;
-    still->leaveOut(grown);
-    return still;
-}
-
 // Build the solver the settings ask for. Returned as the DIC base so the
 // chunked loop below does not care which one it got.
 std::unique_ptr<DIC> makeSolver(const CorrelationSettings &settings, int threads)
@@ -886,63 +856,32 @@ void CorrelationRunner::run()
         // or was added pulls at every subset that reaches it, so it is looked for
         // with the answers there are, and those subsets measured again without it.
         // The new answers lie better and show more of it, hence the rounds.
-        std::unique_ptr<ValidPixelMask2D> unchanged;
-        std::vector<char> withoutChanged(size_t(total), 0);
+        WithoutChanged rest;
+        rest.without.assign(size_t(total), 0);
         if (m_settings.leaveOutChanged && !m_cancelled) {
             result.changeLookedFor = true;
-            QuinticBspline moved(tar_img);
-            moved.prepare();
-            int before = 0;
-            for (int round = 0; round < kChangedRounds && !m_cancelled; round++) {
-                const ValidPixelMask2D *known = unchanged ? unchanged.get() : mask.get();
-                const ChangedPixels found = changedPixels(ref_img.eg_mat, moved, queue, radius,
-                                                          m_settings.shapeOrder, known, threads);
-                if (found.changed == before)
-                    break;
-                before = found.changed;
-                result.changedPattern = found.judged > 0 ? double(found.changed) / found.judged : 0.0;
-                unchanged = stillThePattern(found, mask.get(), ref_img);
-                solver->setValidPixels(unchanged.get(), minValidShare);
-
-                std::vector<int> which;
-                for (int i = 0; i < total; i++) {
-                    const POI2D &poi = queue[size_t(i)];
-                    const int x = qRound(poi.x), y = qRound(poi.y);
-                    const int whole = mask ? mask->validCount(x, y, radius, radius) : (2 * radius + 1) * (2 * radius + 1);
-                    if (!isFailureStatus(poi.result.zncc) && unchanged->validCount(x, y, radius, radius) < whole)
-                        which.push_back(i);
-                }
-                const std::vector<POI2D> had = queue;
-                const auto startOf = [&](int i) {
-                    const int by = found.judgedBy[size_t(i)];
-                    return by < 0 ? had[size_t(i)] : movedWith(had[size_t(i)], had[size_t(by)]);
-                };
-                const int count = int(which.size());
-                const QString stageName = tr("leaving out what changed");
+            const QString stageName = tr("leaving out what changed");
+            rest = leaveOutChanged(ref_img, tar_img, queue, radius, m_settings.shapeOrder, mask.get(), nullptr, threads,
+                                   [&](const ValidPixelMask2D &kept, std::vector<POI2D> &again) {
+                solver->setValidPixels(&kept, minValidShare);
+                const int count = int(again.size());
                 for (int start = 0; start < count && !m_cancelled; start += m_chunkPoints) {
                     const int end = std::min(count, start + m_chunkPoints);
-                    std::vector<POI2D> chunk;
-                    for (int k = start; k < end; k++)
-                        chunk.push_back(startOf(which[size_t(k)]));
+                    std::vector<POI2D> chunk(again.begin() + start, again.begin() + end);
                     solver->compute(chunk);
-                    for (int k = start; k < end; k++) {
-                        // With too little left, or no answer, the point keeps the one it had.
-                        const int i = which[size_t(k)];
-                        const POI2D &again = chunk[size_t(k - start)];
-                        withoutChanged[size_t(i)] = !isFailureStatus(again.result.zncc) && again.result.zncc > 0.f;
-                        if (withoutChanged[size_t(i)])
-                            queue[size_t(i)] = again;
-                    }
+                    std::copy(chunk.begin(), chunk.end(), again.begin() + start);
                     emit progress(end, count, stageName);
                 }
-                result.changedTooMuch = 0;
-                for (int i : which)
-                    result.changedTooMuch += !withoutChanged[size_t(i)];
-            }
+                return !m_cancelled;
+            });
+            result.changedPattern = rest.share;
+            result.changedTooMuch = rest.tooMuch;
             solver->setValidPixels(mask.get(), minValidShare);
             if (m_cancelled)
                 result.cancelled = true;
         }
+        const std::unique_ptr<ValidPixelMask2D> &unchanged = rest.kept;
+        const std::vector<char> &withoutChanged = rest.without;
         const auto maskOf = [&](int i) { return withoutChanged[size_t(i)] ? unchanged.get() : mask.get(); };
 
         // --- how far each point can be trusted --------------------------------

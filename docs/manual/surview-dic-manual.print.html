@@ -1058,8 +1058,9 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     The report says how much had changed, and both exported files give each point's share as
     <code>changed_share</code>. Where nothing changed, the answers are the same to the last digit.
     A point with less than the least share of its subset left keeps its first answer, and its
-    expected error tells you how far to trust it. It works with one camera and photographs, not yet with
-    two cameras.
+    expected error tells you how far to trust it. It works with one camera or two
+    fixed ones. With one camera carried around it is off, since a pattern seen from the side always
+    looks changed.
   </p>
   <p>
     It has limits too. It does not see out-of-plane motion or a lens that bends the

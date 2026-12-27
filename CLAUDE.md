@@ -428,7 +428,7 @@ is left in each, laid over the target, says how hard it pulls at the answer. On 
 photographs it agrees with the floor (1 times, 2 for second order), so 4 times is what the
 report remarks on. Banked errors add over re-anchors.
 
-- **Where the pattern changed is left out** (`core/ChangedPattern.h`, 2026-12-28), one camera: found by laying
+- **Where the pattern changed is left out** (`core/ChangedPattern.h`, 2026-12-28), one camera or two fixed ones: found by laying
   the target back over the reference, and the subsets that reach it solved again without it. ⚑ Whether a
   second answer is better cannot be told by the correlation, which always rises when pixels are left out.
   `tools/measure/surview_creep.cpp` is a creep test of half a year with a known answer.

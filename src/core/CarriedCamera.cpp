@@ -131,11 +131,18 @@ QString carriedCameraNote(bool on, const CarriedPlan &plan, const QVector<Carrie
     return text.join(QLatin1Char(' '));
 }
 
+CorrelationSettings carriedCameraSettings(CorrelationSettings settings)
+{
+    settings = twoCameraSettings(settings);
+    settings.leaveOutChanged = false;
+    return settings;
+}
+
 QString carriedCameraSettingsNote()
 {
     return QObject::tr("In 3D the solver is ICGN with a second order shape, because perspective bends a subset, and every "
                        "photograph is searched from the reference image. The second pass always runs. Re-anchoring, "
-                       "separate sessions and those choices are therefore grayed below.");
+                       "separate sessions, leaving out a changed pattern and those choices are therefore grayed below.");
 }
 
 QString boardNote(const CalibrationBoard &board)
@@ -238,7 +245,7 @@ QStringList carriedCameraReport(const CorrelationResult &result)
 }
 
 CarriedRunner::CarriedRunner(CorrelationSettings settings, QVector<Side> sides, OneCameraJob job, QObject *parent)
-    : SequenceRunner(twoCameraSettings(settings), sides.first().roi, QString(), {}, ReferenceUpdatePolicy(), parent)
+    : SequenceRunner(carriedCameraSettings(settings), sides.first().roi, QString(), {}, ReferenceUpdatePolicy(), parent)
     , m_job(std::move(job))
     , m_sides(std::move(sides))
 {

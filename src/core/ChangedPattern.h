@@ -3,12 +3,15 @@
 #include <Eigen/Core>
 
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <vector>
 
 namespace opencorr
 {
 class QuinticBspline;
 class POI2D;
+class Image2D;
 class ValidPixelMask2D;
 }
 
@@ -55,3 +58,26 @@ inline constexpr int kChangedRounds = 4;
 ChangedPixels changedPixels(const Eigen::MatrixXf &reference, opencorr::QuinticBspline &target,
                             const std::vector<opencorr::POI2D> &points, int radius, int shapeOrder,
                             const opencorr::ValidPixelMask2D *valid, int threads);
+
+// Every point measured again without what changed.
+struct WithoutChanged
+{
+    std::unique_ptr<opencorr::ValidPixelMask2D> kept;   // null where nothing had changed
+    std::vector<char> without;      // for each point, whether its answer is from what was left
+    double share = 0;               // of the pixels looked at
+    std::vector<char> stayed;       // too little was left, so it keeps the answer it had
+    int tooMuch = 0;                // how many
+
+    WithoutChanged();
+    WithoutChanged(WithoutChanged &&) noexcept;
+    WithoutChanged &operator=(WithoutChanged &&) noexcept;
+    ~WithoutChanged();
+};
+
+// `solve` measures the points it is given on what the mask keeps, and returns false to stop.
+// `before`, if any, marks pixels that already differed when nothing had happened yet: two
+// cameras do not see a surface alike.
+WithoutChanged leaveOutChanged(const opencorr::Image2D &reference, opencorr::Image2D &target, std::vector<opencorr::POI2D> &queue,
+                               int radius, int shapeOrder, const opencorr::ValidPixelMask2D *cuts, const ChangedPixels *before,
+                               int threads,
+                               const std::function<bool(const opencorr::ValidPixelMask2D &, std::vector<opencorr::POI2D> &)> &solve);

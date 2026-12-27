@@ -344,7 +344,7 @@ void PatternSearch::inLeft(Image2D &now, const SiftFeatures2D &features, std::ve
         [] {}, rounds, step);
 }
 
-std::vector<POI2D> PatternSearch::judged(Image2D &target, const std::vector<Sighting> &seen)
+std::vector<POI2D> PatternSearch::queueOf(const std::vector<Sighting> &seen) const
 {
     std::vector<POI2D> queue;
     for (const Sighting &one : seen) {
@@ -352,13 +352,53 @@ std::vector<POI2D> PatternSearch::judged(Image2D &target, const std::vector<Sigh
         if (!one.found)
             queue.back().result.zncc = -1.f;
     }
-    reliability->setImages(*left, target);
-    reliability->prepareTar();
-    reliability->compute(queue);
     return queue;
 }
 
-std::vector<MatchPulls> PatternSearch::pullsIn(Image2D &target, const std::vector<Sighting> &seen) const
+WithoutChanged PatternSearch::leaveOut(Image2D &target, std::vector<Sighting> &seen, const ChangedPixels *before)
+{
+    std::vector<POI2D> queue = queueOf(seen);
+    solver->setImages(*left, target);
+    solver->prepareTar();
+    const float share = float(settings.minValidShare);
+    WithoutChanged rest = leaveOutChanged(*left, target, queue, settings.subsetRadius, 2, mask.get(), before, threads,
+                                          [&](const ValidPixelMask2D &kept, std::vector<POI2D> &again) {
+        solver->setValidPixels(&kept, share);
+        solver->compute(again);
+        return true;
+    });
+    solver->setValidPixels(mask.get(), share);
+    for (size_t i = 0; i < seen.size(); i++) {
+        if (rest.without[i])
+            seen[i].poi = queue[i];
+    }
+    return rest;
+}
+
+std::vector<POI2D> PatternSearch::judged(Image2D &target, const std::vector<Sighting> &seen, const WithoutChanged *rest)
+{
+    std::vector<POI2D> queue = queueOf(seen);
+    reliability->setImages(*left, target);
+    reliability->prepareTar();
+    if (!rest || !rest->kept) {
+        reliability->compute(queue);
+        return queue;
+    }
+    const float share = float(settings.minValidShare);
+    for (const bool without : {false, true}) {
+        reliability->setValidPixels(without ? rest->kept.get() : mask.get(), share);
+#pragma omp parallel for schedule(dynamic, 64) num_threads(threads)
+        for (int i = 0; i < int(queue.size()); i++) {
+            if (bool(rest->without[size_t(i)]) == without)
+                reliability->compute(&queue[size_t(i)]);
+        }
+    }
+    reliability->setValidPixels(mask.get(), share);
+    return queue;
+}
+
+std::vector<MatchPulls> PatternSearch::pullsIn(Image2D &target, const std::vector<Sighting> &seen,
+                                                const WithoutChanged *rest) const
 {
     std::vector<MatchPulls> pulls(seen.size());
     QuinticBspline spline(target);
@@ -366,7 +406,8 @@ std::vector<MatchPulls> PatternSearch::pullsIn(Image2D &target, const std::vecto
 #pragma omp parallel for schedule(dynamic, 64) num_threads(threads)
     for (size_t i = 0; i < seen.size(); i++) {
         if (seen[i].found)
-            pulls[i] = matchPulls(left->eg_mat, spline, seen[i].poi, settings.subsetRadius, 2, mask.get());
+            pulls[i] = matchPulls(left->eg_mat, spline, seen[i].poi, settings.subsetRadius, 2,
+                                  rest && rest->without[i] ? rest->kept.get() : mask.get());
     }
     return pulls;
 }

@@ -701,13 +701,20 @@ void TestProject::a_project_from_before_changed_patterns_were_left_out_measures_
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("worn.svproj"));
     Project project = sampleProject(dir.path());
-    project.otherViews.clear();
-    project.calibrationPath.clear();
     project.settings.leaveOutChanged = true;
+    // with two cameras as with one
+    project.calibrationPath = dir.filePath(QStringLiteral("pair.json"));
     QVERIFY(saveProject(path, project).isEmpty());
     QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
     QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+    file.close();
+    QCOMPARE(root[QStringLiteral("version")].toInt(), 12);
+    project.otherViews.clear();
+    project.calibrationPath.clear();
+    QVERIFY(saveProject(path, project).isEmpty());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    root = QJsonDocument::fromJson(file.readAll()).object();
     file.close();
     // A SurView that would keep the worn places in refuses the file.
     QCOMPARE(root[QStringLiteral("version")].toInt(), 12);
