@@ -111,7 +111,7 @@ jobs:
     #
     # Instrumented code is several times slower, so it gets its own run and its
     # own budget rather than a place beside the ordinary build.
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - name: Check out SurView
         uses: actions/checkout@v4
