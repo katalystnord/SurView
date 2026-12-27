@@ -62,6 +62,7 @@ public:
     }
     // A part of it as the engine wants it: a copy in floats, x to y to z from `from`.
     std::shared_ptr<opencorr::Image3D> floats(std::array<int, 3> from, std::array<int, 3> size) const;
+    bool isShared() const { return m_kept.use_count() > 1; }    // a copy of it is held somewhere, over the same voxels
     std::shared_ptr<opencorr::Image3D> floats() const { return floats({0, 0, 0}, {m_record.x, m_record.y, m_record.z}); }
 
     // The file's own values, unchanged, and kept in as many bytes as the file has.

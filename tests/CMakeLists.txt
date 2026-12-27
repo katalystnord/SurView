@@ -158,7 +158,11 @@ add_executable(test_carried_window test_carried_window.cpp)
 target_link_libraries(test_carried_window PRIVATE surview_gui Qt6::Test)
 target_compile_definitions(test_carried_window PRIVATE
     SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
-set(SURVIEW_WINDOW_TESTS test_workspace_walkthrough test_two_camera_window test_carried_window)
+add_executable(test_window_state test_window_state.cpp)
+target_link_libraries(test_window_state PRIVATE surview_gui Qt6::Test)
+target_compile_definitions(test_window_state PRIVATE
+    SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+set(SURVIEW_WINDOW_TESTS test_workspace_walkthrough test_two_camera_window test_carried_window test_window_state)
 
 # ⚑ HEADLESS BY CONSTRUCTION, not by how the suite is invoked.
 #

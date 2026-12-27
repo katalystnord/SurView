@@ -9,6 +9,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -529,13 +530,13 @@ QString saveProject(const QString &path, const Project &project)
     if (project.probe.isValid())
         root[QStringLiteral("lineProbe")] = probeToJson(project.probe);
 
-    QFile file(path);
+    // Beside the old one until it is whole: a full disk must not cost what was saved before.
+    QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         return QObject::tr("Could not write %1: %2.").arg(name, file.errorString());
     }
     file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    file.close();
-    if (file.error() != QFileDevice::NoError)
+    if (!file.commit())
         return QObject::tr("Could not finish writing %1: %2.").arg(name, file.errorString());
     return QString();
 }

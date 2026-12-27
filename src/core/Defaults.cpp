@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QStandardPaths>
@@ -103,12 +104,12 @@ QString saveDefaults(const QString &path, const RunDefaults &defaults)
     root[QStringLiteral("settings")] = correlationSettingsToJson(defaults.settings);
     root[QStringLiteral("referenceUpdate")] = referencePolicyToJson(defaults.referenceUpdate);
 
-    QFile file(path);
+    // Beside the old one until it is whole: a full disk must not cost what was saved before.
+    QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
         return QObject::tr("Could not write %1: %2.").arg(name, file.errorString());
     file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    file.close();
-    if (file.error() != QFileDevice::NoError)
+    if (!file.commit())
         return QObject::tr("Could not finish writing %1: %2.").arg(name, file.errorString());
     return QString();
 }

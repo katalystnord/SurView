@@ -39,12 +39,14 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTreeWidget>
 #include <QtTest>
 
 #include <vtkCamera.h>
 #include <vtkDataArray.h>
+#include <vtkFieldData.h>
 #include <vtkNew.h>
 #include <vtkPointData.h>
 #include <vtkUnstructuredGrid.h>
@@ -369,6 +371,22 @@ private slots:
         QFile first(m_dir.filePath("round_side1_0001.csv"));    // measured while the other was on screen
         QVERIFY(first.open(QIODevice::ReadOnly));
         QVERIFY(first.readAll().contains("reference image: " + m_dir.filePath("creep/week 0/shot_1.png").toUtf8()));
+
+        // ⚑ Force and time are counted from one photograph, the first side's, whichever is on screen.
+        for (QComboBox *choice : window.findChildren<QComboBox *>())
+            if (const int typed = choice->findText("Typed", Qt::MatchContains); typed >= 0)
+                choice->setCurrentIndex(typed);
+        for (QTableWidget *forces : window.findChildren<QTableWidget *>())
+            if (forces->item(0, 0) && forces->item(0, 0)->text().startsWith("Reference"))
+                forces->item(0, 1)->setText("26.5");
+        pick(&window, "Side 2:");
+        QVERIFY(window.exportFieldTo(m_dir.filePath("force.pvd")));
+        vtkNew<vtkXMLUnstructuredGridReader> with;
+        with->SetFileName(qPrintable(m_dir.filePath("force_side1_0001.vtu")));
+        with->Update();
+        vtkDataArray *force = with->GetOutput()->GetFieldData()->GetArray("reference_force_N");
+        QVERIFY(force);
+        QCOMPARE(force->GetTuple1(0), 26.5);
 
         // ⚑ Another region: what was measured over the old one is gone, from the list too. The other side keeps its own.
         pick(&window, "Side 2:");

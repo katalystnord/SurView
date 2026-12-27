@@ -629,6 +629,8 @@ void MainWindow::createMenus()
     // with no speckle images of their own needs first.
     m_exampleMenu = fileMenu->addMenu(tr("Open Example"));
     buildExampleMenu(m_exampleMenu);
+    m_inputActions << actNew << actOpen << importRef << importTgt << m_exampleMenu->menuAction() << m_cameraActions
+                   << m_carriedActions.at(0) << m_carriedActions.at(1);
     fileMenu->addSeparator();
 
     fileMenu->addAction(m_actExport);
@@ -925,7 +927,8 @@ void MainWindow::openSettings()
     m_settingsWindow->activateWindow();
 }
 
-void MainWindow::clearSession()
+// The scans of the inside of a specimen stay where only the photographs change.
+void MainWindow::clearSession(bool insideToo)
 {
     m_projectPath.clear();
     m_referenceRecord = ImageRecord();
@@ -952,11 +955,14 @@ void MainWindow::clearSession()
     m_frames.clear();
     m_plannedFrames.clear();
     m_gauges.clear();
+    m_viewport->showExtensometers(m_gauges);
     m_landmarks.clear();
     m_markerSideMm = 0.0;
     showLandmarks();
     m_probe = LineProbe();
     m_viewport->showProbe(m_probe, 0);
+    m_plot->setProbe(m_probe);
+    updatePlot();
     m_displayedFrame = -1;
     m_result = CorrelationResult();
     m_hasResult = false;
@@ -975,7 +981,7 @@ void MainWindow::clearSession()
     m_targetsItem->takeChildren();
     m_resultsItem->setText(0, tr("Results - none"));
     m_resultsItem->takeChildren();
-    if (m_volumes)
+    if (m_volumes && insideToo)
         m_volumes->setSession({});
     // It describes the images that have just gone, so it goes with them.
     applyFrameTimeSettings(FrameTimeSettings());
@@ -998,11 +1004,29 @@ void MainWindow::openProject()
 
 bool MainWindow::openProjectFrom(const QString &path)
 {
-    const ProjectLoad loaded = loadProject(path);
+    ProjectLoad loaded = loadProject(path);
     if (!loaded.ok()) {
         QMessageBox::warning(this, tr("Could not open project"), loaded.failure);
         log(loaded.failure);
         return false;
+    }
+
+    // ⚑ A region and marks are places on one photograph. Where that is gone they go with it, and never onto the next one
+    // of the state, which was taken from elsewhere. Another side takes its place where there is one.
+    Project &project = loaded.project;
+    const bool firstStateGone = project.carried && !project.states.isEmpty() && project.states.first().isEmpty();
+    const bool sideGone = project.carried && project.referencePath.isEmpty() && !project.states.isEmpty();
+    if (sideGone) {
+        const Project::Side next = project.otherSides.isEmpty() || firstStateGone ? Project::Side() : project.otherSides.takeFirst();
+        project.referencePath = next.referencePath;
+        project.roi = next.roi;
+        project.extensometers = next.extensometers;
+        project.probe = next.probe;
+        project.landmarks = next.landmarks;
+    }
+    if (firstStateGone) {
+        project.states.clear();
+        project.otherSides.clear();
     }
 
     clearSession();
@@ -1015,6 +1039,7 @@ bool MainWindow::openProjectFrom(const QString &path)
     m_viewport->showExtensometers(m_gauges);
     m_probe = loaded.project.probe;
     m_plot->setProbe(m_probe);
+    updateProfileContext();
     updatePlot();
     if (!loaded.project.referencePath.isEmpty())
         openReferenceImage(loaded.project.referencePath);
@@ -1089,6 +1114,10 @@ bool MainWindow::openProjectFrom(const QString &path)
     updateScale();
 
     log(tr("Opened project %1.").arg(QFileInfo(path).fileName()));
+    if (firstStateGone)
+        log(tr("  The photographs of the first state are gone. Every movement is counted from it, so no state was opened."));
+    else if (sideGone)
+        log(tr("  The photograph side 1 was seen on is gone, and its region and marks with it."));
 
     // ⚑ Said out loud, both of them. An image that has gone missing makes the
     // sequence shorter than the one that was saved, and an image that has
@@ -1160,8 +1189,8 @@ void MainWindow::openExample()
     if (frames.size() < 2)
         return;
 
-    m_twoCameras->setChecked(false);
-    m_carriedCamera->setChecked(false);
+    // By itself: another example's targets, or a region drawn on something else, would be measured with it.
+    clearSession(false);
     openReferenceImage(frames.first());
     addTargetImages(frames.mid(1));
     log(tr("Opened the %1 example: %2").arg(action->text(), action->toolTip()));
@@ -1995,10 +2024,11 @@ void MainWindow::updateFrameTimes()
     const bool fromFiles =
         FrameTimeSource(m_frameTimeSource->currentData().toInt()) == FrameTimeSource::ImageMetadata;
     // Starts at the reference image, near the time wanted, and not in 1970.
-    if (m_loadedAt->dateTime().toSecsSinceEpoch() == 0 && m_referenceRecord.captured.known) {
+    const ImageRecord reference = panelReference();
+    if (m_loadedAt->dateTime().toSecsSinceEpoch() == 0 && reference.captured.known) {
         const QSignalBlocker blocked(m_loadedAt);
         m_loadedAt->setDateTime(QDateTime::fromSecsSinceEpoch(
-            m_referenceRecord.captured.wallSeconds, QTimeZone::utc()));
+            reference.captured.wallSeconds, QTimeZone::utc()));
     }
     m_frameTimeForm->setRowVisible(m_fromLoading, fromFiles);
     m_frameTimeForm->setRowVisible(m_loadedAt, fromFiles && m_fromLoading->isChecked());
@@ -2016,7 +2046,7 @@ void MainWindow::updateFrameTimes()
     QVector<TimedFrame> frames;
     for (int index : plan.order)
         frames.append(TimedFrame{m_targetRecords.at(index), index + 1});
-    const FrameTimes times = frameTimes(settings, m_referenceRecord, frames);
+    const FrameTimes times = frameTimes(settings, reference, frames);
     m_frameTimeNote->setText(frameTimesNote(times));
     m_frameTimeSection->setSummary(frameTimesSummary(times));
     if (m_forceSection)
@@ -2056,8 +2086,9 @@ void MainWindow::applyFrameForceSettings(const FrameForceSettings &settings)
 void MainWindow::updateFrameForces(const FrameTimes &times, const QVector<TimedFrame> &frames)
 {
     const FrameForceSettings settings = currentFrameForceSettings();
+    const ImageRecord reference = panelReference();
     const FrameForces forces =
-        frameForces(settings, m_testRecord, times, m_referenceRecord, frames);
+        frameForces(settings, m_testRecord, times, reference, frames);
     const bool typed = settings.source == FrameForceSource::Typed;
     const bool byTime = settings.source == FrameForceSource::RecordByTime;
 
@@ -2089,7 +2120,7 @@ void MainWindow::updateFrameForces(const FrameTimes &times, const QVector<TimedF
     QLocale numbers = locale();
     numbers.setNumberOptions(QLocale::OmitGroupSeparator);
     for (int row = 0; row < m_forceTable->rowCount(); row++) {
-        const ImageRecord &image = row == 0 ? m_referenceRecord : frames.at(row - 1).image;
+        const ImageRecord &image = row == 0 ? reference : frames.at(row - 1).image;
         m_forceImages << image.sha256;
         const FrameForce &force = row == 0 ? forces.reference : forces.frames.at(row - 1);
         const QString cells[2] = {(row == 0 ? tr("Reference: %1") : tr("%1: %2").arg(row))
@@ -2445,6 +2476,21 @@ void MainWindow::updateRecoveryControls()
         recoveryNeighbourhoodDerivation(m_gridStep->value()));
 }
 
+// ⚑ The photograph time and force are counted from: the first side's, whichever is on screen. Each side has its own of
+// the same moment, and by the one shown the same export had other times and no force of its first state.
+ImageRecord MainWindow::firstReference() const
+{
+    const QVector<Side> sides = allSides();
+    const Side &first = carriedCamera() || (!m_frames.isEmpty() && m_frames.first().result.twoCameras.carried) ? sides.first()
+                                                                                                              : sides.at(m_side);
+    return first.frames.isEmpty() ? first.reference : first.frames.first().provenance.reference;
+}
+
+ImageRecord MainWindow::panelReference() const
+{
+    return carriedCamera() ? allSides().first().reference : m_referenceRecord;
+}
+
 void MainWindow::measuredTimesAndForces(FrameTimes &times, FrameForces &forces) const
 {
     QVector<TimedFrame> timed;
@@ -2452,7 +2498,7 @@ void MainWindow::measuredTimesAndForces(FrameTimes &times, FrameForces &forces) 
         timed.append(TimedFrame{measured.provenance.target, measured.provenance.imagePlace});
     if (timed.isEmpty())
         return;
-    const ImageRecord &reference = m_frames.first().provenance.reference;
+    const ImageRecord reference = firstReference();
     times = frameTimes(currentFrameTimeSettings(), reference, timed);
     forces = frameForces(currentFrameForceSettings(), m_testRecord, times, reference, timed);
 }
@@ -2511,12 +2557,13 @@ void MainWindow::updateMarks()
         }
     }
     if (carriedCamera()) {
-        targets.clear();
         cameras.on = true;
         cameras.problem = tr("Separate marks cannot be followed with one camera carried around.");
     }
     m_marks->setCameras(cameras);
-    m_marks->setPhotographs(m_referenceRecord, targets);
+    // ⚑ Not then: a look at another side would be another reference, which takes the marks off.
+    if (!carriedCamera())
+        m_marks->setPhotographs(m_referenceRecord, targets);
 }
 
 void MainWindow::updateMarkCurves()
@@ -3092,6 +3139,7 @@ bool MainWindow::addSide(const QString &photograph)
         return false;
     }
     m_viewport->cancelRoiDrawing();
+    m_viewport->cancelExtensometerPlacement();
     keepSide();
     m_sides.append(side);
     takeSide(int(m_sides.size()) - 1);
@@ -3105,6 +3153,7 @@ void MainWindow::removeSide()
     if (m_sides.size() < 2 || m_workerThread)
         return;
     m_viewport->cancelRoiDrawing();
+    m_viewport->cancelExtensometerPlacement();
     log(tr("Side %1, %2, was removed, with its region and marks.").arg(m_side + 1).arg(m_referenceRecord.fileName));
     keepSide();
     m_sides.removeAt(m_side);
@@ -3640,6 +3689,11 @@ void MainWindow::importReferenceImage()
 void MainWindow::openReferenceImage(const QString &path)
 {
     const QString name = QFileInfo(path).fileName();
+    // One that is a side already is shown, and not made a side twice.
+    if (const int side = carriedCamera() ? sideOf(path) : -1; side >= 0 && side != m_side) {
+        showSide(side);
+        return;
+    }
     if (!m_viewport->loadImage(path)) {
         QMessageBox::warning(
             this, tr("Import failed"),
@@ -3663,6 +3717,8 @@ void MainWindow::openReferenceImage(const QString &path)
         log(tr("The scale and landmarks marked on the last reference image were taken off: "
                "they describe that picture. Mark them again on this one."));
     }
+    if (m_referenceRecord.isValid() && m_viewport->record().sha256 != m_referenceRecord.sha256)
+        discardStaleResult(tr("Previous displacement field discarded - it was measured on another reference image."));
     m_referenceRecord = m_viewport->record();
     // A new reference means the prepared speckle describes the wrong picture.
     m_speckleField = SpeckleField();
@@ -4105,8 +4161,10 @@ void MainWindow::showSelectedImage()
 
     // Corners are placed against the pixels on screen. Changing which image is
     // on screen mid-boundary would leave the ones already placed referring to a
-    // picture the user is no longer looking at, so the mode ends here.
+    // picture the user is no longer looking at, so the mode ends here. A mark's
+    // two ends no less.
     m_viewport->cancelRoiDrawing();
+    m_viewport->cancelExtensometerPlacement();
 
     const QTreeWidgetItem *item = selected.first();
     const int kind = item->data(0, kRecordKindRole).toInt();
@@ -4158,7 +4216,7 @@ void MainWindow::showSelectedImage()
 // reading the two together, which is a claim about points that were never
 // measured inside it. It is dropped rather than annotated: there is no export
 // yet, so nothing is lost that a re-run does not reproduce.
-void MainWindow::discardStaleResult()
+void MainWindow::discardStaleResult(const QString &why)
 {
     if (!m_hasResult && m_frames.isEmpty())
         return;
@@ -4178,9 +4236,10 @@ void MainWindow::discardStaleResult()
     showPoint(-1, m_hoveredPixel, m_hoveredPixelValid);
     m_resultsItem->setText(0, tr("Results - none"));
     m_resultsItem->setToolTip(0, QString());
-    log(tr("Previous displacement field discarded - it was measured over a "
-           "different region, and showing it beside this one would invite "
-           "reading them as the same measurement."));
+    log(!why.isEmpty() ? why
+                       : tr("Previous displacement field discarded - it was measured over a "
+                            "different region, and showing it beside this one would invite "
+                            "reading them as the same measurement."));
 }
 
 void MainWindow::showRoiInProject()
@@ -4402,6 +4461,10 @@ void MainWindow::showRoiInProject()
 
 void MainWindow::onRoiDrawn(const RegionOfInterest &roi)
 {
+    if (m_workerThread) {       // a drag that began before the run did
+        m_viewport->showRoi(m_roi);
+        return;
+    }
     discardStaleResult();
     m_roi = roi;
     showRoiInProject();
@@ -4959,11 +5022,11 @@ void MainWindow::onFrameFinished(int frame, const CorrelationResult &result)
 
     // Listed as it arrives, so a long sequence fills in rather than staying
     // empty until the end.
-    addFrameRow(frame);
+    addFrameRow(int(m_frames.size()) - 1);
 
     // The newest frame goes on screen as it lands, so a sequence can be watched
     // rather than waited for.
-    displayFrame(frame);
+    displayFrame(int(m_frames.size()) - 1);
 }
 
 void MainWindow::showFrameRows()
@@ -5237,8 +5300,9 @@ bool MainWindow::exportFrames(const QString &path, FieldFormat format)
         return false;
     }
     const QVector<Side> sides = allSides();
-    if (sides.size() < 2)
-        return exportSide(path, format, sides.first(), {});
+    // ⚑ By what was measured, not by the sides that are listed: they stay when the camera is no longer carried around.
+    if (sides.size() < 2 || !m_frames.first().result.twoCameras.carried)
+        return exportSide(path, format, sides.at(m_side), {});
     // Each side whole, in files of its own. What is opened under the name that was chosen is all of them as one.
     const QFileInfo chosen(path);
     QVector<Side> measured;
@@ -5458,6 +5522,10 @@ void MainWindow::updateActionStates()
     const bool running = m_workerThread != nullptr;
     const bool drawing = m_viewport->isDrawingRoi();
     const bool hasReference = m_referenceRecord.isValid();
+    // ⚑ Results come in by number, and belong to the photographs and the region the run began with.
+    for (QAction *input : m_inputActions)
+        input->setEnabled(!running);
+    m_viewport->setRegionLocked(running);
     // Asked of the same planner the run itself uses, so Run cannot be enabled
     // for a project the run would then refuse, nor disabled for one it would
     // accept. Before this there were two answers to the same question.

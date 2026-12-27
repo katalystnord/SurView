@@ -709,6 +709,8 @@ QString writeSidesVtu(const QString &path, const QVector<CorrelationResult> &sid
     for (const CorrelationResult &side : sides) {
         const FieldMesh mesh = buildFieldMesh(side);
         const std::array<double, 12> &to = side.twoCameras.toFirst;
+        // ⚑ One that looks along x has strain along an x of its own, which would stand here as if it were the others'.
+        const bool strain = side.twoCameras.sharesX();
         const vtkIdType start = i;
         for (int source : mesh.pointSource) {
             const CorrelationPoint &point = side.points.at(source);
@@ -725,9 +727,9 @@ QString writeSidesVtu(const QString &path, const QVector<CorrelationResult> &sid
             zncc->SetTuple1(i, has ? point.zncc : nothing);
             solved->SetValue(i, has ? 1 : 0);
             whose->SetValue(i, static_cast<unsigned char>(side.twoCameras.side + 1));
-            exx->SetTuple1(i, point.strainFitted ? point.exx : nothing);
-            eyy->SetTuple1(i, point.strainFitted ? point.eyy : nothing);
-            exy->SetTuple1(i, point.strainFitted ? point.exy : nothing);
+            exx->SetTuple1(i, strain && point.strainFitted ? point.exx : nothing);
+            eyy->SetTuple1(i, strain && point.strainFitted ? point.eyy : nothing);
+            exy->SetTuple1(i, strain && point.strainFitted ? point.exy : nothing);
             i++;
         }
         for (const FieldMeshQuad &quad : mesh.quads) {
@@ -753,7 +755,7 @@ QString writeSidesVtu(const QString &path, const QVector<CorrelationResult> &sid
     state(grid, "coordinates", QStringLiteral("first_side_mm"));
     state(grid, "coordinate_frame",
           QObject::tr("All sides together, places and displacements in millimeters along the first side's axes. Strain is of the surface "
-                      "where each point lies, x being the same direction on all sides. How sure it is, and how it was measured, is in "
+                      "where each point lies, x being the same direction on all sides; a side that looks along x has none here. How sure it is, and how it was measured, is in "
                       "the file of each side."));
     state(grid, "target_image", provenance.target.filePath);
     state(grid, "target_image_sha256", provenance.target.sha256);

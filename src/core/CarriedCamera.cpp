@@ -174,6 +174,7 @@ QString boardStatement(const BoardStill &board)
             all[i].number = numbers.at(i);
         return numbers.size() == 1 ? QObject::tr("marker %1").arg(markerNumbers(all)) : QObject::tr("markers %1").arg(markerNumbers(all));
     };
+    const auto upperFirst = [](QString text) { return text.isEmpty() ? text : text.replace(0, 1, text.at(0).toUpper()); };
     const QString still = listed(board.numbers(false)), went = listed(board.numbers(true));
     const QString far = QString::number(board.largest(), 'f', 3), sure = QString::number(board.sure(), 'f', 3);
     switch (board.verdict) {
@@ -187,11 +188,13 @@ QString boardStatement(const BoardStill &board)
         return QObject::tr("THE BOARD WAS MOVED since the first state: seen from it, %1 went by up to %2 mm, sure to %3. That is in "
                            "every movement of this state.").arg(went, far, sure);
     case BoardStill::BoardOrMarker:
-        return board.markers.size() == 1
+        return (board.numbers(true).size() == 1
                    ? QObject::tr("THE BOARD WAS MOVED since the first state, or %1 was: by %2 mm, sure to %3. One marker does not tell "
                                  "which. If it was the board, that is in every movement of this state.").arg(went, far, sure)
                    : QObject::tr("Since the first state %1 were moved, by up to %2 mm and not as one. Whether the board was moved as "
-                                 "well cannot be told.").arg(went, far);
+                                 "well cannot be told.").arg(went, far))
+               + (board.untold().isEmpty() ? QString()
+                                           : QLatin1Char(' ') + QObject::tr("%1 was not seen well enough to say.").arg(upperFirst(listed(board.untold()))));
     }
     return QObject::tr("No code marker beside the board was seen well enough in both states to tell whether it was moved.");
 }
@@ -297,7 +300,7 @@ void CarriedRunner::run()
         base.twoCameras.referenceMismatch = std::isfinite(side.mismatch) ? side.mismatch : 0.0;
         base.twoCameras.axes = side.axes;
         base.twoCameras.toFirst = toFirstSide(seen, k);
-        base.twoCameras.referenceDrift = driftStatement(seen.drifts.first());
+        base.twoCameras.referenceDrift = driftStatement(driftFromSide(seen.drifts.first(), base.twoCameras.toFirst));
         for (int i = 0; i < states; i++) {
             const StereoFrame &state = side.states.at(i);
             CorrelationResult result = spaceResult(base, grids.at(k), side.reference, side.axes, state);
@@ -318,7 +321,7 @@ void CarriedRunner::run()
                 record.boardError = std::max(record.boardError, photo.boardError);
             }
             if (state.problem.isEmpty()) {
-                record.drift = driftStatement(seen.drifts.at(i + 1));
+                record.drift = driftStatement(driftFromSide(seen.drifts.at(i + 1), record.toFirst));
                 record.board = boardStatement(seen.boardStill.at(i + 1));
             }
             record.moved = seen.drifts.first().isMovement() || seen.drifts.at(i + 1).isMovement();

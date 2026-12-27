@@ -60,7 +60,8 @@ void strainErrors(StereoFrame &frame, const std::vector<POI2DS> &on, const QVect
         for (int j : used) {
             const Point3D &at = on[size_t(j)].ref_coor;
             const Eigen::Vector3d off = Eigen::Vector3d(at.x, at.y, at.z) - middle;
-            const double *c = frame.points.at(j).errors;
+            const StereoMovement &its = frame.points.at(j);
+            const double *c = std::isfinite(its.ownErrors[0]) ? its.ownErrors : its.errors;
             Eigen::Matrix3d about;
             about << c[0], c[1], c[2], c[1], c[3], c[4], c[2], c[4], c[5];
             const double alongX = x.dot(about * x), alongY = y.dot(about * y);

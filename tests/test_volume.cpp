@@ -16,6 +16,7 @@
 // Not caught: following from neighbor to neighbor without slopes, since the second
 // tries make it good. Not checked: axes of one file in different units.
 // For wrong places at the rim (2026-12-27): one set aside that still has its say; nobody farther off asked.
+// 2026-12-27, red: a file of color pages turned gray.
 #include "core/TurnSearch.h"
 #include "core/VolumeCorrelation.h"
 #include "core/VolumeExport.h"
@@ -156,6 +157,17 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(volume.record().sha256, QString::fromLatin1(
                      QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256).toHex()));
+    }
+
+    // As a folder of them is, and not turned gray by weights nobody chose.
+    void a_file_of_color_pages_is_refused()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("c.tif"));
+        QVERIFY(cv::imwritemulti(path.toStdString(), std::vector<cv::Mat>(3, cv::Mat(5, 9, CV_8UC3, cv::Scalar(10, 200, 90)))));
+        QString why;
+        QVERIFY(!Volume::read({path}, &why).isValid());
+        QVERIFY2(why.contains(QStringLiteral("in color")), qPrintable(why));
     }
 
     void what_is_not_a_volume_is_refused_in_words()

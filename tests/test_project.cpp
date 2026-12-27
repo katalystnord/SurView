@@ -37,6 +37,11 @@
 
 #include <QTest>
 
+#ifndef Q_OS_WIN
+#include <csignal>
+#include <sys/resource.h>
+#endif
+
 namespace
 {
 
@@ -245,6 +250,34 @@ private slots:
     void a_known_length_is_kept_from_a_surview_that_would_ignore_it();
     void a_tilted_camera_is_kept_from_a_surview_that_would_fit_a_similarity();
     void a_project_from_before_tilts_were_looked_for_measures_as_it_did();
+
+#ifndef Q_OS_WIN
+    // As on a full disk: no file may grow beyond a few bytes. Red with the file written in place, as it was until
+    // 2026-12-27: what was left was no project at all.
+    void a_save_that_fails_leaves_the_project_that_was_there()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("test.svproj");
+        Project project;
+        project.settings.subsetRadius = 21;
+        QCOMPARE(saveProject(path, project), QString());
+        rlimit before;
+        QCOMPARE(getrlimit(RLIMIT_FSIZE, &before), 0);
+        rlimit little = before;
+        little.rlim_cur = 100;
+        const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+        QCOMPARE(setrlimit(RLIMIT_FSIZE, &little), 0);
+        project.settings.subsetRadius = 33;
+        const QString why = saveProject(path, project);
+        const bool restored = setrlimit(RLIMIT_FSIZE, &before) == 0;
+        std::signal(SIGXFSZ, handler);
+        QVERIFY(restored);
+        QVERIFY(!why.isEmpty());
+        const ProjectLoad kept = loadProject(path);
+        QVERIFY2(kept.ok(), qPrintable(kept.failure));
+        QCOMPARE(kept.project.settings.subsetRadius, 21);
+    }
+#endif
 };
 
 void TestProject::everything_a_session_was_comes_back_when_it_is_opened()

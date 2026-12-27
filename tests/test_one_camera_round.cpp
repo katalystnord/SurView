@@ -7,7 +7,9 @@
 // every photograph used for every side (it only takes longer); only the first side's points help place the
 // photographs; and a marker behind the specimen taken for one on it, since none here lies behind a point.
 // Later the same day, three more red: the cuts of a side not used; a side turned the other way to the first; the
-// camera's shift left out of where a side lies.
+// camera's shift left out of where a side lies. And one red: a side gone on with after a stranger left it two
+// photographs. Not noticed: how unsure the camera's places are counted in the strain's error, which here is 5 per
+// cent of it.
 #include "core/OneCamera.h"
 #include "view_photos.h"
 
@@ -193,15 +195,17 @@ private slots:
             QVERIFY2(inScene(s).dot(inScene(0)) > 0.99999, qPrintable(QString::number(inScene(s).dot(inScene(0)), 'f', 6)));
             QVERIFY(vec(side.axes.x).cross(vec(side.axes.y)).dot(vec(side.axes.z)) > 0.999);
             QVERIFY(side.axes.z[2] < 0);        // toward its camera
-            double exx = 0, eyy = 0;
+            double exx = 0, eyy = 0, off = 0;
             int n = 0;
             for (const StereoMovement &p : side.states.first().points)
                 if (p.hasStrain()) {
                     exx += p.exx;
                     eyy += p.eyy;
+                    off += std::pow((p.exx - 0.004) / p.strainError, 2) / 2 + std::pow(p.eyy / p.strainError, 2) / 2;
                     n++;
                 }
-            qInfo("side %d: %d strains, exx %.5f eyy %.5f", s + 1, n, exx / n, eyy / n);
+            qInfo("side %d: %d strains, exx %.5f eyy %.5f, %.2f of the expected error", s + 1, n, exx / n, eyy / n, std::sqrt(off / n));
+            QVERIFY(std::sqrt(off / n) > 0.4 && std::sqrt(off / n) < 1.6);
             QVERIFY(n > 0.85 * side.reference.size());
             QVERIFY(std::fabs(exx / n - 0.004) < 1e-4 && std::fabs(eyy / n) < 1e-4);
         }
@@ -273,6 +277,35 @@ private slots:
                 qInfo("marker %d: %.3f mm, sure to %.3f", m.marker, m.by, m.sigma);
         QCOMPARE(still.numbers(true), QVector<int>{kKnocked});
         QVERIFY(still.numbers(false).size() > 10);
+    }
+
+    // ⚑ Taken from every side, a photograph one of them found out leaves another too few: that is what it has to say.
+    void a_side_left_with_too_few_photographs_says_so()
+    {
+        Scene knocked = m_after;
+        knocked.specimen.middle += cv::Vec3d(0.6, 0.5, 0);
+        const QString stranger = photograph(knocked, around(41, 0), "stranger");
+        OneCameraJob job = m_job;
+        const QStringList second = job.states.at(1);
+        // Side 1 is seen by all seven, side 2 by two and the stranger.
+        job.states = {m_job.states.first().mid(0, 8) + m_job.states.first().mid(13, 3),
+                      {second.at(13), second.at(14), second.at(15), second.at(0), second.at(1), second.at(2), stranger}};
+        job.sides = {m_job.sides.at(0), m_job.sides.at(1)};
+        for (OneCameraSideJob &side : job.sides) {
+            QVector<QPoint> some;
+            for (int i = 0; i < side.points.size(); i += 4)
+                some.append(side.points.at(i));
+            side.points = some;
+        }
+        const OneCameraResult r = measureOneCamera(job);
+        QVERIFY2(r.problem.isEmpty(), qPrintable(r.problem));
+        for (int s = 0; s < 2; s++)
+            qInfo("side %d: %d measured, %s", s + 1, r.sides.at(s).states.first().measured, qPrintable(r.sides.at(s).states.first().problem));
+        for (const OneCameraPhoto &p : r.photos)
+            qInfo("%s: %d points %s", qPrintable(QFileInfo(p.path).fileName()), p.points, qPrintable(p.problem));
+        QVERIFY(r.photos.last().problem.contains("elsewhere"));
+        QVERIFY(r.sides.at(0).states.first().problem.isEmpty());
+        QVERIFY(r.sides.at(1).states.first().problem.contains("photographs that look at it"));
     }
 
     void a_photograph_nothing_places_is_left_out_by_name()

@@ -26,13 +26,15 @@ struct MarkerAgainstBoard
     double by = 0.0;
     double sigma = 0.0;
     bool moved = false;         // by more than the uncertainty can be
+    // ⚑ Not shown to have moved, and not shown to have stood where another moved: too badly seen to tell.
+    bool cannotTell = false;
 };
 
 struct BoardStill
 {
     enum Verdict {
         Unknown,                // no marker was seen well enough both times
-        Stood,                  // at least one marker is where it was
+        Stood,                  // at least one marker is where it was, seen well enough to say so
         Moved,                  // all of them went, as one: it was the board
         BoardOrMarker,          // the only one went, or several and not as one
     };
@@ -41,7 +43,8 @@ struct BoardStill
 
     double largest() const;     // mm, of those that count for the verdict
     double sure() const;        // mm, one standard deviation, the best of the markers that count for it
-    QVector<int> numbers(bool moved) const;
+    QVector<int> numbers(bool moved) const;     // without those that cannot tell
+    QVector<int> untold() const;
 };
 
 // `before` and `after` are the views of the two states. `counts` says of a place, in the board's frame, whether a

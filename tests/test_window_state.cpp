@@ -1,0 +1,398 @@
+// What the main window keeps when something else changes: a field, a region and a mark belong to the photographs,
+// the side and the run they came from, and to no others. The real window, driven by what it says. All of these
+// were wrong on 2026-12-27, found by a second reader and not by a test.
+//
+// NEGATIVE CHECKS (2026-12-27). Every case was red before the mending. After it, twelve, each red: the menu left open
+// during a run; the region neither locked nor guarded (⚑ either alone is enough, so taking one away is not noticed);
+// files by the sides listed; the field kept on another reference; a mark not ended; gauges kept; curves kept; a region
+// put on the next photograph; the second state made the first; the force of the side shown; marks that follow the
+// side; one photograph a side twice.
+
+#include "core/Defaults.h"
+#include "core/TwoCameras.h"
+#include "core/CarriedCamera.h"
+#include "gui/ImageViewport.h"
+#include "gui/MainWindow.h"
+#include "gui/MarksWindow.h"
+#include "gui/PlotPanel.h"
+
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
+
+#include <QAction>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QTreeWidget>
+#include <QtTest>
+
+#include <vtkDataArray.h>
+#include <vtkNew.h>
+#include <vtkPointData.h>
+#include <vtkUnstructuredGrid.h>
+#include <vtkXMLUnstructuredGridReader.h>
+
+namespace {
+
+template <typename T>
+T *showing(QWidget *root, const QString &text)
+{
+    for (T *one : root->findChildren<T *>())
+        if (one->text().contains(text, Qt::CaseInsensitive))
+            return one;
+    return nullptr;
+}
+
+QAction *action(QWidget *root, const QString &text)
+{
+    for (QAction *one : root->findChildren<QAction *>())
+        if (one->text().remove('&').contains(text, Qt::CaseInsensitive))
+            return one;
+    return nullptr;
+}
+
+QStringList projectRows(QWidget *root)
+{
+    QStringList rows;
+    for (QTreeWidgetItemIterator it(root->findChild<QTreeWidget *>()); *it; ++it)
+        if (!(*it)->isHidden() && !((*it)->parent() && (*it)->parent()->isHidden()))
+            rows << (*it)->text(0);
+    return rows;
+}
+
+void pick(QWidget *root, const QString &text)
+{
+    auto *tree = root->findChild<QTreeWidget *>();
+    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+        if ((*it)->text(0).startsWith(text))
+            return tree->setCurrentItem(*it);
+    QFAIL(qPrintable("no row begins with " + text));
+}
+
+QString logText(QWidget *root)
+{
+    QString all;
+    for (auto *view : root->findChildren<QPlainTextEdit *>())
+        all += view->toPlainText();
+    return all;
+}
+
+RegionOfInterest box(QPoint from, QPoint to)
+{
+    RegionShape shape;
+    shape.kind = RegionShape::Rectangle;
+    shape.points = {from, to};
+    RegionOfInterest region;
+    region.shapes = {shape};
+    return region;
+}
+
+void draw(MainWindow &window, QPoint from, QPoint to)
+{
+    const RegionOfInterest region = box(from, to);
+    QVERIFY(QMetaObject::invokeMethod(&window, "onRoiDrawn", Q_ARG(RegionOfInterest, region)));
+}
+
+} // namespace
+
+class TestWindowState : public QObject
+{
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+    QStringList m_messages;
+    const QString m_reference = QStringLiteral(SURVIEW_TEST_FIXTURES "/shift_reference.tif");
+    QStringList m_targets;
+
+    void pair(MainWindow &window)
+    {
+        window.resize(1300, 900);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.openReferenceImage(m_reference);
+        window.addTargetImages(m_targets);
+        for (QSpinBox *spin : window.findChildren<QSpinBox *>())
+            if (spin->suffix().contains("px") && spin->value() == 5)
+                spin->setValue(12);
+    }
+    void measure(MainWindow &window)
+    {
+        QAction *run = action(&window, "Run Correlation");
+        QVERIFY2(run->isEnabled(), qPrintable(run->toolTip()));
+        run->trigger();
+        QVERIFY(QTest::qWaitFor([&] { return run->isEnabled(); }, 120000));
+        QCOMPARE(window.measuredFrames(), int(m_targets.size()));
+    }
+    void click(ImageViewport *view, QPointF pixel)
+    {
+        QPointF at;
+        QVERIFY(view->widgetPositionForImagePixel(pixel, at));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at.toPoint());
+    }
+
+private slots:
+    void cleanup() { m_messages.clear(); }
+
+    void initTestCase()
+    {
+        auto *reader = new QTimer(this);
+        connect(reader, &QTimer::timeout, this, [this] {
+            if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                m_messages << box->text();
+                box->accept();
+            }
+        });
+        reader->start(50);
+        setDefaultsPathForTesting(m_dir.filePath("defaults.json"));
+        for (int k = 1; k <= 3; k++) {
+            m_targets << m_dir.filePath(QString("load_%1.tif").arg(k));
+            QVERIFY(QFile::copy(QStringLiteral(SURVIEW_TEST_FIXTURES "/shift_target.tif"), m_targets.last()));
+        }
+        // Three states of four photographs each. Nothing is measured in them here.
+        cv::Mat noise(300, 400, CV_8U);
+        cv::RNG random(5);
+        for (const char *state : {"a", "b", "c"}) {
+            QVERIFY(QDir().mkpath(m_dir.filePath(QString("states/%1").arg(state))));
+            for (int k = 1; k <= 4; k++) {
+                random.fill(noise, cv::RNG::UNIFORM, 0, 255);
+                cv::imwrite(m_dir.filePath(QString("states/%1/p%2.png").arg(state).arg(k)).toStdString(), noise);
+            }
+        }
+    }
+
+    // ⚑ A corner dragged after the second frame had come in emptied the list the third was put into by number.
+    void nothing_a_run_depends_on_can_be_changed_while_it_runs()
+    {
+        MainWindow window;
+        pair(window);
+        draw(window, {60, 60}, {200, 180});
+        auto *view = window.findChild<ImageViewport *>();
+        const QStringList locked{"New Project", "Open Project", "Import Reference Image", "Import Target Image", "Open Camera Calibration",
+                                 "Import Right Reference", "Import Right Target", "Open Calibration Board", "Add States from"};
+        for (const QString &name : locked)
+            QVERIFY2(action(&window, name) && action(&window, name)->isEnabled(), qPrintable(name));
+        QAction *run = action(&window, "Run Correlation");
+        run->trigger();
+        for (const QString &name : locked)
+            QVERIFY2(!action(&window, name)->isEnabled(), qPrintable(name));
+        QVERIFY(!action(&window, "Open Example")->isEnabled());
+
+        const RegionOfInterest before = window.roi();
+        QPointF corner, away, edge;
+        QVERIFY(view->widgetPositionForImagePixel({200, 180}, corner) && view->widgetPositionForImagePixel({150, 120}, away)
+                && view->widgetPositionForImagePixel({130, 60}, edge));
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, corner.toPoint());
+        QTest::mouseMove(view, away.toPoint());
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, away.toPoint());
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, away.toPoint());
+        QTest::mouseMove(view, away.toPoint() + QPoint(40, 10));
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, away.toPoint() + QPoint(40, 10));
+        QTest::mouseDClick(view, Qt::LeftButton, Qt::NoModifier, edge.toPoint());
+        QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, corner.toPoint());
+        QCOMPARE(window.roi().shapes, before.shapes);
+
+        QVERIFY(QTest::qWaitFor([&] { return run->isEnabled(); }, 120000));
+        QCOMPARE(window.measuredFrames(), 3);
+        QVERIFY(view->hasField());
+        for (const QString &name : locked)
+            QVERIFY2(action(&window, name)->isEnabled(), qPrintable(name));
+        QVERIFY(action(&window, "Open Example")->isEnabled());
+        // And the corner is there to be dragged again.
+        QVERIFY(view->widgetPositionForImagePixel({200, 180}, corner) && view->widgetPositionForImagePixel({150, 120}, away));
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, corner.toPoint());
+        QTest::mouseMove(view, away.toPoint());
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, away.toPoint());
+        QVERIFY(window.roi().shapes != before.shapes);
+    }
+
+    // ⚑ The file under the name that was given held every point at 0, 0, 0, moved by nothing, and solved.
+    void sides_of_another_way_of_measuring_do_not_reach_the_files_of_this_one()
+    {
+        MainWindow window;
+        window.openBoardFile(QStringLiteral(SURVIEW_TEST_FIXTURES "/board-BA0670A5.json"));
+        window.addStates(m_dir.filePath("states"));
+        QVERIFY(window.addSide(m_dir.filePath("states/a/p3.png")));
+        showing<QCheckBox>(&window, carriedCameraLabel())->click();
+        pair(window);
+        measure(window);
+        QVERIFY(window.exportFieldTo(m_dir.filePath("plain.vtu")));
+        QVERIFY(window.exportFieldCsvTo(m_dir.filePath("plain.csv")));
+        QVERIFY(QFile::exists(m_dir.filePath("plain_0001.csv")));
+        QVERIFY(QDir(m_dir.path()).entryList({"plain_side*"}).isEmpty());
+        QVERIFY(!logText(&window).contains("left out of the export"));
+        vtkNew<vtkXMLUnstructuredGridReader> reader;
+        reader->SetFileName(qPrintable(m_dir.filePath("plain_0001.vtu")));
+        reader->Update();
+        double bounds[6];
+        reader->GetOutput()->GetBounds(bounds);
+        QVERIFY(bounds[1] > 100);
+    }
+
+    void another_reference_photograph_takes_the_field_with_it()
+    {
+        MainWindow window;
+        pair(window);
+        measure(window);
+        auto *view = window.findChild<ImageViewport *>();
+        window.openReferenceImage(m_reference);         // the same one
+        QCOMPARE(window.measuredFrames(), 3);
+        window.openReferenceImage(QStringLiteral(SURVIEW_TEST_FIXTURES "/shift_reference_glare.tif"));
+        QVERIFY(!view->hasField());
+        QCOMPARE(window.measuredFrames(), 0);
+        QVERIFY(projectRows(&window).filter(QRegularExpression("^Frame ")).isEmpty());
+        QVERIFY(logText(&window).contains("measured on another reference image"));
+    }
+
+    void a_mark_begun_on_one_photograph_is_not_ended_on_another()
+    {
+        MainWindow window;
+        pair(window);
+        auto *view = window.findChild<ImageViewport *>();
+        action(&window, "Extensometer")->trigger();
+        QVERIFY(view->isPlacingExtensometer());
+        click(view, {80, 80});
+        pick(&window, "load_2.tif");
+        QVERIFY(!view->isPlacingExtensometer());
+        action(&window, "Mark Landmark")->trigger();
+        QVERIFY(view->isPlacingLandmark());
+        QCOMPARE(view->record().fileName, QString("shift_reference.tif"));
+        pick(&window, "load_1.tif");
+        QVERIFY(!view->isPlacingLandmark());
+    }
+
+    void a_new_project_has_no_curves_or_gauges_of_the_last_one()
+    {
+        MainWindow window;
+        pair(window);
+        measure(window);
+        auto *view = window.findChild<ImageViewport *>();
+        action(&window, "Extensometer")->trigger();
+        click(view, {80, 100});
+        click(view, {180, 100});
+        QCOMPARE(view->gaugesShown(), 1);
+        auto *plot = window.findChild<PlotPanel *>();
+        QVERIFY(!plot->currentSeries().points.isEmpty());
+        action(&window, "New Project")->trigger();
+        QCOMPARE(view->gaugesShown(), 0);
+        QVERIFY(plot->currentSeries().points.isEmpty());
+    }
+
+    // ⚑ Two examples of one size opened after each other were measured as one sequence.
+    void an_example_is_opened_by_itself()
+    {
+        MainWindow window;
+        QMenu *examples = action(&window, "Open Example")->menu();
+        QList<QAction *> two;
+        for (QAction *one : examples->actions())
+            if (one->data().toStringList().size() > 1)
+                two << one;
+        QVERIFY(two.size() >= 2);
+        two.at(0)->trigger();
+        draw(window, {60, 60}, {200, 180});
+        two.at(1)->trigger();
+        const QStringList frames = two.at(1)->data().toStringList();
+        const QString listed = projectRows(&window).filter("Target images").value(0);
+        QVERIFY2(listed.contains(QString::number(frames.size() - 1)), qPrintable(listed));
+        QVERIFY(!window.roi().isValid());
+    }
+
+    void a_region_is_not_put_on_another_photograph_when_its_own_is_gone()
+    {
+        const QString path = m_dir.filePath("gone.svproj");
+        {
+            MainWindow window;
+            window.addStates(m_dir.filePath("states"));
+            draw(window, {60, 60}, {200, 180});
+            QVERIFY(window.addSide(m_dir.filePath("states/a/p2.png")));
+            draw(window, {100, 70}, {220, 190});
+            QVERIFY(window.saveProjectTo(path));
+        }
+        const QString first = m_dir.filePath("states/a/p1.png"), second = m_dir.filePath("states/a/p2.png");
+        QVERIFY(QFile::rename(first, first + ".away"));
+        {
+            // The side that is left keeps what is its own.
+            MainWindow window;
+            QVERIFY(window.openProjectFrom(path));
+            QCOMPARE(projectRows(&window).filter("Side 1: p2.png").size(), 1);
+            QVERIFY(projectRows(&window).filter("Side 2").isEmpty());
+            QCOMPARE(window.roi().bounds().left(), 100);
+            QVERIFY(logText(&window).contains("p1.png"));
+        }
+        QVERIFY(QFile::rename(second, second + ".away"));
+        {
+            MainWindow window;
+            QVERIFY(window.openProjectFrom(path));
+            QCOMPARE(projectRows(&window).filter("Side 1: p3.png, no region").size(), 1);
+            QVERIFY(!window.roi().isValid());
+        }
+        // ⚑ Without the first state every movement would be counted from the second.
+        for (const char *name : {"p3.png", "p4.png"})
+            QVERIFY(QFile::rename(m_dir.filePath(QString("states/a/") + name), m_dir.filePath(QString("states/a/") + name + ".away")));
+        {
+            MainWindow window;
+            QVERIFY(window.openProjectFrom(path));
+            QVERIFY(projectRows(&window).filter("first state").isEmpty());
+            QVERIFY(logText(&window).contains("the first state"));
+            QVERIFY(!window.roi().isValid());
+        }
+        for (const char *name : {"p1.png", "p2.png", "p3.png", "p4.png"})
+            QVERIFY(QFile::rename(m_dir.filePath(QString("states/a/") + name + ".away"), m_dir.filePath(QString("states/a/") + name)));
+    }
+
+    // The reference's force is that of the first state, whichever of its photographs is looked at.
+    void the_force_of_the_first_state_is_the_same_from_every_side()
+    {
+        MainWindow window;
+        window.addStates(m_dir.filePath("states"));
+        QVERIFY(window.addSide(m_dir.filePath("states/a/p3.png")));
+        window.openReferenceImage(m_dir.filePath("states/a/p1.png"));       // a side already, and shown as that
+        QCOMPARE(projectRows(&window).filter("Side 1: p1.png, no region - shown").size(), 1);
+        QCOMPARE(projectRows(&window).filter("Side 2: p3.png").size(), 1);
+        for (QComboBox *choice : window.findChildren<QComboBox *>())
+            if (const int typed = choice->findText("Typed", Qt::MatchContains); typed >= 0)
+                choice->setCurrentIndex(typed);
+        QTableWidget *forces = nullptr;
+        for (QTableWidget *table : window.findChildren<QTableWidget *>())
+            if (table->rowCount() == 3 && table->item(0, 0) && table->item(0, 0)->text().startsWith("Reference"))
+                forces = table;
+        QVERIFY(forces);
+        forces->item(0, 1)->setText("25");
+        QCOMPARE(forces->item(0, 1)->text(), QString("25"));
+        pick(&window, "Side 2:");
+        QCOMPARE(forces->item(0, 1)->text(), QString("25"));
+        forces->item(0, 1)->setText("30");
+        pick(&window, "Side 1:");
+        QCOMPARE(forces->item(0, 1)->text(), QString("30"));
+    }
+
+    void separate_marks_outlast_a_look_at_another_side()
+    {
+        MainWindow window;
+        window.openReferenceImage(m_dir.filePath("states/a/p1.png"));
+        action(&window, "Follow Separate Marks")->trigger();
+        auto *marks = window.findChild<MarksWindow *>();
+        Mark mark;
+        mark.name = "M1";
+        mark.at = {100, 100};
+        mark.radius = 8;
+        marks->setMarks({mark}, {});
+        window.addStates(m_dir.filePath("states"));
+        QVERIFY(window.addSide(m_dir.filePath("states/a/p3.png")));
+        QCOMPARE(marks->marks().size(), qsizetype(1));
+        pick(&window, "Side 1:");
+        showing<QCheckBox>(&window, carriedCameraLabel())->click();
+        QCOMPARE(marks->marks().size(), qsizetype(1));
+    }
+};
+
+QTEST_MAIN(TestWindowState)
+#include "test_window_state.moc"

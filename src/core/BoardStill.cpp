@@ -103,13 +103,26 @@ bool asOne(const ViewNetwork &network, const QVector<QPair<Seen, Seen>> &went)
     return true;
 }
 
+// Whether `one` is shown not to have gone as `other` did.
+bool apart(const ViewNetwork &network, const QPair<Seen, Seen> &one, const QPair<Seen, Seen> &other)
+{
+    for (int c = 0; c < 4; c++) {
+        const auto by = [c](const QPair<Seen, Seen> &m) -> Eigen::Vector3d { return at(m.second.corner[c].point) - at(m.first.corner[c].point); };
+        const Eigen::Vector3d between = by(one) - by(other);
+        const Eigen::Matrix3d spread = spreadOf(network, one.first, one.second, c) + spreadOf(network, other.first, other.second, c);
+        if (between.dot(spread.ldlt().solve(between)) > kNoise)
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 double BoardStill::largest() const
 {
     double most = 0;
     for (const MarkerAgainstBoard &m : markers)
-        if (m.moved == (verdict != Stood))
+        if (m.moved == (verdict != Stood) && !m.cannotTell)
             most = std::max(most, m.by);
     return most;
 }
@@ -118,7 +131,7 @@ double BoardStill::sure() const
 {
     double least = 0;
     for (const MarkerAgainstBoard &m : markers)
-        if (m.moved == (verdict != Stood))
+        if (m.moved == (verdict != Stood) && !m.cannotTell)
             least = least > 0 ? std::min(least, m.sigma) : m.sigma;
     return least;
 }
@@ -127,7 +140,16 @@ QVector<int> BoardStill::numbers(bool moved) const
 {
     QVector<int> all;
     for (const MarkerAgainstBoard &m : markers)
-        if (m.moved == moved)
+        if (m.moved == moved && !m.cannotTell)
+            all.append(m.marker);
+    return all;
+}
+
+QVector<int> BoardStill::untold() const
+{
+    QVector<int> all;
+    for (const MarkerAgainstBoard &m : markers)
+        if (m.cannotTell)
             all.append(m.marker);
     return all;
 }
@@ -143,18 +165,27 @@ BoardStill boardAgainstMarkers(const ViewNetwork &byBoard, const QVector<int> &b
         else if (after.contains(s.view))
             of[s.marker].second.append(&s);
     }
-    QVector<QPair<Seen, Seen>> went;
+    QVector<QPair<Seen, Seen>> all, went;
     for (auto it = of.cbegin(); it != of.cend(); ++it) {
         const Seen a = place(byBoard, it->first), b = place(byBoard, it->second);
         if (!a.known || !b.known || (counts && !counts(a.middle)))
             continue;
         result.markers.append(compare(byBoard, it.key(), a, b));
+        all.append({a, b});
         if (result.markers.last().moved)
             went.append({a, b});
     }
     if (result.markers.isEmpty())
         return result;
-    if (went.size() < result.markers.size())
+    bool stood = went.isEmpty();
+    for (int i = 0; i < all.size() && !went.isEmpty(); i++) {
+        MarkerAgainstBoard &m = result.markers[i];
+        if (m.moved)
+            continue;
+        m.cannotTell = !std::all_of(went.begin(), went.end(), [&](const auto &other) { return apart(byBoard, all.at(i), other); });
+        stood = stood || !m.cannotTell;
+    }
+    if (stood)
         result.verdict = BoardStill::Stood;
     else
         result.verdict = went.size() > 1 && asOne(byBoard, went) ? BoardStill::Moved : BoardStill::BoardOrMarker;

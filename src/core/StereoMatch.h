@@ -94,6 +94,10 @@ struct StereoMovement
     // which carries the point along the surface and hardly toward the cameras.
     double errors[6] = {SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone,
                         SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone};
+    // The part of them that is each point's own, where the rest is shared by all: what strain goes by. Not a number:
+    // all of it is.
+    double ownErrors[6] = {SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone,
+                           SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone};
     float strainError = -1.f;   // core/StrainError.h; -1 if unknown
     float conditioning = -1.f;  // the worse of the two matches' beta; -1 if unusable
     bool secondPass = false;

@@ -80,7 +80,8 @@ A column, a can, a tooth: no photograph shows every point, and from behind the b
 - **A side** is a reference photograph with a region of its own, measured as one is now. ⚑ Sides are never laid over each
   other on the specimen: they are in one frame already, because the camera's places are. Where two show the same
   spot, how far they disagree is a check that costs nothing, and is reported.
-- One set of axes for all sides, from the first: x along the length, laid down on the surface wherever a point lies.
+- One set of axes for all sides, from the first: x along the length, laid down on the surface wherever a point lies. A side that
+  looks along x has an x of its own; its report says so, and the file of all sides leaves its strain out.
 - On screen, the map shows one side at a time over its own photograph, and the 3D window shows all of them.
 
 Order: (a) places of the camera from markers, on made-up numbers; (b) several sides on simulated photographs of a

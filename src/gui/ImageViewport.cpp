@@ -1426,7 +1426,7 @@ void ImageViewport::mousePressEvent(QMouseEvent *event)
         event->accept();
         return;
     }
-    if (event->button() == Qt::LeftButton && m_roiShown.hasShapes()) {
+    if (event->button() == Qt::LeftButton && regionAdjustable()) {
         QPoint pixel;
         if (widgetToImagePixel(event->position(), pixel)) {
             const CornerRef corner =
@@ -1450,7 +1450,7 @@ void ImageViewport::mousePressEvent(QMouseEvent *event)
     // A press inside the boundary might be the start of a move, or might be a
     // click meaning "pin the reading here". Which one it was is not known yet,
     // so it is remembered and decided on the first movement.
-    if (event->button() == Qt::LeftButton && m_roiShown.hasShapes()) {
+    if (event->button() == Qt::LeftButton && regionAdjustable()) {
         QPoint pixel;
         if (widgetToImagePixel(event->position(), pixel)
             && regionContains(m_roiShown, pixel.x(), pixel.y())) {
@@ -1463,7 +1463,7 @@ void ImageViewport::mousePressEvent(QMouseEvent *event)
         }
     }
 
-    if (event->button() == Qt::RightButton && m_roiShown.hasShapes()) {
+    if (event->button() == Qt::RightButton && regionAdjustable()) {
         QPoint pixel;
         if (widgetToImagePixel(event->position(), pixel)) {
             const CornerRef corner =
@@ -1549,7 +1549,7 @@ void ImageViewport::mouseMoveEvent(QMouseEvent *event)
     // The cursor is the affordance: a handle that can be picked up says so
     // before it is pressed, which is the only warning a reader gets that these
     // corners are not just decoration.
-    if (!m_roiDrawing && m_roiShown.hasShapes()) {
+    if (!m_roiDrawing && regionAdjustable()) {
         QPoint pixel;
         if (widgetToImagePixel(event->position(), pixel)) {
             const double reach = grabReachInPixels(event->position());
@@ -1678,7 +1678,7 @@ void ImageViewport::mouseDoubleClickEvent(QMouseEvent *event)
     // halfway along a side is far from both of its ends - and the new corner
     // goes into the ring in that edge's place, so the boundary cannot cross
     // itself.
-    if (!m_roiDrawing && event->button() == Qt::LeftButton && m_roiShown.hasShapes()) {
+    if (!m_roiDrawing && event->button() == Qt::LeftButton && regionAdjustable()) {
         QPoint pixel;
         if (widgetToImagePixel(event->position(), pixel)) {
             const CornerRef edge =

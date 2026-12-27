@@ -460,6 +460,8 @@ struct Side : PatternSearch
         if (add(from, before, -1) && add(to, after, 1)) {
             off = along * off;
             keep(places + off * off.transpose(), point.errors);
+            // ⚑ Where the camera stood is wrong for all the points together, and stretches nothing between them.
+            keep(off * off.transpose(), point.ownErrors);
             point.error = float(worst);
         }
     }
@@ -734,7 +736,7 @@ struct Measurer : Common
             const int state = result.photos.at(photoOf.at(m.view)).state;
             const QVector<MarkerAgainstBoard> &told = result.boardStill.at(state).markers;
             const bool stayed = state == 0 || std::any_of(told.begin(), told.end(), [&](const MarkerAgainstBoard &one) {
-                return one.marker == m.marker && !one.moved;
+                return one.marker == m.marker && !one.moved && !one.cannotTell;
             });
             fixed.append(fixedMarker(m, m.view, stayed ? 0 : state));
         }
@@ -813,6 +815,11 @@ struct Measurer : Common
             throw result.network.problem;
     }
 
+    static QString tooFewLook(int state, qsizetype photographs)
+    {
+        return QObject::tr("State %1 has %2 photographs that look at it. At least %3 are needed.").arg(state + 1).arg(photographs).arg(kLeastViews);
+    }
+
     // ⚑ A photograph that shows the specimen elsewhere is a stranger to every side, whichever noticed.
     void setAsideStrangers(int state)
     {
@@ -830,6 +837,14 @@ struct Measurer : Common
             viewsOf[state].removeAll(view);
             result.photos[photoOf.at(view)].problem =
                 QObject::tr("it shows the specimen elsewhere than the others of its state do; was something touched?");
+        }
+        for (size_t k = 0; k < sides.size() && !strangers.isEmpty(); k++) {
+            if (sides[k]->lost.contains(state) || sides[k]->viewsOf.at(state).size() >= kLeastViews)
+                continue;
+            const QString why = tooFewLook(state, sides[k]->viewsOf.at(state).size());
+            if (state == 0)
+                throw named(k, why);
+            sides[k]->lost[state] = why;
         }
     }
 
@@ -897,8 +912,7 @@ struct Measurer : Common
                 const double done = state * double(sides.size()) + double(k);
                 try {
                     if (side.viewsOf.at(state).size() < kLeastViews)
-                        throw QObject::tr("State %1 has %2 photographs that look at it. At least %3 are needed.")
-                            .arg(state + 1).arg(side.viewsOf.at(state).size()).arg(kLeastViews);
+                        throw tooFewLook(state, side.viewsOf.at(state).size());
                     side.searchState(state, part(goOn, 0.2 + 0.65 * done / steps, 0.2 + 0.65 * (done + 1) / steps));
                 } catch (const QString &why) {
                     if (state == 0)
@@ -942,6 +956,8 @@ struct Measurer : Common
                 const Eigen::Vector3d sure = (along * drift.spread * along.transpose()).diagonal().cwiseSqrt();
                 std::copy_n(by.data(), 3, one.by);
                 std::copy_n(sure.data(), 3, one.sigma);
+                const Eigen::Matrix3d spread = along * drift.spread * along.transpose();
+                std::copy_n(spread.data(), 9, one.spread.begin());
             }
             result.drifts.append(one);
         }
@@ -962,10 +978,29 @@ private:
 
 bool StateDrift::isMovement() const
 {
+    if (moved)
+        return *moved;
     for (int k = 0; k < 3; k++)
         if (std::fabs(by[k]) > 3 * sigma[k])
             return true;
     return false;
+}
+
+StateDrift driftFromSide(const StateDrift &drift, const std::array<double, 12> &toFirst)
+{
+    if (!drift.isKnown())
+        return drift;
+    const Eigen::Matrix3d back = Eigen::Map<const Eigen::Matrix<double, 3, 3, Eigen::RowMajor>>(toFirst.data()).transpose();
+    const Eigen::Vector3d by = back * Eigen::Map<const Eigen::Vector3d>(drift.by);
+    const Eigen::Matrix3d spread = back * Eigen::Map<const Eigen::Matrix3d>(drift.spread.data()) * back.transpose();
+    StateDrift its;
+    std::copy_n(by.data(), 3, its.by);
+    std::copy_n(spread.data(), 9, its.spread.begin());
+    for (int k = 0; k < 3; k++)
+        its.sigma[k] = std::sqrt(spread(k, k));
+    // one answer for all sides, whichever way the axes lie
+    its.moved = drift.isMovement();
+    return its;
 }
 
 std::array<double, 12> toFirstSide(const OneCameraResult &result, int side)

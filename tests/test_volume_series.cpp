@@ -16,6 +16,7 @@
 // Not caught: a cube partly outside a later scan let through, which the engine refuses
 // itself; the scan followed from moved on for a handful of points; the start for a step
 // from an older scan, which the search finds without.
+// 2026-12-27, red: two older scans held at once.
 #include "core/VolumeExport.h"
 #include "core/VolumePair.h"
 #include "core/VolumeSeries.h"
@@ -553,6 +554,23 @@ private slots:
         given[2].seconds = 100.0;       // earlier than the one before
         QCOMPARE(writeVolumeSeries(path, results, volumeTimes(reference, given), {}, {}, &said), QString());
         QVERIFY(said.contains(QStringLiteral("the scan's number")));
+    }
+
+    // ⚑ The older scan points are followed from stood beside the last one: a fourth volume, where three are stated.
+    void no_more_volumes_are_held_than_the_memory_stated_counts()
+    {
+        SKIP_WHERE_MEMORY_IS_CHECKED;
+        const Volume first = agedScan({}, 0);
+        QVector<Volume> scans;
+        for (int i = 1; i <= 8; i++)
+            scans << agedScan(flow(0.3 * i), 11 * i);
+        qsizetype most = 0;
+        const auto results = measureVolumeSeries(first, 8, [&](int i, QString *) {
+            most = std::max(most, 1 + std::count_if(scans.cbegin(), scans.cend(), [](const Volume &v) { return v.isShared(); }));
+            return scans.at(i);
+        }, settings());
+        QCOMPARE(middle(results.last()).steps, 2);
+        QCOMPARE(most, 2);      // beside the first
     }
 
     void the_memory_stated_counts_the_scan_points_are_followed_from()

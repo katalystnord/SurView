@@ -164,7 +164,9 @@ QStringList twoCameraReport(const CorrelationResult &result)
     lines << QObject::tr("Measured with %1. Positions and movements are in mm along the specimen: x %2, "
                          "z out of it toward the camera.")
                  .arg(two.carried ? QObject::tr("one camera, carried around the specimen") : QObject::tr("two cameras"))
-                 .arg(two.axes.lengthDecides
+                 .arg(two.side > 0 ? (two.sharesX() ? QObject::tr("the same way as on side 1")
+                                                    : QObject::tr("along this side's own length, and NOT the x of side 1, which it looks along"))
+                      : two.axes.lengthDecides
                           ? QObject::tr("along its length, %1 degrees up from the reference picture's horizontal")
                                 .arg(two.axes.lean, 0, 'f', 1)
                           : QObject::tr("along the reference picture's horizontal, the region being not clearly longer "

@@ -3195,7 +3195,8 @@ part5_body = """
     together. The sides are not fitted to each other: they lie where the camera's
     places put them. Where two show the same spots, the report says how far apart
     they have them, which is a check of the whole measurement.</li>
-    <li>x is the same direction on all sides. y and z are each side's own, with
+    <li>x is the same direction on all sides, except on one that looks along it,
+    such as a top face: that one has its own, and its report says so. y and z are each side's own, with
     z toward its camera.</li>
     <li>Exporting writes the files of each side, and with <code>.vtu</code> one
     more for each frame under the name you gave: all sides together, along

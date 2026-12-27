@@ -1556,6 +1556,11 @@ as a backlog with everything in it.
 
 ## Test and tooling debt
 
+- **Read through again, 2026-12-27**: the window, the projects, the measuring with one camera and the volumes. Nineteen
+  faults mended, nearly all with a case that goes red without it (what the strain's error with one camera counts has
+  none: 5 per cent on our photographs). The worst four: settings and photographs could be changed while a
+  run was going; a region was put on another photograph when its own was gone; one badly seen marker had a moved board
+  reported as still; a save on a full disk destroyed the project that was there.
 - **The engine, 2026-12-24.** Seventy changes sampled over six files the
   reviews had rewritten: 52 viable, 29 noticed, 37 after new cases. It found a
   fault no reader had: the speckle map read a third high along every edge. Of

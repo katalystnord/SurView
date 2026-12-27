@@ -211,12 +211,18 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
             };
             if (settings.throughScans && last.scan >= 0 && !stopped()) {
                 const std::vector<char> lost = unsure();
-                if (anchor.scan >= 0 && count(lost) > 0)
-                    through(anchor, anchorVolume, lost);
+                QString trouble;
+                if (anchor.scan >= 0 && count(lost) > 0) {
+                    if (!anchorVolume.isValid())
+                        anchorVolume = load(anchor.scan, &trouble);
+                    if (anchorVolume.isValid())
+                        through(anchor, anchorVolume, lost);
+                }
                 const std::vector<char> still = unsure();
                 if (anchor.scan != last.scan && count(still) > 0 && !stopped()) {
-                    QString trouble;
                     say(0, 0, QObject::tr("reading"));
+                    // ⚑ One at a time: volumeSeriesMemory() counts one beside the first and this one.
+                    anchorVolume = Volume();
                     Volume before = load(last.scan, &trouble);
                     if (before.isValid()) {
                         const qsizetype better = through(last, before, still);

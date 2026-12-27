@@ -8,6 +8,9 @@
 
 #include <QStringList>
 
+#include <array>
+#include <optional>
+
 // 3D from one camera, carried around something that stands still
 // (docs/specs/one-camera-3d-design.md). Measuring only: no window.
 //
@@ -59,16 +62,21 @@ struct StateDrift
 {
     double by[3] = {SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone};
     double sigma[3] = {SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone};
+    std::array<double, 9> spread{};     // the covariance `sigma` is the diagonal of, mm2
+    std::optional<bool> moved;          // told already, along other axes
     bool isKnown() const { return by[0] == by[0]; }
     bool isMovement() const;    // more than three standard deviations, along any axis
 };
+
+// Along the axes of a side that lies to the first one as toFirstSide() says.
+StateDrift driftFromSide(const StateDrift &drift, const std::array<double, 12> &toFirst);
 
 // All of it in the side's reference photograph's own frame (x right, y down, z away, mm), as with two
 // cameras; movements along `axes`.
 struct OneCameraSide
 {
     int view = 0;                       // of ViewNetwork::views, its reference photograph
-    // ⚑ x is the same direction on all sides, the first one's. y and z are the side's own, z toward its camera.
+    // ⚑ x is the same direction on all sides, the first one's, but on one that looks along it. y and z are the side's own, z toward its camera.
     SpecimenAxes axes;
     QVector<StereoMatch> reference;     // `right` is not used
     // From the second one on; one that could not be measured says why, and the others go on. `left` is

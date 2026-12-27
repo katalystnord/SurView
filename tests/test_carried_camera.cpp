@@ -9,9 +9,18 @@
 //
 // Several sides, seven, each red: one photograph for two sides; the wrong side named; a difference that is not a
 // number said; that nothing checks a side left out; the old version number; one region for every side; marks lost.
+// Later, four more red: x told by its own length on every side; a drift, and its uncertainty, along the first side's
+// axes; strain along another x in the file of all sides.
 #include "core/CarriedCamera.h"
+#include "core/FieldExport.h"
 #include "core/Project.h"
 #include "core/TwoCameras.h"
+
+#include <vtkDataArray.h>
+#include <vtkNew.h>
+#include <vtkPointData.h>
+#include <vtkUnstructuredGrid.h>
+#include <vtkXMLUnstructuredGridReader.h>
 
 #include <QJsonDocument>
 #include <QTemporaryDir>
@@ -141,6 +150,59 @@ private slots:
         QVERIFY(!d.isMovement() && driftStatement(d).contains("stood still, sure to 0.0010"));
         d.by[1] = -0.0031;
         QVERIFY(d.isMovement() && driftStatement(d).contains("MOVED by 0.0020, -0.0031"));
+
+        // ⚑ Each side's report speaks of its own axes. Here its y is the first side's z, and its z the other way of y.
+        d.spread = {1e-6, 0, 0, 0, 1e-6, 0, 0, 0, 9e-6};
+        d.by[2] = 0.004;
+        const StateDrift its = driftFromSide(d, {1, 0, 0, 0, 0, -1, 0, 1, 0, 5, 6, 7});
+        QVERIFY2(driftStatement(its).contains("MOVED by 0.0020, 0.0040 and 0.0031"), qPrintable(driftStatement(its)));
+        QVERIFY2(driftStatement(its).contains("sure to 0.0010, 0.0030 and 0.0010"), qPrintable(driftStatement(its)));
+        QVERIFY(!driftFromSide(StateDrift(), {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0}).isKnown());
+    }
+
+    // x comes from the first side, whichever way the region of this one is longer.
+    void the_report_says_which_way_x_runs_on_the_other_sides()
+    {
+        CorrelationResult result;
+        TwoCameraRecord &two = result.twoCameras;
+        two.used = two.carried = true;
+        two.sides = 2;
+        two.axes.lengthDecides = true;
+        QVERIFY(twoCameraReport(result).first().contains("along its length"));
+        two.side = 1;
+        QVERIFY2(twoCameraReport(result).first().contains("the same way as on side 1") && !twoCameraReport(result).first().contains("its length"),
+                 qPrintable(twoCameraReport(result).first()));
+        two.toFirst = {0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 0, 0};
+        QVERIFY2(twoCameraReport(result).first().contains("NOT the x of side 1"), qPrintable(twoCameraReport(result).first()));
+    }
+
+    void the_file_of_all_sides_has_no_strain_along_another_x()
+    {
+        QVector<CorrelationResult> sides(2);
+        for (int k = 0; k < 2; k++) {
+            CorrelationResult &r = sides[k];
+            r.gridColumns = r.gridRows = 1;
+            r.strainRequested = true;
+            r.twoCameras.used = r.twoCameras.carried = true;
+            r.twoCameras.side = k;
+            r.twoCameras.sides = 2;
+            CorrelationPoint p;
+            p.gridIndex = 0;
+            p.converged = p.strainFitted = p.space.located = true;
+            p.exx = p.eyy = p.exy = 0.01f;
+            r.points = {p};
+        }
+        sides[1].twoCameras.toFirst = {0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 0, 0};
+        const QString path = m_dir.filePath("all.vtu");
+        QCOMPARE(writeSidesVtu(path, sides, FieldProvenance()), QString());
+        vtkNew<vtkXMLUnstructuredGridReader> file;
+        file->SetFileName(qPrintable(path));
+        file->Update();
+        for (const char *name : {"strain_exx", "strain_eyy", "strain_exy"}) {
+            vtkDataArray *strain = file->GetOutput()->GetPointData()->GetArray(name);
+            QVERIFY(strain && strain->GetNumberOfTuples() == 2);
+            QVERIFY(std::fabs(strain->GetTuple1(0) - 0.01) < 1e-6 && std::isnan(strain->GetTuple1(1)));
+        }
     }
 
     void a_board_that_was_moved_is_said_and_who_saw_it()
@@ -157,8 +219,12 @@ private slots:
                  qPrintable(boardStatement(b)));
         b.verdict = BoardStill::BoardOrMarker;
         QVERIFY(boardStatement(b).contains("cannot be told"));
+        b.markers[0].moved = false;
+        b.markers[0].cannotTell = true;
+        QVERIFY2(boardStatement(b).contains("or marker 7 was: by 0.310 mm") && boardStatement(b).contains("Marker 3 was not seen well enough"),
+                 qPrintable(boardStatement(b)));
         b.markers.removeFirst();
-        QVERIFY(boardStatement(b).contains("or marker 7 was: by 0.310 mm"));
+        QVERIFY(boardStatement(b).contains("or marker 7 was: by 0.310 mm") && !boardStatement(b).contains("well enough"));
 
         CorrelationResult result;
         result.converged = 1;

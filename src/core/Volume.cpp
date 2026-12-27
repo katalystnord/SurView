@@ -317,13 +317,16 @@ Volume Volume::read(const QStringList &paths, QString *why)
             for (int z = 0; z < pages; z += kPages) {
                 std::vector<cv::Mat> some;
                 const int count = std::min(kPages, pages - z);
-                if (!cv::imreadmulti(path, some, z, count, cv::IMREAD_GRAYSCALE | cv::IMREAD_ANYDEPTH) || int(some.size()) != count)
+                if (!cv::imreadmulti(path, some, z, count, cv::IMREAD_ANYCOLOR | cv::IMREAD_ANYDEPTH) || int(some.size()) != count)
                     return refuse(QObject::tr("%1 could not be read as a volume.").arg(QFileInfo(files.first()).fileName()));
                 if (z == 0) {
                     volume.make(some[0].cols, some[0].rows, pages, kindOf(some[0].depth()));
                     record.valueType = typeName(some[0].depth());
                 }
                 for (int i = 0; i < count; i++) {
+                    if (some[size_t(i)].channels() != 1)
+                        return refuse(QObject::tr("%1 is in color. A slice holds one gray value for each voxel.")
+                                          .arg(QFileInfo(files.first()).fileName()));
                     if (some[size_t(i)].size() != cv::Size(volume.m_record.x, volume.m_record.y) || kindOf(some[size_t(i)].depth()) != volume.m_kind)
                         return refuse(QObject::tr("The pages of %1 differ in size or kind, so they are not slices of one volume.")
                                           .arg(QFileInfo(files.first()).fileName()));

@@ -290,6 +290,8 @@ private:
     void updatePlotAxes();
     // Of the frames measured, from what the Analysis panel says now.
     void measuredTimesAndForces(FrameTimes &times, FrameForces &forces) const;
+    ImageRecord firstReference() const;     // of what was measured
+    ImageRecord panelReference() const;     // of what would be
 
     CorrelationSettings currentSettings() const;
 
@@ -298,7 +300,7 @@ private:
     // forgotten in the other is a session that opens looking right and measures
     // something else.
     // Empties the session: images, region, gauges, results. Leaves the settings.
-    void clearSession();
+    void clearSession(bool insideToo = true);
 
     // Puts the saved defaults (core/Defaults.h) on the Analysis panel, or
     // SurView's own, and says in the log when they differ or could not be read.
@@ -336,7 +338,7 @@ private:
 
     // Drop a measured field once the region it was measured over stops being
     // the region in force.
-    void discardStaleResult();
+    void discardStaleResult(const QString &why = QString());
 
     // Which file format an export writes. The per-frame loop, the numbering,
     // the stop-at-first-failure rule and the reporting are identical for both;
@@ -438,6 +440,7 @@ private:
     CollapsibleSection *m_camerasSection = nullptr;
     QCheckBox *m_twoCameras = nullptr;
     QVector<QAction *> m_cameraActions;
+    QVector<QAction *> m_inputActions;      // what a run in progress was begun with
     QVector<QPushButton *> m_cameraButtons;
     NoteLabel *m_camerasNote = nullptr;
     NoteLabel *m_twoCameraSettingsNote = nullptr;

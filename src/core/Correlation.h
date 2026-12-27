@@ -180,6 +180,8 @@ struct TwoCameraRecord
     QStringList overlaps;
     // Where this side's axes are, seen from the first side's: a place p is at turn (row by row) * p + shift, mm.
     std::array<double, 12> toFirst{1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
+    // ⚑ x is the first side's on every side but one that looks along it, which has an x of its own.
+    bool sharesX() const { return toFirst[0] > 0.999; }
 };
 
 struct CorrelationPoint

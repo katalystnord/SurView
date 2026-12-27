@@ -5,6 +5,7 @@
 // one corner looked at, not four; markers that went apart, or a single one, taken for a board that moved; one
 // knocked marker blamed on the board; two photographs enough; a marker that does not count used. Not noticed: how
 // unsure the camera's places are left out, because the marker's own places then meet less well, which covers it.
+// Later, red: a marker too badly seen to tell, counted for a board that stood.
 #include "core/BoardStill.h"
 
 #include <QtTest>
@@ -19,7 +20,7 @@ const cv::Matx33d kCamera(5200, 0, 2031, 0, 5190, 1478, 0, 0, 1);
 const cv::Vec4d kLens(-0.08, 0.11, 0.0004, -0.0006);
 
 // The middle and how it is turned in its plane, in the table's frame, which is the board's while that stands.
-struct Marker { int number; cv::Vec3d at; double turned = 0.3; };
+struct Marker { int number; cv::Vec3d at; double turned = 0.3; double worse = 0.0; };
 
 struct Test
 {
@@ -76,7 +77,8 @@ Test make(int seed, const QVector<Marker> &first, const QVector<Marker> &now, cv
             s.view = v;
             s.marker = m.number;
             for (QPointF &corner : s.corner) {
-                corner = QPointF(at[i].x + noise * n(any), at[i].y + noise * n(any));
+                const double off = noise + m.worse;
+                corner = QPointF(at[i].x + off * n(any), at[i].y + off * n(any));
                 i++;
             }
             t.sights << s;
@@ -183,6 +185,25 @@ private slots:
         QCOMPARE(b.numbers(true), QVector<int>{7});
         QCOMPARE(b.numbers(false), QVector<int>({3, 9}));
         QVERIFY(b.largest() < 0.05);        // of those that stood
+    }
+
+    // ⚑ Not shown to have moved is not shown to have stood. Seen from three places close together and read badly, it
+    // could not have told, and outvoted the one that could: "the board stood where it did", in 11 of 12.
+    void a_marker_too_badly_seen_to_tell_does_not_say_that_the_board_stood()
+    {
+        Marker poor = kSeven;
+        poor.worse = 0.10;
+        for (int seed = 0; seed < 12; seed++) {
+            for (double by : {0.04, 0.075}) {
+                Test t = make(seed, {kThree, poor}, {kThree, poor}, {by, 0, 0});
+                t.sights.removeIf([](const MarkerSight &s) { return s.marker == 7 && s.view % 7 > 2; });
+                const BoardStill b = verdict(t);
+                if (!b.numbers(true).contains(3))
+                    continue;           // so little that nothing was seen to move at all
+                QVERIFY2(b.verdict != BoardStill::Stood, qPrintable(QString("seed %1, %2 mm").arg(seed).arg(by)));
+                QVERIFY(!b.numbers(false).contains(7));
+            }
+        }
     }
 
     void markers_that_went_different_ways_do_not_make_a_board_that_moved()

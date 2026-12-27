@@ -110,6 +110,9 @@ public:
     void beginExtensometerPlacement();
     void cancelExtensometerPlacement();
     bool isPlacingExtensometer() const { return m_gaugePlacing; }
+    int gaugesShown() const { return int(m_gaugesShown.size()); }
+    // Seen but not to be moved, while a run measures inside it.
+    void setRegionLocked(bool locked) { m_regionLocked = locked; }
 
     // A line probe is placed with the same two clicks. While placing, the bar
     // asks for the line's ends rather than a gauge's anchors.
@@ -484,6 +487,8 @@ private:
     QPoint m_gaugeCursor;
     bool m_gaugeCursorValid = false;
     QVector<Extensometer> m_gaugesShown;
+    bool m_regionLocked = false;
+    bool regionAdjustable() const { return m_roiShown.hasShapes() && !m_regionLocked; }
     bool m_placingProbe = false;     // the two clicks are a probe, not a gauge
     bool m_placingKnown = false;     // the two clicks are a known length
     bool m_knownAcrossSessions = false;
