@@ -55,7 +55,7 @@ times. Turned by more than about ten degrees a subset gains less.
 - **C++ reaches a card through wgpu-native** (2026-12-27, same branch): one library of 9 MB, ready-built for
   Linux, Windows and macOS, looked for when needed and never linked, so without it the CPU engine
   does the work. Same answers for photographs and volumes, on the software driver. Next: a card.
-  ⚑ For photographs the software driver is now half as fast as the CPU engine: it is for testing.
+  ⚑ For photographs the software driver takes three to four times as long as the CPU engine (2026-12-27): it is for testing.
 - **Left as it is, worth knowing**: the simplex search stops after 200 steps by default, before most
   points have settled (23 per cent solved, 99 with 1,000).
 

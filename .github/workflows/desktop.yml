@@ -60,14 +60,27 @@ jobs:
       - name: Test
         if: always()
         run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 4 -E 'walkthrough|two_camera_window|carried_window' --timeout 900
+      - name: What the failed ones said
+        # A test's own words do not reach the console here, only a file.
+        if: failure()
+        run: |
+          sed 's/^[0-9]*://' build/Testing/Temporary/LastTestsFailed.log | tr -d '\r' | while read -r one; do
+            echo "== $one"
+            QT_QPA_PLATFORM=offscreen "build/tests/$one.exe" -o said.txt,txt >/dev/null 2>&1 || true
+            grep -A6 -E '^(FAIL!|QFATAL)' said.txt || tail -5 said.txt
+          done
 
   macos:
-    name: macOS (arm64)
-    runs-on: macos-15
-    # Never canceled by a newer push: the wait for one of these machines can take hours.
+    # Of each kind there is often none to be had, and then GitHub gives up after 15 minutes.
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-26, macos-15-intel]
+    name: macOS (${{ matrix.machine }})
+    runs-on: ${{ matrix.machine }}
     concurrency:
-      group: macos-${{ github.ref }}
-      cancel-in-progress: false
+      group: ${{ matrix.machine }}-${{ github.ref }}
+      cancel-in-progress: true
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
