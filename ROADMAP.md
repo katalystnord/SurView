@@ -94,9 +94,13 @@ the idiom of the field, and these are what we do not have yet:
   Built in a Debian 12 container since 2026-12-25 (`--release`), it runs on Ubuntu
   22.04, Debian 12 and newer, checked by measuring an example on each. Still open: a
   `.deb`, which needs a decision about which VTK and OpenCV versions the target
-  distributions actually carry, and Windows and macOS builds, each of which is its own
-  dependency problem (VTK has no MSVC binaries; a usable macOS .dmg needs signing and
+  distributions actually carry, and macOS (SurView compiles there; a usable .dmg needs signing and
   notarization).
+- **Windows: a package, not handed out yet** (2026-12-27, `tools/windows/`). Made at GitHub from MSYS2's libraries,
+  and there it opens and measures an example on a computer that has none of them. ⚑ Two things were found by
+  starting it only: it had swept up Mesa's graphics driver, and left to choose, that driver ended the program.
+  Still open: a try on a real computer with a graphics card; what a computer without OpenGL 3.2 is told, which now is a
+  window of VTK's errors; signing, without which Windows warns.
 - ~~**Stereo and 3D.**~~ Built 2026-12-24 for two calibrated cameras, with a view of
   the surface that can be turned (*Stereo and 3D* below).
 - ~~**Volumes.**~~ Built 2026-12-24 for two CT scans (*Volumetric DVC* below).
@@ -1089,7 +1093,7 @@ Understood well enough to start, large enough to need their own care.
   transforms with pocketfft since 2026-12-25 (BSD), and the container keeps out what
   else came along under the GPL: Poppler, a database client and JBIG-KIT.
   Then the `.deb`, which first wants a survey of what
-  the target distributions ship, and Windows and macOS builds.
+  the target distributions ship, and macOS.
 
 ## Big
 

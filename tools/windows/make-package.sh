@@ -71,6 +71,9 @@ while :; do
     added=0
     for file in $(find "$stage/bin" -name '*.dll' -o -name '*.exe'); do
         for needed in $(objdump -p "$file" | sed -n 's/^\s*DLL Name: //p' | tr -d '\r'); do
+            # ⚑ Graphics are the computer's own. Where Mesa is installed it lies here under the same name, and
+            # SurView would draw everything without the graphics card.
+            case "${needed,,}" in opengl32.dll) continue ;; esac
             if [ ! -e "$stage/bin/$needed" ] && [ -e "/ucrt64/bin/$needed" ]; then
                 cp "/ucrt64/bin/$needed" "$stage/bin/"
                 pacman -Qqo "/ucrt64/bin/$needed" >> "$build/packages.txt"
