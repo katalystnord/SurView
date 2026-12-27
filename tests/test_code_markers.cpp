@@ -16,6 +16,10 @@
 // report silent about them. For the scale: corners left as the detector reads
 // them; no limit on blur; the wrong pair of edges crossed; a marker on ground, or
 // half on it, used; the uncertainty twice too large.
+//
+// Built against OpenCV 5.1 as well (2026-12-27), as Windows and macOS have it. There four cases here and two in
+// test_separate_sessions were red until markers near the picture's edge were asked for; with 4.10 none is.
+// ⚑ Its validBitIdThreshold stays as it is: at 0.5, which is how 4.10 decides, it misread up to 39 markers in 500.
 
 #include "core/CodeMarkers.h"
 #include "core/MarkerScale.h"
@@ -108,6 +112,7 @@ class TestCodeMarkers : public QObject
 private slots:
     void each_marker_is_read_by_number_where_it_lies();
     void a_dark_sixteen_bit_photograph_is_read_the_same();
+    void a_marker_is_read_though_its_paper_ends_at_the_edge_of_the_picture();
     void a_picture_without_markers_gives_none();
     void a_number_seen_twice_is_not_used();
     void a_corner_of_a_marker_is_not_read_as_another();
@@ -239,6 +244,16 @@ void TestCodeMarkers::a_dark_sixteen_bit_photograph_is_read_the_same()
     QCOMPARE(readCodeMarkers(path).found.size(), 4);
 }
 
+void TestCodeMarkers::a_marker_is_read_though_its_paper_ends_at_the_edge_of_the_picture()
+{
+    // Number 3's paper begins 5 px from the left here, and 1 px from it in the part cut out.
+    QTemporaryDir dir;
+    const cv::Mat image = cv::imread(fixture("marker_reference.tif").toStdString(), cv::IMREAD_GRAYSCALE);
+    const QString path = dir.filePath(QStringLiteral("edge.png"));
+    QVERIFY(cv::imwrite(path.toStdString(), image(cv::Rect(4, 3, 110, 90))));
+    QCOMPARE(markerNumbers(readCodeMarkers(path).found), QStringLiteral("3"));
+}
+
 void TestCodeMarkers::a_picture_without_markers_gives_none()
 {
     QVERIFY(readCodeMarkers(fixture("session_reference.tif")).found.isEmpty());
@@ -268,8 +283,10 @@ void TestCodeMarkers::a_corner_of_a_marker_is_not_read_as_another()
     std::vector<int> numbers;
     cv::aruco::ArucoDetector(cv::aruco::getPredefinedDictionary(cv::aruco::DICT_4X4_250))
         .detectMarkers(cv::imread(path.toStdString(), cv::IMREAD_GRAYSCALE), corners, numbers);
+#if CV_VERSION_MAJOR < 5      // 5.1 reads it right
     QVERIFY2(numbers == std::vector<int>{190},
              "the detector no longer misreads it, and this case shows nothing");
+#endif
     for (const CodeMarker &m : readCodeMarkers(path).found)
         QCOMPARE(m.number, 118);
 }

@@ -434,7 +434,7 @@ private slots:
         const QString path = m_dir.filePath("field.csv");
         QCOMPARE(writeFieldCsv(path, frame, FieldProvenance()), QString());
         QFile file(path);
-        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
         QStringList rows;
         for (const QByteArray &line : file.readAll().split('\n'))
             if (!line.startsWith('#') && !line.isEmpty())

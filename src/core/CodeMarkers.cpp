@@ -242,6 +242,15 @@ CodeMarkers readCodeMarkers(const QString &path)
 
     cv::aruco::DetectorParameters how;
     how.cornerRefinementMethod = cv::aruco::CORNER_REFINE_SUBPIX;
+    // ⚑ OpenCV 5 leaves out a marker whose white paper comes this near the picture's edge, not only one that
+    // does so itself. So it is asked for all, and a marker at the edge is left out below.
+    const int edge = how.minDistanceToBorder;
+    how.minDistanceToBorder = 0;
+    const auto atTheEdge = [&](const std::vector<cv::Point2f> &corner) {
+        return std::any_of(corner.begin(), corner.end(), [&](const cv::Point2f &c) {
+            return c.x < edge || c.y < edge || c.x > gray.cols - 1 - edge || c.y > gray.rows - 1 - edge;
+        });
+    };
     const std::pair<int, const char *> families[] = {
         {cv::aruco::DICT_4X4_250, "ArUco 4 x 4"},
         {cv::aruco::DICT_5X5_250, "ArUco 5 x 5"},
@@ -256,7 +265,7 @@ CodeMarkers readCodeMarkers(const QString &path)
         detector.detectMarkers(gray, corners, numbers);
 
         for (size_t i = numbers.size(); i-- > 0;) {
-            if (!isFramed(gray, corners[i])) {
+            if (atTheEdge(corners[i]) || !isFramed(gray, corners[i])) {
                 corners.erase(corners.begin() + std::ptrdiff_t(i));
                 numbers.erase(numbers.begin() + std::ptrdiff_t(i));
             }

@@ -534,6 +534,7 @@ private slots:
         QVERIFY(film.open(QIODevice::ReadOnly));
         const QString text = QString::fromUtf8(film.readAll());
         QVERIFY(text.contains(QStringLiteral("timestep=\"86400\" part=\"0\" file=\"test_03.vtu\"")));
+        film.close();       // Windows replaces no file that is open
         QVERIFY(said.contains(QStringLiteral("Its time axis is in seconds")));
 
         vtkNew<vtkXMLUnstructuredGridReader> reader;

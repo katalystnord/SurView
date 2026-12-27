@@ -8,6 +8,9 @@
 // from one photograph, which gives no number anyway.
 // And five on the drift (2026-12-27), each red: the board's say on the cameras, or the lens, left out;
 // a point's own place not taken out; its turn the wrong way about; the last photograph not at the end.
+// And six on the markers (2026-12-27), each red: used for the start only; their corners numbered as the specimen's
+// points are, or handed out among them; one marker enough, or one seen from one place; taken to be surer than
+// they are. Not caught, for it is only a start: the lens left out where the markers place a photograph.
 #include "core/ViewNetwork.h"
 
 #include <QtTest>
@@ -79,6 +82,75 @@ Made make(int seed, int places = 8, double dotNoise = 0.05, double noise = 0.02,
             }
         }
         m.views << view;
+    }
+    return m;
+}
+
+// A column 80 mm thick, photographed from all round, a board on one side of it and code markers round it. A board, a
+// marker or a point is in a photograph when it faces the camera, more or less.
+struct Round : Made
+{
+    QVector<FixedMarker> markers;
+    QVector<std::array<cv::Point3d, 4>> corners;    // of each
+};
+Round allRound(int seed, int places = 16, int marks = 12, double dotNoise = 0.05, double noise = 0.02)
+{
+    std::mt19937 any{unsigned(seed)};
+    std::normal_distribution<double> n(0, 1);
+    Round m;
+    const cv::Vec3d middle(60, 42, 60);
+    const auto outward = [](double a) { return cv::Vec3d(std::sin(a), 0, -std::cos(a)); };
+    for (int r = 0; r < 8; r++)
+        for (int c = 0; c < 11; c++)
+            m.board.append({c * 12.0, r * 12.0, 0});
+    std::vector<cv::Vec3d> facing;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 24; j++) {
+            facing.push_back(outward(j * CV_PI / 12));
+            m.points.push_back(cv::Point3d(middle + 40 * facing.back() + cv::Vec3d(0, 20.0 * i - 30, 0)));
+        }
+    std::vector<cv::Vec3d> markerFacing;
+    for (int k = 0; k < marks; k++) {
+        const cv::Vec3d out = outward((k + 0.4) * 2 * CV_PI / marks), along = cv::Vec3d(0, 1, 0).cross(out);
+        const cv::Vec3d at = middle + 85 * out + cv::Vec3d(0, k % 2 ? 60 : -60, 0);
+        const cv::Vec3d x = 10 * along, y(0, 10, 0);
+        m.corners.append({cv::Point3d(at - x - y), cv::Point3d(at + x - y), cv::Point3d(at + x + y), cv::Point3d(at - x + y)});
+        markerFacing.push_back(out);
+    }
+    for (int v = 0; v < places; v++) {
+        const double a = v * 2 * CV_PI / places, up = (v % 2 ? 14 : -11) * CV_PI / 180;
+        const cv::Vec3d from = outward(a) * std::cos(up) + cv::Vec3d(0, std::sin(up), 0), stood = middle + (700 + 25 * (v % 3)) * from;
+        const cv::Vec3d z = cv::normalize(middle - stood), x = cv::normalize(cv::Vec3d(0, 1, 0).cross(z)), y = z.cross(x);
+        const cv::Matx33d r(x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2]);
+        cv::Vec3d turn;
+        cv::Rodrigues(r, turn);
+        m.turn.push_back(turn);
+        m.shift.push_back(-(r * stood));
+        const auto shown = [&](const cv::Point3d &p, double off) {
+            std::vector<cv::Point2d> at;
+            cv::projectPoints(std::vector<cv::Point3d>{p}, turn, m.shift.back(), kCamera, kLens, at);
+            return QPointF(at[0].x + off * n(any), at[0].y + off * n(any));
+        };
+        BoardView view;
+        if (from.dot(outward(0)) > 0.45)
+            for (int i = 0; i < m.board.size(); i++) {
+                view.dots << i;
+                view.places << shown({m.board[i][0], m.board[i][1], m.board[i][2]}, dotNoise);
+            }
+        m.views << view;
+        for (int p = 0; p < int(m.points.size()); p++)
+            if (from.dot(facing[size_t(p)]) > 0.45)
+                m.sights.append({v, p, shown(m.points[size_t(p)], noise), 0.02});
+        for (int k = 0; k < marks; k++)
+            if (from.dot(markerFacing[size_t(k)]) > 0.45) {
+                FixedMarker f;
+                f.view = v;
+                f.number = 10 + k;
+                f.sigma = 0.05;
+                for (size_t c = 0; c < 4; c++)
+                    f.corner[c] = shown(m.corners[k][c], dotNoise);
+                m.markers << f;
+            }
     }
     return m;
 }
@@ -252,6 +324,89 @@ private slots:
         m.views[4].dots.resize(5);
         m.views[4].places.resize(5);
         QVERIFY(solveViews(m.board, kPicture, m.views).problem.contains("Photograph 5"));
+    }
+
+    // From behind, the board is out of sight.
+    void without_noise_every_place_all_round_comes_out_exactly()
+    {
+        const Round m = allRound(1, 16, 12, 0, 0);
+        int without = 0;
+        for (const BoardView &v : m.views)
+            without += v.dots.isEmpty();
+        QVERIFY(without >= 8);
+        const ViewNetwork n = solveViews(m.board, kPicture, m.views, m.sights, m.markers);
+        QVERIFY2(n.isValid(), qPrintable(n.problem));
+        QCOMPARE(n.points.size(), qsizetype(m.points.size()));      // the markers' corners are not among them
+        for (int v = 0; v < 16; v++)
+            for (size_t i = 0; i < 3; i++)
+                QVERIFY(std::abs(n.views.at(v).shift[i] - m.shift[size_t(v)][int(i)]) < 1e-3);
+        QVERIFY(off(m, n.points).rms < 1e-4);
+    }
+
+    void all_round_a_point_is_off_by_what_is_said_of_it_on_the_far_side_too()
+    {
+        double said = 0, front = 0, back = 0;
+        const int makings = 12;
+        for (int seed = 0; seed < makings; seed++) {
+            const Round m = allRound(300 + seed);
+            const ViewNetwork n = solveViews(m.board, kPicture, m.views, m.sights, m.markers);
+            QVERIFY2(n.isValid(), qPrintable(n.problem));
+            const Off o = off(m, n.points);
+            said += o.said * o.said / makings;
+            for (int i = 0; i < int(m.points.size()); i++) {
+                const SpacePoint &p = n.points.at(i);
+                const cv::Vec3d d(p.x - m.points[size_t(i)].x, p.y - m.points[size_t(i)].y, p.z - m.points[size_t(i)].z);
+                (m.points[size_t(i)].z < 60 ? front : back) += d.dot(d) / 3;
+            }
+        }
+        const double many = makings * 48.0;
+        qInfo("off by %.2f of what is said; %.4f mm on the board's side, %.4f on the far one", std::sqrt(said), std::sqrt(front / many), std::sqrt(back / many));
+        QVERIFY(std::sqrt(said) > 0.8 && std::sqrt(said) < 1.2);
+        QVERIFY(std::sqrt(back / many) < 0.05);
+    }
+
+    // The solution without the specimen is what tells whether it moved while it was photographed.
+    void the_markers_hold_the_far_photographs_without_the_specimens_points()
+    {
+        const Round m = allRound(7);
+        const ViewNetwork n = solveViews(m.board, kPicture, m.views, {}, m.markers);
+        QVERIFY2(n.isValid(), qPrintable(n.problem));
+        const Off o = off(m, located(m, n));
+        qInfo("%.4f mm", o.rms);
+        QVERIFY(o.rms < 0.05);
+        // photograph 9 is the farthest round; how sure its place is, mm
+        for (int i = 3; i < 6; i++) {
+            const double sure = std::sqrt(n.spread(8 + 6 * 8 + i, 8 + 6 * 8 + i));
+            QVERIFY2(sure > 0.005 && sure < 1, qPrintable(QString::number(sure)));
+        }
+    }
+
+    void a_marker_seen_from_one_place_only_places_no_other_photograph()
+    {
+        BoardView board;
+        for (int i = 0; i < 20; i++) {
+            board.dots << i;
+            board.places << QPointF();
+        }
+        const auto in = [](int view, int number) { FixedMarker m; m.view = view; m.number = number; return m; };
+        const QVector<BoardView> views{board, board, board, {}};
+        QCOMPARE(outOfReach(views, {in(0, 1), in(0, 2), in(3, 1), in(3, 2)}), QVector<int>{3});
+        QVERIFY(outOfReach(views, {in(0, 1), in(0, 2), in(1, 1), in(1, 2), in(3, 1), in(3, 2)}).isEmpty());
+    }
+
+    void a_photograph_nothing_places_is_named()
+    {
+        Round m = allRound(5);
+        QVERIFY(outOfReach(m.views, m.markers).isEmpty());
+        QVERIFY(!outOfReach(m.views, {}).isEmpty());
+        // the far one shows a single marker that others know
+        int kept = 0;
+        QVector<FixedMarker> fewer;
+        for (const FixedMarker &f : m.markers)
+            if (f.view != 8 || kept++ == 0)
+                fewer << f;
+        QCOMPARE(outOfReach(m.views, fewer), QVector<int>{8});
+        QVERIFY(solveViews(m.board, kPicture, m.views, m.sights, fewer).problem.contains("Photograph 9"));
     }
 
     // From nearly one place, how far away anything is goes with the focal length.

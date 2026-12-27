@@ -66,8 +66,25 @@ There is no calibration to do first: the board, seen from every place, calibrate
    board knocked by 0.100 mm was found as 0.101, on simulated photographs. ⚑ Told, never corrected for. ⚑ A marker on the board or
    within the region says the wrong thing and is left out.
 4. **Done 2026-12-27.** The project (version 9), the screen, the files and manual chapter 22 (`core/CarriedCamera.h`).
-5. A curved specimen seen from all round, where no photograph shows every point: several reference
-   photographs, joined through the points they share. After the rest works.
+5. A specimen seen from all round, below.
+
+## All round a specimen
+
+A column, a can, a tooth: no photograph shows every point, and from behind the board is out of sight.
+
+- **Where the camera stood** is then told by code markers fixed all round, to what the board is fixed to. Nobody measures
+  where they are: a photograph that shows the board and some of them places those, and from them the next photograph is
+  placed. All in one solution, so that nothing adds up unseen: how unsure the far side is comes out of it.
+- **A marker stays where it is from state to state**, like the board. ⚑ One that did not would bend everything seen
+  with its help, so each state places them for itself first, and one that lies elsewhere is left out and named.
+- **A side** is a reference photograph with a region of its own, measured as one is now. ⚑ Sides are never laid over each
+  other on the specimen: they are in one frame already, because the camera's places are. Where two show the same
+  spot, how far they disagree is a check that costs nothing, and is reported.
+- One set of axes for all sides, from the first: x along the length, laid down on the surface wherever a point lies.
+- On screen, the map shows one side at a time over its own photograph, and the 3D window shows all of them.
+
+Order: (a) places of the camera from markers, on made-up numbers; (b) several sides on simulated photographs of a
+cylinder; (c) the project, the screen and the files.
 
 ## Left open for David
 

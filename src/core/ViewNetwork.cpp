@@ -398,8 +398,54 @@ SpacePoint locate(const ViewNetwork &network, const QVector<Sight> &sights)
     return locateFully(network, sights).point;
 }
 
+namespace {
+
+constexpr int kLeastDots = 8;
+constexpr int kLeastMarkers = 2;    // of one alone, seen small, two places fit nearly alike
+
+// The photographs in the order they can be placed, the board's first; a marker is known from two on.
+QVector<int> inReach(const QVector<BoardView> &views, const QVector<FixedMarker> &markers)
+{
+    QVector<int> order;
+    QMap<int, int> seen;
+    const auto take = [&](int view) {
+        order.append(view);
+        for (const FixedMarker &m : markers)
+            if (m.view == view)
+                seen[m.number]++;
+    };
+    for (int v = 0; v < views.size(); v++)
+        if (views.at(v).dots.size() >= kLeastDots)
+            take(v);
+    while (true) {
+        QMap<int, int> known;
+        for (const FixedMarker &m : markers)
+            if (!order.contains(m.view) && seen.value(m.number) >= 2)
+                known[m.view]++;
+        int best = -1;
+        for (auto it = known.cbegin(); it != known.cend(); ++it)
+            if (it.value() >= kLeastMarkers && (best < 0 || it.value() > known.value(best)))
+                best = it.key();
+        if (best < 0)
+            return order;
+        take(best);
+    }
+}
+
+} // namespace
+
+QVector<int> outOfReach(const QVector<BoardView> &views, const QVector<FixedMarker> &markers)
+{
+    const QVector<int> order = inReach(views, markers);
+    QVector<int> out;
+    for (int v = 0; v < views.size(); v++)
+        if (!order.contains(v))
+            out.append(v);
+    return out;
+}
+
 ViewNetwork solveViews(const QVector<std::array<double, 3>> &board, QSize picture, const QVector<BoardView> &views,
-                       const QVector<Sight> &sights)
+                       const QVector<Sight> &sights, const QVector<FixedMarker> &markers)
 {
     ViewNetwork network;
     const auto refuse = [&](const QString &why) {
@@ -407,16 +453,19 @@ ViewNetwork solveViews(const QVector<std::array<double, 3>> &board, QSize pictur
         none.problem = why;
         return none;
     };
-    // four numbers for the lens need the board from several sides, or none of them means anything
-    if (views.size() < 3)
-        return refuse(QObject::tr("%n photograph(s) of the board. At least three are needed, from places well apart.", nullptr, int(views.size())));
     std::vector<Shown> shown(size_t(views.size()));
     std::vector<std::vector<cv::Point3f>> flat;
     std::vector<std::vector<cv::Point2f>> flatAt;
+    QVector<int> withBoard;
     for (qsizetype v = 0; v < views.size(); v++) {
         const BoardView &view = views.at(v);
-        if (view.dots.size() < 8)
-            return refuse(QObject::tr("Photograph %1 shows %2 of the board's dots. At least 8 are needed.").arg(v + 1).arg(view.dots.size()));
+        if (view.dots.size() < kLeastDots) {
+            if (markers.isEmpty())
+                return refuse(QObject::tr("Photograph %1 shows %2 of the board's dots. At least %3 are needed.")
+                                  .arg(v + 1).arg(view.dots.size()).arg(kLeastDots));
+            continue;
+        }
+        withBoard.append(int(v));
         flat.emplace_back();
         flatAt.emplace_back();
         for (qsizetype i = 0; i < view.dots.size(); i++) {
@@ -428,42 +477,71 @@ ViewNetwork solveViews(const QVector<std::array<double, 3>> &board, QSize pictur
             flatAt.back().push_back(cv::Point2f(float(at.x()), float(at.y())));
         }
     }
+    // four numbers for the lens need the board from several sides, or none of them means anything
+    if (withBoard.size() < 3)
+        return refuse(QObject::tr("%n photograph(s) of the board. At least three are needed, from places well apart.", nullptr, int(withBoard.size())));
+    const QVector<int> order = inReach(views, markers);
+    if (order.size() < views.size())
+        return refuse(QObject::tr("Photograph %1 shows neither the board nor enough markers that others show too.")
+                          .arg(outOfReach(views, markers).first() + 1));
 
+    // On the board alone, which says how sure a dot is.
     State state;
+    std::vector<Shown> boardOnly;
     try {
         const cv::Matx33d first = cv::initCameraMatrix2D(flat, flatAt, cv::Size(picture.width(), picture.height()));
         state.lens << first(0, 0), first(1, 1), first(0, 2), first(1, 2), 0, 0, 0, 0;
         if (!state.lens.allFinite() || !(state.lens[0] > 0) || !(state.lens[1] > 0))
             return refuse(QObject::tr("The camera could not be found from the board. Photograph it from more sides."));
-        for (const Shown &s : shown) {
+        for (int v : withBoard) {
+            const Shown &s = shown[size_t(v)];
             cv::Vec3d turn, shift;
             if (!cv::solvePnP(s.dots, s.dotsAt, cameraMatrix(state.lens), cv::noArray(), turn, shift, false, cv::SOLVEPNP_IPPE))
                 return refuse(QObject::tr("The place of the camera could not be found from the board."));
             state.turn.push_back(turn);
             state.shift.push_back(shift);
+            boardOnly.push_back(s);
         }
     } catch (const cv::Exception &) {
         return refuse(QObject::tr("The camera could not be found from the board. Photograph it from more sides."));
     }
-
-    // First on the board alone, which says how sure a dot is; then with the specimen's points.
-    Solver first(shown, state);
+    Solver first(boardOnly, state);
     if (!first.solve())
         return refuse(QObject::tr("The places of the camera did not settle. Is it the same camera, with the same focus, in every photograph?"));
     double squares = first.cost(first.state());
-    qsizetype numbers = -(kLens + 6 * views.size());
-    for (const Shown &s : shown)
+    qsizetype numbers = -(kLens + 6 * withBoard.size());
+    for (const Shown &s : boardOnly)
         numbers += 2 * qsizetype(s.dots.size());
     if (numbers < 1)
         return refuse(QObject::tr("The photographs show too few of the board's dots."));
     network.dotSigma = std::max(1e-6, std::sqrt(squares / double(numbers)));
 
-    const auto fill = [&](Solver &solver, int points) {
-        const State &s = solver.state();
+    // The others by the markers, one after another. Only a start: nothing is held to it.
+    state = first.state();
+    state.turn.assign(shown.size(), {});
+    state.shift.assign(shown.size(), {});
+    for (qsizetype i = 0; i < withBoard.size(); i++) {
+        state.turn[size_t(withBoard.at(i))] = first.state().turn[size_t(i)];
+        state.shift[size_t(withBoard.at(i))] = first.state().shift[size_t(i)];
+    }
+    // The markers' corners, numbered after the specimen's points.
+    int count = 0;
+    for (const Sight &s : sights)
+        count = std::max(count, s.point + 1);
+    const int points = count;
+    QMap<int, int> cornersOf;
+    QVector<Sight> corners;
+    for (const FixedMarker &m : markers) {
+        if (!cornersOf.contains(m.number)) {
+            cornersOf[m.number] = count;
+            count += 4;
+        }
+        for (int c = 0; c < 4; c++)
+            corners.append({m.view, cornersOf.value(m.number) + c, m.corner[size_t(c)], m.sigma});
+    }
+    const auto setPlaces = [&](const State &s) {
         CameraNumbers &c = network.camera;
         c = {s.lens[0], s.lens[1], s.lens[2], s.lens[3], s.lens[4], s.lens[5], s.lens[6], s.lens[7], 0};
-        std::vector<double> dots, others;
-        solver.cost(s, &dots, &others);
         network.views.clear();
         for (size_t v = 0; v < shown.size(); v++) {
             ViewPlace place;
@@ -471,21 +549,58 @@ ViewNetwork solveViews(const QVector<std::array<double, 3>> &board, QSize pictur
                 place.turn[i] = s.turn[v][int(i)];
                 place.shift[i] = s.shift[v][int(i)];
             }
-            place.error = dots[v];
-            place.sightError = others[v];
             network.views.append(place);
+        }
+    };
+    setPlaces(state);
+    for (qsizetype n = withBoard.size(); n < order.size(); n++) {
+        const QVector<int> placed = order.first(n);
+        std::vector<cv::Point3d> known;
+        std::vector<cv::Point2d> at;
+        for (const Sight &here : std::as_const(corners)) {
+            if (here.view != order.at(n))
+                continue;
+            QVector<Sight> its;
+            for (const Sight &s : std::as_const(corners))
+                if (s.point == here.point && placed.contains(s.view))
+                    its.append(s);
+            const SpacePoint place = locate(network, its);
+            if (place.isMeasured()) {
+                known.push_back({place.x, place.y, place.z});
+                at.push_back({here.place.x(), here.place.y()});
+            }
+        }
+        cv::Vec3d turn, shift;
+        bool found = false;
+        try {
+            found = known.size() >= 4 * size_t(kLeastMarkers)
+                    && cv::solvePnP(known, at, cameraMatrix(state.lens), lensOf(state.lens), turn, shift, false, cv::SOLVEPNP_SQPNP);
+        } catch (const cv::Exception &) {
+        }
+        if (!found)
+            return refuse(QObject::tr("The place of the camera in photograph %1 could not be found from the markers.").arg(order.at(n) + 1));
+        state.turn[size_t(order.at(n))] = turn;
+        state.shift[size_t(order.at(n))] = shift;
+        setPlaces(state);
+    }
+
+    const auto fill = [&](Solver &solver, int points) {
+        const State &s = solver.state();
+        std::vector<double> dots, others;
+        solver.cost(s, &dots, &others);
+        setPlaces(s);
+        for (size_t v = 0; v < shown.size(); v++) {
+            network.views[qsizetype(v)].error = dots[v];
+            network.views[qsizetype(v)].sightError = others[v];
         }
         network.points.fill(SpacePoint(), points);
     };
-    fill(first, 0);
-    int count = 0;
-    for (const Sight &s : sights)
-        count = std::max(count, s.point + 1);
     QVector<QVector<Sight>> of(count);
     for (const Sight &s : sights)
         of[s.point].append(s);
+    for (const Sight &s : std::as_const(corners))
+        of[s.point].append(s);
     std::vector<int> kept(size_t(count), -1);
-    state = first.state();
     for (int p = 0; p < count; p++) {
         const SpacePoint at = locate(network, of.at(p));
         if (!at.isMeasured())
@@ -503,13 +618,13 @@ ViewNetwork solveViews(const QVector<std::array<double, 3>> &board, QSize pictur
     all.dotSigma = network.dotSigma;
     if (!all.solve())
         return refuse(QObject::tr("The places of the camera did not settle with the specimen's points in them."));
-    fill(all, count);
+    fill(all, points);
     std::vector<Eigen::Matrix3d> sure;
     if (!all.uncertainties(&network.spread, &sure))
         return refuse(QObject::tr("These photographs do not say where the camera stood. Take them from places farther apart."));
     const Eigen::VectorXd lens = network.spread.diagonal().head(kLens).cwiseMax(0).cwiseSqrt();
     network.cameraUncertainty = {lens[0], lens[1], lens[2], lens[3], lens[4], lens[5], lens[6], lens[7], 0};
-    for (int p = 0; p < count; p++) {
+    for (int p = 0; p < points; p++) {
         if (kept[size_t(p)] < 0)
             continue;
         const cv::Point3d &at = all.state().points[size_t(kept[size_t(p)])];

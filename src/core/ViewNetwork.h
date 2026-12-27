@@ -57,9 +57,23 @@ struct ViewNetwork
     bool isValid() const { return problem.isEmpty() && !views.isEmpty(); }
 };
 
-// `board` holds the place of every dot, mm.
+// A code marker in one photograph, fixed to what the board is fixed to. Nobody has measured where it is.
+struct FixedMarker
+{
+    int view = 0;
+    int number = 0;
+    std::array<QPointF, 4> corner;  // px
+    double sigma = 0.05;            // px
+};
+
+// The photographs whose place cannot be told: too little of the board, and too few markers that
+// photographs already placed show too. To be left out before solveViews() is asked.
+QVector<int> outOfReach(const QVector<BoardView> &views, const QVector<FixedMarker> &markers);
+
+// `board` holds the place of every dot, mm. A photograph without the board is placed by the markers, and those
+// by the photographs before it; all of it is then solved for in one.
 ViewNetwork solveViews(const QVector<std::array<double, 3>> &board, QSize picture, const QVector<BoardView> &views,
-                       const QVector<Sight> &sights = {});
+                       const QVector<Sight> &sights = {}, const QVector<FixedMarker> &markers = {});
 
 // Where a point is that these photographs show, all of the same point. Its uncertainty is that of
 // the matching alone. Not measured with fewer than two.
