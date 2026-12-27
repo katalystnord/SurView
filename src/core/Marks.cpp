@@ -581,7 +581,7 @@ MarkReading patchReading(const MarkPhoto::Data &reference, const Mark &mark, con
         const double t = turned + step * 5.0 * CV_PI / 180.0;
         const double c = std::cos(t) / scale, s = std::sin(t) / scale;
         // reference pixel for each pixel of the turned picture
-        const cv::Mat back = (cv::Mat_<double>(2, 3) << c, s, at.x - r * c - r * s, -s, c, at.y + r * s - r * c);
+        const cv::Mat back(cv::Matx23d(c, s, at.x - r * c - r * s, -s, c, at.y + r * s - r * c));
         cv::Mat turnedPatch, score;
         cv::warpAffine(reference.gray, turnedPatch, back, {2 * r + 1, 2 * r + 1}, cv::INTER_LINEAR | cv::WARP_INVERSE_MAP, cv::BORDER_REPLICATE);
         cv::matchTemplate(photo.gray(window), turnedPatch, score, cv::TM_CCOEFF_NORMED);

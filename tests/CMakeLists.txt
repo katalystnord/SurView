@@ -74,6 +74,7 @@ set(SURVIEW_UNIT_TESTS
     test_calibration_file
     test_stereo_surface
     test_view_network
+    test_one_camera
     test_volume
     test_volume_series
     test_scan_files
@@ -104,6 +105,11 @@ foreach(test_name ${SURVIEW_UNIT_TESTS})
     set_tests_properties(${test_name} PROPERTIES
         ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};QT_QPA_PLATFORM=offscreen")
 endforeach()
+
+# One at a time, whatever ctest -j says: they hold many photographs, and nine beside each other
+# once took a whole computer's memory (2026-12-27).
+set_tests_properties(test_one_camera test_stereo_match test_stereo_measure test_two_cameras test_stereo_marks
+    test_stereo_calibration PROPERTIES RESOURCE_LOCK many_photographs)
 
 # The calibration window has no OpenGL in it, so it runs offscreen with the unit
 # tests rather than with the walkthrough.

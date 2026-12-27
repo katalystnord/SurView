@@ -5,6 +5,8 @@
 #include <QSize>
 #include <QVector>
 
+#include <Eigen/Core>
+
 #include <array>
 
 // One camera carried around something that stands still: where it stood for every photograph, from a
@@ -46,6 +48,9 @@ struct ViewNetwork
     CameraNumbers camera, cameraUncertainty;
     QVector<ViewPlace> views;
     double dotSigma = 0.0;      // px, how sure a dot is, found from how they fit
+    // How uncertain the lens and the places are, together: fx fy cx cy k1 k2 p1 p2, then a turn and
+    // a shift for each view.
+    Eigen::MatrixXd spread;
     QVector<SpacePoint> points; // the specimen's, as solved for with the rest, with all that is
                                 // uncertain in them: the matching, the places and the lens
 
@@ -58,4 +63,14 @@ ViewNetwork solveViews(const QVector<std::array<double, 3>> &board, QSize pictur
 
 // Where a point is that these photographs show, all of the same point. Its uncertainty is that of
 // the matching alone. Not measured with fewer than two.
+struct Located
+{
+    SpacePoint point;
+    Eigen::Matrix<double, 3, Eigen::Dynamic> bySights;  // mm per px: two columns a sight, x and y
+    Eigen::Matrix<double, 3, Eigen::Dynamic> byCameras; // against ViewNetwork::spread
+};
+Located locateFully(const ViewNetwork &network, const QVector<Sight> &sights);
 SpacePoint locate(const ViewNetwork &network, const QVector<Sight> &sights);
+
+// Where a photograph shows a place; not-a-number behind the camera.
+QPointF seenBy(const ViewNetwork &network, int view, const SpacePoint &place);

@@ -94,7 +94,7 @@ public:
     }
 
     // The uncertainty of the lens, and of every point with all it hangs on.
-    bool uncertainties(Eigen::Matrix<double, kLens, 1> *lens, std::vector<Eigen::Matrix3d> *points)
+    bool uncertainties(Eigen::MatrixXd *spread, std::vector<Eigen::Matrix3d> *points)
     {
         assemble();
         const Eigen::MatrixXd reduced = reduce(0, nullptr);
@@ -102,8 +102,7 @@ public:
         if (solver.info() != Eigen::Success || !solver.isPositive())
             return false;
         const Eigen::MatrixXd all = solver.solve(Eigen::MatrixXd::Identity(reduced.rows(), reduced.cols()));
-        for (int i = 0; i < kLens; i++)
-            (*lens)[i] = std::sqrt(std::max(0.0, all(i, i)));
+        *spread = all;
         points->clear();
         for (size_t p = 0; p < m_state.points.size(); p++) {
             const Eigen::Matrix3d inverse = m_own[p].inverse();
@@ -265,10 +264,10 @@ private:
 
 struct Ray
 {
+    cv::Vec3d about;
     cv::Matx33d turn;
     cv::Vec3d shift;
     cv::Vec2d at;       // on the plane one away, the lens undone
-    double sigma;       // there
 };
 
 cv::Vec2d undone(const cv::Matx33d &matrix, const cv::Vec4d &lens, QPointF place)
@@ -307,11 +306,25 @@ std::array<double, 3> ViewPlace::camera() const
     return {at[0], at[1], at[2]};
 }
 
-SpacePoint locate(const ViewNetwork &network, const QVector<Sight> &sights)
+QPointF seenBy(const ViewNetwork &network, int view, const SpacePoint &place)
 {
-    SpacePoint point;
+    const ViewPlace &v = network.views.at(view);
+    const CameraNumbers &n = network.camera;
+    cv::Matx33d turn;
+    cv::Rodrigues(cv::Vec3d(v.turn[0], v.turn[1], v.turn[2]), turn);
+    const cv::Vec3d c = turn * cv::Vec3d(place.x, place.y, place.z) + cv::Vec3d(v.shift[0], v.shift[1], v.shift[2]);
+    if (!(c[2] > 0))
+        return {SpacePoint::kNone, SpacePoint::kNone};
+    const double x = c[0] / c[2], y = c[1] / c[2], r = x * x + y * y, out = 1 + r * (n.k1 + r * n.k2);
+    return {n.fx * (x * out + 2 * n.p1 * x * y + n.p2 * (r + 2 * x * x)) + n.cx,
+            n.fy * (y * out + n.p1 * (r + 2 * y * y) + 2 * n.p2 * x * y) + n.cy};
+}
+
+Located locateFully(const ViewNetwork &network, const QVector<Sight> &sights)
+{
+    Located found;
     if (sights.size() < 2)
-        return point;
+        return found;
     const CameraNumbers &n = network.camera;
     const cv::Matx33d matrix(n.fx, 0, n.cx, 0, n.fy, n.cy, 0, 0, 1);
     const cv::Vec4d lens(n.k1, n.k2, n.p1, n.p2);
@@ -319,52 +332,69 @@ SpacePoint locate(const ViewNetwork &network, const QVector<Sight> &sights)
     for (const Sight &s : sights) {
         const ViewPlace &v = network.views.at(s.view);
         Ray r;
-        cv::Rodrigues(cv::Vec3d(v.turn[0], v.turn[1], v.turn[2]), r.turn);
+        r.about = {v.turn[0], v.turn[1], v.turn[2]};
+        cv::Rodrigues(r.about, r.turn);
         r.shift = {v.shift[0], v.shift[1], v.shift[2]};
         r.at = undone(matrix, lens, s.place);
-        r.sigma = s.sigma / std::sqrt(n.fx * n.fy);
         rays.push_back(r);
     }
     cv::Vec3d at;
     if (!start(rays, &at))
-        return point;
-    Eigen::Matrix3d a;
-    double off = 0;
+        return found;
+    const Eigen::Index count = sights.size();
+    Eigen::Matrix<double, Eigen::Dynamic, 3> a(2 * count, 3);
+    Eigen::MatrixXd byCamera = Eigen::MatrixXd::Zero(2 * count, network.spread.cols());
+    Eigen::VectorXd miss(2 * count), weight(2 * count);
+    Eigen::Matrix3d sure;
     for (int round = 0; round < 10; round++) {
-        a.setZero();
-        Eigen::Vector3d b = Eigen::Vector3d::Zero();
-        off = 0;
-        for (const Ray &r : rays) {
-            const cv::Vec3d c = r.turn * at + r.shift;
-            if (!(c[2] > 0))
-                return point;
-            for (int i = 0; i < 2; i++) {
-                const double miss = r.at[i] - c[i] / c[2];
-                Eigen::Vector3d row;
-                for (int k = 0; k < 3; k++)
-                    row[k] = (r.turn(i, k) - c[i] / c[2] * r.turn(2, k)) / c[2] / r.sigma;
-                a += row * row.transpose();
-                b += row * miss / r.sigma;
-                off += miss * miss * n.fx * n.fy;
+        for (Eigen::Index i = 0; i < count; i++) {
+            const Ray &r = rays[size_t(i)];
+            if (!((r.turn * at + r.shift)[2] > 0))
+                return found;
+            std::vector<cv::Point2d> seen;
+            cv::Mat slopes;
+            cv::projectPoints(std::vector<cv::Point3d>{{at[0], at[1], at[2]}}, r.about, r.shift, matrix, lens, seen, slopes);
+            const QPointF off = sights.at(i).place - QPointF(seen[0].x, seen[0].y);
+            for (int k = 0; k < 2; k++) {
+                const Eigen::Index row = 2 * i + k;
+                const double *by = slopes.ptr<double>(k);
+                miss[row] = k ? off.y() : off.x();
+                weight[row] = 1 / (sights.at(i).sigma * sights.at(i).sigma);
+                for (int c = 0; c < 3; c++)
+                    a(row, c) = by[3] * r.turn(0, c) + by[4] * r.turn(1, c) + by[5] * r.turn(2, c);
+                if (byCamera.cols() > 0) {
+                    for (int c = 0; c < kLens; c++)
+                        byCamera(row, c) = by[6 + c];
+                    for (int c = 0; c < 6; c++)
+                        byCamera(row, kLens + 6 * sights.at(i).view + c) = by[c];
+                }
             }
         }
-        const Eigen::Vector3d by = a.ldlt().solve(b);
-        at += cv::Vec3d(by[0], by[1], by[2]);
+        sure = (a.transpose() * weight.asDiagonal() * a).inverse();
+        const Eigen::Vector3d by = sure * (a.transpose() * (weight.asDiagonal() * miss));
         if (!by.allFinite())
-            return point;
+            return found;
+        at += cv::Vec3d(by[0], by[1], by[2]);
         if (by.norm() < 1e-9 * cv::norm(at) + 1e-12)
             break;
     }
-    const Eigen::Matrix3d sure = a.inverse();
     if (!sure.allFinite() || !(sure.diagonal().minCoeff() > 0))
-        return point;
+        return found;
+    found.bySights = sure * a.transpose() * weight.asDiagonal();
+    found.byCameras = -found.bySights * byCamera;
+    SpacePoint &point = found.point;
     point.x = at[0];
     point.y = at[1];
     point.z = at[2];
-    point.mismatch = std::sqrt(off / double(sights.size()));
+    point.mismatch = std::sqrt(miss.squaredNorm() / double(count));
     const double six[6] = {sure(0, 0), sure(0, 1), sure(0, 2), sure(1, 1), sure(1, 2), sure(2, 2)};
     std::copy_n(six, 6, point.covariance);
-    return point;
+    return found;
+}
+
+SpacePoint locate(const ViewNetwork &network, const QVector<Sight> &sights)
+{
+    return locateFully(network, sights).point;
 }
 
 ViewNetwork solveViews(const QVector<std::array<double, 3>> &board, QSize picture, const QVector<BoardView> &views,
@@ -473,10 +503,10 @@ ViewNetwork solveViews(const QVector<std::array<double, 3>> &board, QSize pictur
     if (!all.solve())
         return refuse(QObject::tr("The places of the camera did not settle with the specimen's points in them."));
     fill(all, count);
-    Eigen::Matrix<double, kLens, 1> lens;
     std::vector<Eigen::Matrix3d> sure;
-    if (!all.uncertainties(&lens, &sure))
+    if (!all.uncertainties(&network.spread, &sure))
         return refuse(QObject::tr("These photographs do not say where the camera stood. Take them from places farther apart."));
+    const Eigen::VectorXd lens = network.spread.diagonal().head(kLens).cwiseMax(0).cwiseSqrt();
     network.cameraUncertainty = {lens[0], lens[1], lens[2], lens[3], lens[4], lens[5], lens[6], lens[7], 0};
     for (int p = 0; p < count; p++) {
         if (kept[size_t(p)] < 0)

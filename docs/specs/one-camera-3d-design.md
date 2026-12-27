@@ -47,7 +47,8 @@ There is no calibration to do first: the board, seen from every place, calibrate
   it, and a state photographed with another focus shows as an error of its own.
 - A point needs three photographs. Two place it, and nothing then tells a wrong match: along the
   epipolar line it costs nothing.
-- A photograph whose points fit badly is named and not removed, as when calibrating.
+- A photograph that shows the specimen elsewhere than the others of its state do is set aside, and named.
+  Its matches are perfect, so it would draw every point along. Never more than a minority of a state.
 - What a point may be off by holds the matching and where the cameras stood. The board's own
   size is not in it: that is the check length's.
 
@@ -55,9 +56,10 @@ There is no calibration to do first: the board, seen from every place, calibrate
 
 1. **Done 2026-12-26.** `core/ViewNetwork.h`: places of the camera, and of a point from many photographs, on
    made-up numbers with a known answer.
-2. Points found in every photograph of a state, on simulated photographs (`tests/stereo_photos.h` with more
-   cameras and a board in the picture).
-3. States, movement and strain; the checks above.
+2. **Done 2026-12-27.** Points found in every photograph of a state, movement and strain
+   (`core/OneCamera.h`), on simulated photographs with a board in them (`tests/view_photos.h`). From eight
+   places each time, at 430 mm: 0.001 mm along the surface and 0.002 mm toward the camera.
+3. The check that the specimen stood still, and that the board did.
 4. The project: folders of states, and the screen. Files and the manual with it.
 5. A curved specimen seen from all round, where no photograph shows every point: several reference
    photographs, joined through the points they share. After the rest works.
