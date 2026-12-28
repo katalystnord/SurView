@@ -44,6 +44,10 @@ struct VolumeSettings
     // something. Below this it is taken for not measured.
     double leastCorrelation = 0.5;
 
+    // Where the material itself is no longer what it was, a pore that grew or a crack that
+    // opened, measure without it.
+    bool leaveOutChanged = true;
+
     // Points that failed, tried again from where their neighbors went.
     bool secondPass = true;
 
@@ -77,6 +81,7 @@ struct VolumePoint
     int steps = 0;              // how many scans between it was followed through
     bool outside = false;       // not in the specimen, so nothing was tried
     float share = 1;            // of its cube that is the specimen
+    float without = 0;          // of that, left out because the material changed
     bool strainFitted = false;
     std::array<float, 6> strain{};  // xx yy zz xy yz zx, shear as tensor components
     float strainError = -1;     // of the least known of them (core/StrainError.h); -1 where there is none
@@ -116,6 +121,8 @@ struct VolumeResult
     // How far the whole specimen had moved, found first on both volumes made smaller.
     std::array<int, 3> shift{};
     int solved = 0, recovered = 0, strainFitted = 0, stepped = 0, outside = 0;
+    double changedShare = 0;    // of the voxels looked at, those that changed
+    int withoutChanged = 0, changedTooMuch = 0;     // points measured without them; and with, for want of what is left
     double materialShare = 1;   // of the first scan's voxels that are the specimen
     int tried() const { return int(points.size()) - outside; }
     bool inSeries = false;      // measured as one of several scans

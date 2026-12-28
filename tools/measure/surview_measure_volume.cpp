@@ -5,6 +5,8 @@
 //
 // SURVIEW_MEMORY, in megabytes, is what the run works within beside the volumes themselves.
 //
+// SURVIEW_KEEP_CHANGED, when set, keeps material that changed in the cubes.
+//
 // With `pores`, only the specimen is measured: from the gray value suggested up, gaps of so
 // many voxels filled. With a file in its place, only what that file marks, and with a number
 // after it only that mark.
@@ -37,6 +39,7 @@ int main(int argc, char **argv)
         settings.step = given[5].toInt();
     if (given.size() > 6)
         settings.strainRadius = given[6].toDouble();
+    settings.leaveOutChanged = qEnvironmentVariableIsEmpty("SURVIEW_KEEP_CHANGED");
     settings.memory = qEnvironmentVariableIntValue("SURVIEW_MEMORY") * qint64(1000000);
     bool number = true;
     if (given.size() > 7)

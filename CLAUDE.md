@@ -1286,6 +1286,9 @@ workspace has a third direction. Manual chapter 20.
 - **A scan is kept in its file's own bits, and a pair too large for memory goes block by block**
   (`core/VolumeBlocks.h`, 2026-12-26), each block with all its cubes can reach. ⚑ Ask a `Volume`
   for `floats()` of a part, never of the whole: that is what does not fit.
+- **Where the material changed is left out** (`core/ChangedMaterial.h`, 2026-12-28), as in photographs: pores that
+  grew made points 0.133 voxels wrong, 0.003 without them. ⚑ Only the marked specimen is judged. Costs up to
+  as much time again.
 - **Still ground** (`core/ScannerDrift.h`, 2026-12-28): what a scanner changed between two scans, told by
   something that did not deform and taken out as one shift, turn and scale. ⚑ No more than those: what
   else is fitted would take the specimen's strain. ⚑ Cubes lie wholly on it. Ground that did not move as

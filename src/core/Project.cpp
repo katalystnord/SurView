@@ -55,8 +55,8 @@ constexpr const char *kMagic = "SurView DIC project";
 // 11 since 2026-12-27, and only where one mark of several is the specimen: version 10 would take all of them.
 // 12 since 2026-12-28, and only for one camera that leaves out where the pattern changed: an older
 // SurView would measure worn places as they are.
-// 13 since 2026-12-28, and only where still ground is marked in scans: an older SurView would leave the
-// scanner's own change in the strain.
+// 13 since 2026-12-28, and only for scans with still ground marked, or measured without what changed in
+// them: an older SurView would leave the scanner's own change, or the changed material, in the strain.
 constexpr int kVersion = 13;
 constexpr int kVersionLeftOut = 12;
 constexpr int kVersionMark = 11;
@@ -376,7 +376,8 @@ QString saveProject(const QString &path, const Project &project)
     QJsonObject root;
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
-    root[QStringLiteral("version")] = !project.volumes.settings.ground.isEmpty() ? kVersion
+    const VolumeSettings &scans = project.volumes.settings;
+    root[QStringLiteral("version")] = !scans.ground.isEmpty() || (!project.volumes.isEmpty() && scans.leaveOutChanged) ? kVersion
         : !project.carried && !project.referencePath.isEmpty() && project.settings.leaveOutChanged
             ? kVersionLeftOut
         : project.volumes.settings.material.rule == VolumeMaterial::Rule::File
@@ -519,6 +520,7 @@ QString saveProject(const QString &path, const Project &project)
         volumes[QStringLiteral("leastCorrelation")] = s.leastCorrelation;
         volumes[QStringLiteral("secondPass")] = s.secondPass;
         volumes[QStringLiteral("throughScans")] = s.throughScans;
+        volumes[QStringLiteral("leaveOutChanged")] = s.leaveOutChanged;
         volumes[QStringLiteral("strain")] = s.strain;
         volumes[QStringLiteral("strainRadius")] = s.strainRadius;
         volumes[QStringLiteral("strainMeasure")] = s.strainMeasure == StrainMeasure::GreenLagrange
@@ -729,6 +731,8 @@ ProjectLoad loadProject(const QString &path)
         s.leastCorrelation = volumes[QStringLiteral("leastCorrelation")].toDouble(s.leastCorrelation);
         s.secondPass = volumes[QStringLiteral("secondPass")].toBool(s.secondPass);
         s.throughScans = volumes[QStringLiteral("throughScans")].toBool(s.throughScans);
+        // measured with it when it was made
+        s.leaveOutChanged = volumes[QStringLiteral("leaveOutChanged")].toBool(false);
         s.strain = volumes[QStringLiteral("strain")].toBool(s.strain);
         s.strainRadius = volumes[QStringLiteral("strainRadius")].toDouble(s.strainRadius);
         s.strainMeasure = volumes[QStringLiteral("strainMeasure")].toString() == QLatin1String("cauchy")

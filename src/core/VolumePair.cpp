@@ -1,5 +1,6 @@
 #include "core/VolumePair.h"
 
+#include "core/ChangedMaterial.h"
 #include "core/Recovery.h"
 #include "core/TurnSearch.h"
 #include "core/VolumeBlocks.h"
@@ -10,6 +11,7 @@
 #include <cmath>
 #include <limits>
 #include <unordered_map>
+#include <utility>
 
 #include <opencv2/core.hpp>
 
@@ -534,6 +536,7 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
                         return true;
         return false;
     };
+    std::vector<char> cubeChanged(pois.size(), 0);     // or it is measured by other voxels since
     const auto tryAgain = [&] {
         for (int round = 0; settings.secondPass && round < policy.maxRounds && !stopped(); round++) {
             // Everything short of reliable: a wrong place can correlate at 0.73, and a
@@ -547,7 +550,7 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
                 const bool good = !contradicted[i] && measured(pois[i], settings.leastCorrelation);
                 if (good && reliable(i)) {
                     sure.push_back(pois[i]);
-                } else if (newsNear(i)) {
+                } else if (cubeChanged[i] || newsNear(i)) {
                     POI3D fresh(pois[i].x, pois[i].y, pois[i].z);
                     // the solver leaves alone what no neighbor could give a start
                     fresh.result.zncc = float(STATUS_INVALID_SUBSET_OR_GUESS);
@@ -564,6 +567,7 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
             solver.compute(again, false, QObject::tr("trying failed points again, round %1").arg(round + 1), progress, stop);
             int better = 0;
             std::fill(news.begin(), news.end(), 0);
+            std::fill(cubeChanged.begin(), cubeChanged.end(), 0);
             for (size_t i = 0; i < again.size(); i++) {
                 if (keepBetter(which[i], again[i])) {
                     news[which[i]] = reliable(which[i]);
@@ -615,6 +619,74 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
 
     if (!stopped())
         contradicted = againstNeighbors(pois, grid, radius, settings.leastCorrelation);
+
+    found.without.assign(pois.size(), 0.f);
+    std::vector<char> stayed(pois.size(), 0);
+    const auto usable = [&](const ValidVoxelMask3D *mask, size_t i) {
+        const int n = 2 * radius + 1;
+        return mask ? mask->validCount(int(pois[i].x), int(pois[i].y), int(pois[i].z), radius, radius, radius) : n * n * n;
+    };
+    // The new answers lie better and show more of it, hence the rounds.
+    constexpr int kRounds = 3;
+    qint64 before = 0;
+    for (int round = 0; pair.changed && round < kRounds && !stopped(); round++) {
+        say(0, 0, QObject::tr("looking for material that changed"));
+        std::vector<char> good(pois.size(), 0);
+        std::vector<size_t> which;
+        for (size_t i = 0; i < pois.size(); i++) {
+            good[i] = there[i] && !contradicted[i] && measured(pois[i], settings.leastCorrelation);
+            if (good[i])
+                which.push_back(i);
+        }
+        ChangedMaterial look(first, pois, good, grid, radius, valid, found.kept ? found.kept.get() : valid);
+        solver.overSecond(pois, which, stop, [&](const auto &some, TricubicBspline &moved, std::array<int, 3> from) {
+            look.learn(some, moved, from, threads);
+        });
+        solver.overSecond(look.points(), look.byAnother(), stop, [&](const auto &some, TricubicBspline &moved, std::array<int, 3> from) {
+            look.mark(some, moved, from, threads);
+        });
+        // or hardly another voxel
+        if (stopped() || 30 * std::abs(look.changed() - before) <= before)
+            break;
+        before = look.changed();
+        found.changedShare = double(look.changed()) / double(look.judged());
+        const std::shared_ptr<const ValidVoxelMask3D> last = std::exchange(found.kept, look.kept());
+        solver.setValid(found.kept.get());
+        // those whose cube is another one than the last time
+        std::erase_if(which, [&](size_t i) { return usable(found.kept.get(), i) == usable(last ? last.get() : valid, i); });
+        std::vector<POI3D> again;
+        for (size_t i : which)
+            again.push_back(look.points()[i]);
+        solver.compute(again, false, QObject::tr("measuring without what changed"), progress, stop);
+        if (stopped())
+            break;
+        // A lost point is worth another try where its own cube is another one now, or a
+        // neighbor has become reliable.
+        std::fill(news.begin(), news.end(), 0);
+        for (size_t i = 0; i < pois.size(); i++)
+            cubeChanged[i] = there[i] && !good[i] && usable(found.kept.get(), i) != usable(last ? last.get() : valid, i);
+        for (size_t n = 0; n < which.size(); n++) {
+            const bool was = reliable(which[n]);
+            // With too little left, or no answer, the point keeps the one it had.
+            stayed[which[n]] = !measured(again[n], settings.leastCorrelation);
+            if (!stayed[which[n]])
+                pois[which[n]] = again[n];
+            news[which[n]] = !was && reliable(which[n]);
+        }
+        // Lost for the change, some are found now, and the next round judges by them.
+        tryAgain();
+        contradicted = againstNeighbors(pois, grid, radius, settings.leastCorrelation);
+    }
+    if (found.kept && !stopped()) {
+        for (size_t i = 0; i < pois.size(); i++) {
+            if (!there[i] || contradicted[i] || !measured(pois[i], settings.leastCorrelation))
+                continue;
+            if (stayed[i])
+                found.tooMuch++;
+            else
+                found.without[i] = 1.f - float(usable(found.kept.get(), i)) / float(std::max(1, usable(valid, i)));
+        }
+    }
 
     std::vector<char> wanted(pois.size(), 0);
     for (size_t i = 0; i < pois.size(); i++)

@@ -131,7 +131,8 @@ qint64 volumeMemory(const VolumeRecord &reference, const VolumeRecord &target, c
     // the volumes as they are kept, both in floats with the spline of one, or as much of
     // that as a run is given, and two bytes that say whether a voxel is the specimen
     return reference.bytesEach * r + target.bytesEach * t + std::min(volumeWhole(reference, target), volumeBudget(settings))
-           + (settings.material.isChosen() ? 2 * r : 0);
+           // and for what changed: the marks, and what is left by them, the last ones and the new
+           + (settings.material.isChosen() ? 2 * r : 0) + (settings.leaveOutChanged ? 3 * r : 0);
 }
 
 double volumeNoise(const Volume &reference, int x, int y, int z, int radius, double zncc, const ValidVoxelMask3D *valid)
@@ -228,6 +229,8 @@ void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResul
     const auto stopped = [&] { return stop && stop->load(); };
     std::vector<POI3D> pois = found.pois;      // a series goes on from what the scans show
     result.shift = found.shift;
+    result.changedShare = found.changedShare;
+    result.changedTooMuch = found.tooMuch;
 
     const auto kept = [&](size_t i) { return !found.contradicted[i] && measured(pois[i], settings.leastCorrelation); };
     if (result.drift.isValid()) {
@@ -314,9 +317,10 @@ void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResul
         point.recovered = found.recovered[size_t(i)];
         point.steps = steps.empty() ? 0 : steps[size_t(i)];
         point.noise = noise.empty() ? float(volumeNoise(reference, int(poi.x), int(poi.y), int(poi.z), radius, poi.result.zncc,
-                                                              material.valid.get()))
+                                                              found.kept ? found.kept.get() : material.valid.get()))
                                     : noise[size_t(i)];
         point.error = found.errors[size_t(i)];
+        point.without = found.without[size_t(i)];
         point.strainFitted = poi.strain_reach > 0.f;
         if (point.strainFitted) {
             point.strain = {poi.strain.exx, poi.strain.eyy, poi.strain.ezz,
@@ -328,6 +332,7 @@ void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResul
     for (const VolumePoint &point : std::as_const(result.points)) {
         result.solved += point.solved;
         result.outside += point.outside;
+        result.withoutChanged += point.without > 0;
         result.recovered += point.recovered;
         result.stepped += point.steps > 0;
         result.contradicted += point.contradicted;
@@ -377,6 +382,7 @@ VolumeResult measureVolume(const Volume &reference, const Volume &target, const 
         result.materialShare = material.isValid() ? material.share() : 1.0;
         if (!settings.ground.isEmpty())
             result.drift = measureGround(reference, target, settings, progress, stop);
+        pair.changed = settings.leaveOutChanged;
         VolumePairResult found = solvePair(reference, target, pair, result.grid, settings, progress, stop);
         result.inBlocks = found.inBlocks;
         if (progress && settings.strain && !(stop && stop->load()))
@@ -450,6 +456,13 @@ QString volumeReport(const VolumeResult &result)
     if (result.turnDegrees > 0) {
         said << QObject::tr("The specimen is turned by about %1 degrees against the first scan, so it was found by looking for "
                             "a few cubes turned every way, and followed from there.").arg(result.turnDegrees, 0, 'f', 1);
+    }
+    if (result.changedShare > 0) {
+        said << QObject::tr("In %1 % of what was looked at the material itself is no longer what it was. The points it reaches, %2 of them, "
+                            "were measured without it.")
+                    .arg(100 * result.changedShare, 0, 'g', 2).arg(locale.toString(result.withoutChanged));
+        if (result.changedTooMuch > 0)
+            said << QObject::tr("Of %1 more too little was left, so they were measured with it.").arg(locale.toString(result.changedTooMuch));
     }
     if (result.drift.isValid())
         said << result.drift.describe();

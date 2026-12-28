@@ -200,7 +200,7 @@ private slots:
         const double before = scale->labels().first().toDouble();
         QCheckBox *leave = nullptr;
         for (auto *box : w.findChildren<QCheckBox *>())
-            if (box->text().startsWith(QStringLiteral("Leave out")))
+            if (box->text().startsWith(QStringLiteral("Leave out the average")))
                 leave = box;
         QVERIFY(leave && leave->isEnabled());
         leave->click();

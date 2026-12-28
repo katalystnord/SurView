@@ -83,6 +83,7 @@ set(SURVIEW_UNIT_TESTS
     test_volume
     test_volume_series
     test_scanner_drift
+    test_changed_material
     test_scan_files
     test_volume_blocks
     test_volume_material

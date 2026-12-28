@@ -868,6 +868,12 @@ footer a:hover { color: var(--accent-strong); }
     <li>Points that failed are tried again, starting from where their neighbors
     went, round after round. That is how a specimen that was also turned a
     little is measured out to its corners.</li>
+    <li>It lays the later scan back over the first. Where the two still differ far more
+    than around it, the material itself changed: a pore grew, a crack opened, a grain
+    came loose. The points it reaches are measured again without those voxels, and the
+    report says how many. In a simulated specimen whose pores grew, points were 0.13
+    voxels wrong with them and 0.003 without. Untick <strong>Leave out material that
+    changed</strong> to keep it in.</li>
     <li>If most of the specimen is still not found, it may be turned further than that.
     A few cubes are then looked for turned every way, up to 35 degrees, and the rest
     is followed from there. A cube found like this is believed only if the points

@@ -46,13 +46,15 @@ void VolumeSolver::prepare()
 {
     if (m_solver)
         return;
+    m_moved.reset();
     // made once: what they work with for each thread takes longer to make than a small block to solve
     m_search = std::make_unique<FFTCC3D>(m_radius, m_radius, m_radius, m_threads);
     m_solver = std::make_unique<ICGN3D1>(m_radius, m_radius, m_radius, 0.001f, 20, m_threads);
     if (m_blocks)
         return;
     m_whole[0] = m_first.floats();
-    m_whole[1] = m_second.floats();
+    if (!m_whole[1])
+        m_whole[1] = m_second.floats();
     m_search->setImages(*m_whole[0], *m_whole[1]);
     m_search->setValidVoxels(m_valid);
     m_search->prepare();
@@ -216,27 +218,45 @@ std::vector<float> VolumeSolver::errors(const std::vector<POI3D> &points, const 
     const QString stage = QObject::tr("working out how far off each point may be");
     if (progress)
         progress(0, 0, stage);
+    overSecond(points, std::move(all), stop, [&](const std::vector<size_t> &which, TricubicBspline &moved, std::array<int, 3> from) {
+#pragma omp parallel for schedule(dynamic) num_threads(m_threads)
+        for (size_t n = 0; n < which.size(); n++)
+            if (!(stop && stop->load()))
+                errors[which[n]] = float(volumeError(m_first, moved, points[which[n]], m_radius, m_valid, from));
+    });
+    return errors;
+}
+
+void VolumeSolver::setValid(const ValidVoxelMask3D *valid)
+{
+    m_valid = valid;
+    m_solver.reset();
+    m_search.reset();
+}
+
+void VolumeSolver::overSecond(const std::vector<POI3D> &points, std::vector<size_t> which, const std::atomic<bool> *stop,
+                              const SecondWork &work)
+{
     // The solver keeps its spline to itself; this one takes its place, so no more memory is needed.
     m_solver.reset();
     m_search.reset();
     m_whole[0].reset();
-    std::vector<Block> blocks;
-    if (m_blocks) {
-        blocks = split(points, std::move(all));
-    } else {
-        const VolumeRecord &b = m_second.record();
-        blocks.push_back({std::move(all), {}, {{}, {b.x, b.y, b.z}}});
+    if (!m_blocks) {
+        if (!m_moved) {
+            if (!m_whole[1])
+                m_whole[1] = m_second.floats();
+            m_moved = std::make_unique<TricubicBspline>(*m_whole[1]);
+            m_moved->prepare();
+        }
+        work(which, *m_moved, {});
+        return;
     }
-    for (const Block &block : blocks) {
+    for (const Block &block : split(points, std::move(which))) {
         if (stop && stop->load())
             break;
-        const auto part = m_whole[1] ? std::move(m_whole[1]) : m_second.floats(block.second.from, block.second.size);
+        const auto part = m_second.floats(block.second.from, block.second.size);
         TricubicBspline moved(*part);
         moved.prepare();
-#pragma omp parallel for schedule(dynamic) num_threads(m_threads)
-        for (size_t n = 0; n < block.which.size(); n++)
-            if (!(stop && stop->load()))
-                errors[block.which[n]] = float(volumeError(m_first, moved, points[block.which[n]], m_radius, m_valid, block.second.from));
+        work(block.which, moved, block.second.from);
     }
-    return errors;
 }

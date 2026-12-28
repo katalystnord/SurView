@@ -5,6 +5,7 @@
 #include "opencorr.h"
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -37,6 +38,14 @@ public:
     std::vector<float> errors(const std::vector<opencorr::POI3D> &points, const std::vector<char> &wanted,
                               const VolumeProgress &progress, const std::atomic<bool> *stop);
 
+    // The cubes' voxels from here on.
+    void setValid(const opencorr::ValidVoxelMask3D *valid);
+    // `work` on the points `which`, given the spline of what of the second volume they reach,
+    // and the voxel it begins at. Takes the solver's place in memory.
+    using SecondWork = std::function<void(const std::vector<size_t> &which, opencorr::TricubicBspline &second, std::array<int, 3> from)>;
+    void overSecond(const std::vector<opencorr::POI3D> &points, std::vector<size_t> which, const std::atomic<bool> *stop,
+                    const SecondWork &work);
+
 private:
     struct Box
     {
@@ -56,6 +65,7 @@ private:
     qint64 m_memory;
     bool m_blocks;
     std::shared_ptr<opencorr::Image3D> m_whole[2];
+    std::unique_ptr<opencorr::TricubicBspline> m_moved;
     std::unique_ptr<opencorr::FFTCC3D> m_search;
     std::unique_ptr<opencorr::ICGN3D1> m_solver;
 };

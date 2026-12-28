@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -26,6 +27,9 @@ struct VolumePair
     bool turns = true;      // whether to look for it turned, where most is lost
     // What of the first volume is the specimen; everything where it is not valid.
     MaterialMask material;
+    // Whether to look for places where the material changed, and measure without them
+    // (ChangedMaterial.h). Only for points that stand on the grid.
+    bool changed = false;
 };
 
 struct VolumePairResult
@@ -36,6 +40,12 @@ struct VolumePairResult
     std::vector<float> errors;              // volumeError(); -1 where there is none
     std::array<int, 3> shift{};
     bool turned = false;
+    // Where the material changed: what was left to measure by (null: everything), of all
+    // that was looked at the share left out, and of each point's cube.
+    std::shared_ptr<const opencorr::ValidVoxelMask3D> kept;
+    double changedShare = 0;
+    std::vector<float> without;
+    int tooMuch = 0;        // points that kept the answer they had, for too little was left
     bool inBlocks = false;
 };
 

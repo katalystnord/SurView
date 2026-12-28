@@ -408,6 +408,10 @@ report), `specimen_rule` = `gray_values` or `file`, and `specimen_gray_values` (
 `specimen_mark` where only one of its values is the specimen; and the point arrays `in_specimen` (0: outside it, so never tried) and `cube_share`, the part of the point's cube
 that was used.
 
+Where material that changed was looked for, the field value `changed_material` is the share of the
+voxels looked at that changed, and the point array `changed_share` the part of each point's cube
+left out for it.
+
 Where still ground was marked, the scanner's own change is not in the movements and strains,
 and the file says what it was: `scanner_drift` (the sentence of the report), `scanner_scale`
 with `scanner_scale_error`, `scanner_movement` (three rows of four, x' = A x + b, in voxels

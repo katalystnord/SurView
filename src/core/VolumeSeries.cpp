@@ -25,9 +25,9 @@ struct Known
     std::vector<float> errors;
 };
 
-float noiseOf(const Volume &volume, const POI3D &poi, int radius, const MaterialMask &material)
+float noiseOf(const Volume &volume, const POI3D &poi, int radius, const ValidVoxelMask3D *valid)
 {
-    return float(volumeNoise(volume, int(poi.x), int(poi.y), int(poi.z), radius, poi.result.zncc, material.valid.get()));
+    return float(volumeNoise(volume, int(poi.x), int(poi.y), int(poi.z), radius, poi.result.zncc, valid));
 }
 
 qsizetype count(const std::vector<char> &flags)
@@ -133,6 +133,7 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
             // ⚑ Against the first scan always: what stood still looks as it did.
             if (!settings.ground.isEmpty())
                 result.drift = measureGround(reference, target, settings, say, stop);
+            pair.changed = settings.leaveOutChanged;
             VolumePairResult found = solvePair(reference, target, pair, grid, settings, say, stop);
             std::vector<int> steps(points, 0);
             std::vector<float> noise(points, -1.f);
@@ -142,7 +143,7 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
 #pragma omp parallel for schedule(dynamic, 64)
             for (size_t i = 0; i < points; i++)
                 if (kept(i))
-                    noise[i] = noiseOf(reference, found.pois[i], radius, material);
+                    noise[i] = noiseOf(reference, found.pois[i], radius, found.kept ? found.kept.get() : material.valid.get());
             turned = turned || found.turned;
 
             // Follows what the first scan no longer finds surely from another scan. How
@@ -184,7 +185,7 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
                 for (size_t i = 0; i < points; i++) {
                     if (!on.there[i] || next.contradicted[i] || !measured(next.pois[i], settings.leastCorrelation))
                         continue;
-                    const float here = noiseOf(volume, next.pois[i], radius, on.material);
+                    const float here = noiseOf(volume, next.pois[i], radius, on.material.valid.get());
                     if (here < 0 || from.noise[i] < 0 || next.errors[i] < 0 || from.errors[i] < 0)
                         continue;
                     const float both = std::hypot(from.errors[i], next.errors[i]);
@@ -199,6 +200,7 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
                     found.contradicted[i] = 0;
                     found.recovered[i] = next.recovered[i];
                     steps[i] = from.steps[i] + 1;
+                    found.without[i] = 0;
                     noise[i] = std::hypot(from.noise[i], here);
                     found.errors[i] = both;
                     better++;

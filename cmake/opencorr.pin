@@ -17,8 +17,8 @@
 
 SURVIEW_OPENCORR_REMOTE=https://github.com/katalystnord/OpenCorr.git
 SURVIEW_OPENCORR_BRANCH=surview-dev
-SURVIEW_OPENCORR_PIN=65ea925b0ed3f249880763d0c23ed61d52b8bfe9
+SURVIEW_OPENCORR_PIN=d9b470a9f3317ccf5d2b3f031bb2c73ee0751da8
 
 # What the pinned commit is, in words, so a reader knows what they are on
 # without resolving the SHA:
-SURVIEW_OPENCORR_PIN_NOTE=own-side-of-a-crack
+SURVIEW_OPENCORR_PIN_NOTE=phase-correlation-any-gray-scale

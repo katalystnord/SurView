@@ -157,6 +157,12 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     m_again = new QCheckBox(tr("Try failed points again from their neighbors"));
     m_again->setChecked(start.secondPass);
     form->addRow(m_again);
+    m_leaveChanged = new QCheckBox(tr("Leave out material that changed"));
+    m_leaveChanged->setChecked(start.leaveOutChanged);
+    m_leaveChanged->setToolTip(tr("A pore that grew or a crack that opened pulls at every cube that holds it. Where a scan laid "
+                                  "back over the first still differs far more than around it, the points are measured without."));
+    connect(m_leaveChanged, &QCheckBox::toggled, this, &VolumeWindow::describe);
+    form->addRow(m_leaveChanged);
     m_through = new QCheckBox(tr("Follow lost points through the scans between"));
     m_through->setChecked(start.throughScans);
     m_through->setToolTip(tr("In a series, a point the first scan no longer finds is followed from a later one, and the "
@@ -603,6 +609,7 @@ VolumeSettings VolumeWindow::settings() const
     s.leastCorrelation = m_least->value();
     s.secondPass = m_again->isChecked();
     s.throughScans = m_through->isChecked();
+    s.leaveOutChanged = m_leaveChanged->isChecked();
     s.strain = m_strain->isChecked();
     s.strainRadius = m_strainRadius->value();
     s.strainMeasure = StrainMeasure(m_strainForm->currentData().toInt());
@@ -761,6 +768,7 @@ void VolumeWindow::setSession(const VolumeSession &session)
     m_least->setValue(s.leastCorrelation);
     m_again->setChecked(s.secondPass);
     m_through->setChecked(s.throughScans);
+    m_leaveChanged->setChecked(s.leaveOutChanged);
     m_strain->setChecked(s.strain);
     m_strainRadius->setValue(int(std::lround(s.strainRadius)));
     m_strainForm->setCurrentIndex(std::max(0, m_strainForm->findData(int(s.strainMeasure))));

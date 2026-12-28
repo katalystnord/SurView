@@ -173,6 +173,7 @@ Project sampleProject(const QString &dir)
     project.volumes.settings.leastCorrelation = 0.65;
     project.volumes.settings.secondPass = false;
     project.volumes.settings.throughScans = false;
+    project.volumes.settings.leaveOutChanged = false;
     project.volumes.settings.strain = false;
     project.volumes.settings.strainRadius = 33;
     project.volumes.settings.strainMeasure = StrainMeasure::Cauchy;
@@ -370,7 +371,7 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QCOMPARE(volumes.settings.subsetRadius, 9);
     QCOMPARE(volumes.settings.step, 11);
     QCOMPARE(volumes.settings.leastCorrelation, 0.65);
-    QVERIFY(!volumes.settings.secondPass && !volumes.settings.throughScans && !volumes.settings.strain);
+    QVERIFY(!volumes.settings.secondPass && !volumes.settings.throughScans && !volumes.settings.strain && !volumes.settings.leaveOutChanged);
     QCOMPARE(volumes.settings.strainRadius, 33.0);
     QVERIFY(volumes.settings.strainMeasure == StrainMeasure::Cauchy);
     QVERIFY(volumes.settings.box == were.settings.box);
@@ -710,6 +711,25 @@ void TestProject::a_project_with_still_ground_in_its_scans_is_refused_by_an_olde
     const VolumeSettings back = loadProject(path).project.volumes.settings;
     QCOMPARE(back.ground, project.volumes.settings.ground);
     QVERIFY(back.box == project.volumes.settings.box);
+
+    // and so is one measured without what changed inside; one from before that keeps it in
+    project.volumes.settings.ground.clear();
+    project.volumes.settings.leaveOutChanged = true;
+    QVERIFY(saveProject(path, project).isEmpty());
+    file.close();
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+    file.close();
+    QCOMPARE(root[QStringLiteral("version")].toInt(), 13);
+    QVERIFY(loadProject(path).project.volumes.settings.leaveOutChanged);
+    QJsonObject volumes = root[QStringLiteral("volumes")].toObject();
+    volumes.remove(QStringLiteral("leaveOutChanged"));
+    root[QStringLiteral("volumes")] = volumes;
+    root[QStringLiteral("version")] = 11;
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QJsonDocument(root).toJson());
+    file.close();
+    QVERIFY(!loadProject(path).project.volumes.settings.leaveOutChanged);
 }
 
 void TestProject::a_project_from_before_changed_patterns_were_left_out_measures_as_it_did()

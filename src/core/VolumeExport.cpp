@@ -106,6 +106,14 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
         grid->GetPointData()->AddArray(in);
         grid->GetPointData()->AddArray(share);
     }
+    if (result.settings.leaveOutChanged) {
+        vtkNew<vtkFloatArray> without;
+        without->SetName("changed_share");
+        for (const VolumePoint &p : result.points)
+            without->InsertNextValue(p.without);
+        grid->GetPointData()->AddArray(without);
+        number<vtkDoubleArray>(grid, "changed_material", {result.changedShare});
+    }
     if (result.inSeries) {
         vtkNew<vtkIntArray> steps;
         steps->SetName("scans_between");

@@ -10,6 +10,7 @@
 # that and opened a black window: only the pixels tell.
 set -euo pipefail
 image="$(realpath "$1")"
+[ -x "$image" ] || { echo "$image is not executable; a downloaded one has to be made so: chmod +x" >&2; exit 1; }
 out="$(mkdir -p "${2:-$(dirname "$image")/check}" && realpath "${2:-$(dirname "$image")/check}")"
 
 inside='

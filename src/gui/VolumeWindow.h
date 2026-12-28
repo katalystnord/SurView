@@ -134,7 +134,7 @@ private:
     QWidget *m_choices = nullptr;       // every setting, for greying at once
     QSpinBox *m_radius = nullptr, *m_step = nullptr;
     QDoubleSpinBox *m_least = nullptr;
-    QCheckBox *m_again = nullptr, *m_through = nullptr, *m_strain = nullptr;
+    QCheckBox *m_again = nullptr, *m_through = nullptr, *m_leaveChanged = nullptr, *m_strain = nullptr;
     QSpinBox *m_strainRadius = nullptr;
     QComboBox *m_strainForm = nullptr;
     std::array<QSpinBox *, 3> m_from{}, m_to{};

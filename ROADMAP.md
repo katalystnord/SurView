@@ -1366,6 +1366,10 @@ as a backlog with everything in it.
   Still ground in the scan takes out the scanner's shift, turn and scale (done 2026-12-28). Simulated,
   0.4 per cent more magnification: false strain 0.0040 without, under 0.00002 with. Its bends stay.
 
+  Material that changed is left out of the cubes (done 2026-12-28). Simulated pores: 0.133 voxels off with
+  them, 0.0029 without, 0.0024 where nothing changed. Around one hole of 10 to 20 voxels' radius: 0.13 to 0.20
+  with, under 0.004 without. Real foam scanned twice: the same to four digits, 40 to 75 s in place of 38.
+
   Data: Z. Tong, Y. Zhang, A. K. Landauer, J. Yang, *DVC Challenge 2.0 - Benchmark volumetric
   image datasets and analysis tools for Digital Volume Correlation (DVC)*, National Institute of
   Standards and Technology, 2026, doi 10.18434/mds2-4129. Noise added and boxes cut out by us,

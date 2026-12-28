@@ -430,6 +430,7 @@ private slots:
     {
         const Volume a = made(false, true, 90, 1), b = made(true, true, 90, 2);
         VolumeSettings s = settings();
+        s.leaveOutChanged = false;      // or the holder's edge would do well
         s.leastCorrelation = 0.9;       // so that air, the holder's edge and the specimen's all fall short
         const auto poor = [](const VolumeResult &r) {
             int count = 0;
@@ -561,6 +562,7 @@ private slots:
         Project project;
         project.volumes.reference.record.files = QStringList{dir.filePath(QStringLiteral("a.tif"))};
         project.volumes.reference.record.x = project.volumes.reference.record.y = project.volumes.reference.record.z = 5;
+        project.volumes.settings.leaveOutChanged = false;
         VolumeMaterial &m = project.volumes.settings.material;
         const QString path = dir.filePath(QStringLiteral("p.surview"));
         const auto version = [&] {
