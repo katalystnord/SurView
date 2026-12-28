@@ -884,6 +884,22 @@ void CorrelationRunner::run()
         const std::vector<char> &withoutChanged = rest.without;
         const auto maskOf = [&](int i) { return withoutChanged[size_t(i)] ? unchanged.get() : mask.get(); };
 
+        QuinticBspline moved(tar_img);
+        if (!m_cancelled)
+            moved.prepare();
+
+        // --- lines the movement jumps across ------------------------------------
+        // On a frame measured against a later reference only what opened since then shows, at
+        // places that are not the reference's, so it is not looked for there.
+        if (!m_cancelled && m_referenceIsTheOriginal) {
+            emit progress(0, total, tr("looking for cracks"));
+            result.cracks = findCracks(ref_img.eg_mat, moved, queue, gridIndex,
+                                       {result.gridColumns, result.gridRows, result.step, result.originX, result.originY},
+                                       radius, m_roi, threads);
+            result.cracksLookedFor = true;
+            emit progress(total, total, tr("looking for cracks"));
+        }
+
         // --- how far each point can be trusted --------------------------------
         // Always run, with no setting to turn it off: under tenet 9 the account
         // of how far a measurement can be trusted is not an optional extra, and
@@ -905,8 +921,6 @@ void CorrelationRunner::run()
                 onTheRest->prepare();
             }
 
-            QuinticBspline moved(tar_img);
-            moved.prepare();
             errors.assign(queue.size(), -1.f);
 
             const QString stageName = tr("checking reliability");

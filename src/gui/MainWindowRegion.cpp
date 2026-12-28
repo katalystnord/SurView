@@ -31,6 +31,21 @@
 
 // What is marked on the reference: the region, ground, a known length, landmarks and markers. The window itself is in MainWindow.cpp.
 
+void MainWindow::cutAlongCracks()
+{
+    if (!m_hasResult || m_result.cracks.isEmpty())
+        return;
+    const QVector<CrackLine> cracks = m_result.cracks;
+    const QSize picture = m_result.picture;
+    // Measured whole, there is no region yet to cut from.
+    if (!m_roi.isValid())
+        onShapeDrawn({RegionShape::Rectangle, RegionShape::Add, {QPoint(0, 0), QPoint(picture.width() - 1, picture.height() - 1)}});
+    const auto inRegion = regionInsideTest(m_roi);
+    const auto inside = [&](int x, int y) { return QRect(QPoint(0, 0), picture).contains(x, y) && inRegion(x, y); };
+    for (const CrackLine &crack : cracks)
+        onShapeDrawn(cutAlong(crack, inside));
+}
+
 void MainWindow::onShapeDrawn(const RegionShape &shape)
 {
     // A cut with nothing to cut from is refused before it can be drawn; this is

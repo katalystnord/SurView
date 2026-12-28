@@ -48,6 +48,7 @@ set(SURVIEW_UNIT_TESTS
     test_strain_measure
     test_uncertainty_measure
     test_changed_pattern
+    test_crack_search
     test_match_error
     test_strain_error
     test_point_readout

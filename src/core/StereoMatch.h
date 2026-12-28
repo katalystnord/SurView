@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/CrackSearch.h"
 #include "core/CamerasMoved.h"
 #include "core/Roi.h"
 #include "core/StereoSurface.h"
@@ -69,6 +70,8 @@ struct StereoMatchSettings
     double minValidShare = 0.25;
     // Where the pattern itself changed since the reference (core/ChangedPattern.h).
     bool leaveOutChanged = false;
+    // How the points asked for lie, where cracks are to be looked for (core/CrackSearch.h).
+    PointLattice lattice;
     // The region measured, over which strain keeps to its own side of a crack
     // (core/SameGround.h), whether or not the cuts are left out of the patches.
     RegionOfInterest region;
@@ -139,6 +142,8 @@ struct StereoFrame
     double mismatch = SpacePoint::kNone;    // px, the middle one, as in StereoMatching
     double changedPattern = 0.0;            // share of the pattern that changed, in the camera that saw more
     int changedPoints = 0, changedTooMuch = 0;
+    bool cracksLookedFor = false;
+    QVector<CrackLine> cracks;              // in the left reference photograph
     // Where the cameras stood, by the still ground; and what that leaves uncertain in a movement,
     // mm, at the middle point: along the specimen, and out of it. Nothing tried without ground.
     CamerasMoved cameras;

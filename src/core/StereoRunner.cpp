@@ -38,6 +38,8 @@ void StereoRunner::run()
     StereoMatchSettings settings;
     CorrelationResult base = spaceBase(m_settings, m_roi, grid, settings);
     settings.ground = m_roi;
+    settings.lattice = {grid.columns, grid.rows, grid.step, double(grid.originX), double(grid.originY)};
+    base.picture = m_calibration.leftSize;
     const QVector<QPoint> points = pointsOf(grid);
 
     QElapsedTimer clock;

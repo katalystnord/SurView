@@ -126,6 +126,9 @@ public:
     void inLeft(opencorr::Image2D &now, const opencorr::SiftFeatures2D &features, std::vector<Sighting> &seen, int &rounds,
                 const Step &step);
 
+    // Lines the movement jumps across, by the points of `settings.lattice` found in this photograph.
+    QVector<CrackLine> cracksIn(opencorr::Image2D &target, const std::vector<Sighting> &seen) const;
+
     // How sharply each match is fixed (the engine's beta) in the photograph
     // just searched. The noise floor comes with it, and is the reference's.
     std::vector<opencorr::POI2D> judged(opencorr::Image2D &target, const std::vector<Sighting> &seen,

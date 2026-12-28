@@ -225,6 +225,8 @@ int main(int argc, char *argv[])
                         std::sqrt(along / m), std::sqrt(out / m), middle(statedMove), outMean / m, r.twoCameras.mismatch, r.twoCameras.cameras.off);
             if (r.twoCameras.byGround() && !r.twoCameras.cameras.problem.isEmpty())
                 std::printf("      %s\n", qPrintable(r.twoCameras.cameras.problem));
+            for (const QString &line : crackReport(r))
+                std::printf("      %s\n", qPrintable(line));
             std::fflush(stdout);
         });
         runner.run();

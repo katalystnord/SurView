@@ -604,6 +604,9 @@ void MainWindow::createMenus()
     addSub->addActions(m_actAddShape);
     QMenu *cutSub = analysisMenu->addMenu(m_actCutFromRegion->icon(), tr("Cut from Region"));
     cutSub->addActions(m_actCutShape);
+    m_actCutCracks = analysisMenu->addAction(cutAlongCracksLabel());
+    m_actCutCracks->setStatusTip(tr("Cut the region along the orange lines, so each side is measured for itself"));
+    connect(m_actCutCracks, &QAction::triggered, this, &MainWindow::cutAlongCracks);
     QMenu *groundSub = analysisMenu->addMenu(m_actMarkGround->icon(), markGroundLabel());
     groundSub->addActions(m_actGroundShape);
     groundSub->addSeparator();
@@ -1021,6 +1024,8 @@ void MainWindow::updateActionStates()
     m_actCutFromRegion->setToolTip(
         m_roi.isValid() ? tr("Cut a rectangle, ellipse or polygon out of the region")
                         : tr("Add something to the region first, to have something to cut"));
+    if (m_actCutCracks)
+        m_actCutCracks->setEnabled(m_hasResult && !m_result.cracks.isEmpty() && !running && !drawing);
     // Ground is only for aligning a target from a separate session and for two cameras, so the
     // tool is live only with one of those on -- and says which switch while it is not.
     const bool across = groundHasAUse();

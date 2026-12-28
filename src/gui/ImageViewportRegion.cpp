@@ -506,3 +506,38 @@ void ImageViewport::refreshGroundMarks()
     m_renderer->AddActor(m_groundFarthest);
     m_renderWindow->Render();
 }
+
+// Orange on black, along the places where the photographs show a step.
+void ImageViewport::refreshCrackLines()
+{
+    m_renderer->RemoveActor(m_crackHalo);
+    m_renderer->RemoveActor(m_crackActor);
+    const QVector<CrackLine> cracks = m_hasField ? m_fieldResult.cracks : QVector<CrackLine>();
+    m_crackLinesShown = int(cracks.size());
+    if (cracks.isEmpty())
+        return;
+    constexpr double kDepth = -0.25;
+    vtkNew<vtkPoints> points;
+    vtkNew<vtkCellArray> lines;
+    for (const CrackLine &crack : cracks) {
+        lines->InsertNextCell(int(crack.places.size()));
+        for (const CrackPlace &place : crack.places)
+            lines->InsertCellPoint(points->InsertNextPoint(place.at.x(), place.at.y(), kDepth));
+    }
+    vtkNew<vtkPolyData> drawn;
+    drawn->SetPoints(points);
+    drawn->SetLines(lines);
+    vtkNew<vtkPolyDataMapper> mapper;
+    mapper->SetInputData(drawn);
+    const struct { vtkActor *actor; double color[3]; double width; double depth; } both[] = {
+        {m_crackHalo, {0.08, 0.08, 0.10}, 5.0, 0.01}, {m_crackActor, {1.0, 0.55, 0.10}, 2.5, 0.0}};
+    for (const auto &one : both) {
+        one.actor->SetMapper(mapper);
+        one.actor->GetProperty()->SetColor(one.color[0], one.color[1], one.color[2]);
+        one.actor->GetProperty()->SetLineWidth(one.width);
+        one.actor->GetProperty()->SetLighting(false);
+        one.actor->SetPosition(0.0, 0.0, one.depth);
+        m_renderer->AddActor(one.actor);
+    }
+    m_renderWindow->Render();
+}

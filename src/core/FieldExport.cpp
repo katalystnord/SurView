@@ -634,6 +634,8 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     state(grid, "masking", maskingStatement(result));
     if (result.changeLookedFor)
         state(grid, "changed_pattern", changedPatternStatement(result));
+    if (result.cracksLookedFor)
+        state(grid, "movement_jumps", crackStatement(result));
     state(grid, "frame_time", frameTimeStatement(provenance));
     // The same names for both, since either can be known without the other.
     for (const auto &[image, force] : {std::pair("frame", provenance.force),
@@ -990,6 +992,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
     csvNote(out, QObject::tr("masking: %1").arg(maskingStatement(result)));
     if (result.changeLookedFor)
         csvNote(out, QObject::tr("changed pattern: %1").arg(changedPatternStatement(result)));
+    if (result.cracksLookedFor)
+        csvNote(out, QObject::tr("movement jumps: %1").arg(crackStatement(result)));
     if (provenance.frame > 0)
         csvNote(out, QObject::tr("frame: %1").arg(provenance.frame));
     csvNote(out, QObject::tr("frame time: %1").arg(frameTimeStatement(provenance)));

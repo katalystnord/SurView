@@ -232,6 +232,35 @@ private slots:
         QVERIFY(differ > 5);
     }
 
+    // The plate torn across its middle, 0.25 mm open.
+    void a_crack_is_found_in_the_left_photograph()
+    {
+        QVERIFY(m_frames.first().cracksLookedFor);
+        QCOMPARE(m_frames.first().cracks.size(), 0);
+        Surface torn = m_before;
+        torn.torn = 0.25;
+        const QString left = photo("torn_l.png", 0, torn, 5), right = photo("torn_r.png", 1, torn, 6);
+        CorrelationSettings s = settings();
+        s.gridStep = 10;
+        RegionOfInterest middle;
+        middle.shapes << RegionShape{RegionShape::Rectangle, RegionShape::Add, {{60, 200}, {740, 430}}};
+        StereoRunner runner(s, middle, m_rig.c, m_left.at(0), m_right.at(0), {left}, {right});
+        const QVector<CorrelationResult> frames = run(runner);
+        QCOMPARE(frames.size(), 1);
+        const CorrelationResult &frame = frames.first();
+        QCOMPARE(frame.cracks.size(), 1);
+        QVERIFY2(frame.cracks.first().length() > 600, qPrintable(crackStatement(frame)));
+        // where the plate's middle is seen, and by as much as it opened there
+        for (const CrackPlace &place : frame.cracks.first().places) {
+            cv::Vec3d a, b, c, d;
+            const int x = int(place.at.x()), y = int(place.at.y());
+            QVERIFY(m_rig.moved(QPoint(x, y - 6), m_before, torn, a, b) && m_rig.moved(QPoint(x, y + 6), m_before, torn, c, d));
+            QVERIFY2(cv::norm(b - a) < 0.01 && std::abs(cv::norm(d - c) - 0.25) < 0.01, qPrintable(QStringLiteral("%1, %2").arg(x).arg(y)));
+        }
+        QVERIFY(crackReport(frame).first().contains(QStringLiteral("left photograph")));
+        QCOMPARE(frame.picture, m_rig.c.leftSize);
+    }
+
     // What a lost frame costs is that frame.
     void a_frame_with_nothing_in_it_does_not_end_the_sequence()
     {

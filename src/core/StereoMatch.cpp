@@ -336,6 +336,11 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
         rightRest.without.assign(inLeft.size(), 0);
         if (d->settings.leaveOutChanged)
             leftRest = d->leaveOut(*left, inLeft, nullptr);
+        if (d->settings.lattice.columns > 0) {
+            // The left photographs alone show it: what opens on the specimen opens there.
+            frame.cracks = d->cracksIn(*left, inLeft);
+            frame.cracksLookedFor = true;
+        }
 
         const bool byGround = d->settings.ground.hasGround();
         if (byGround)

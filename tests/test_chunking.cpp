@@ -290,16 +290,18 @@ void TestChunking::the_run_names_the_stage_it_is_in_and_counts_forward_through_i
                                 .arg(report.stage).arg(report.done)));
     }
 
-    // Three, with strain and the repair pass switched off: the two solve
-    // passes, and the reliability pass, which has no setting to turn it off
+    // Four, with strain and the repair pass switched off: the two solve
+    // passes, the look for cracks, and the reliability pass, which has no setting to turn it off
     // because under tenet 9 the account of how far a measurement can be
     // trusted is not an optional extra.
-    QCOMPARE(stagesInOrder.size(), 3);
+    QCOMPARE(stagesInOrder.size(), 4);
     QVERIFY2(stagesInOrder.at(0).contains(QStringLiteral("estimating")),
              qPrintable(stagesInOrder.join(QStringLiteral(", "))));
     QVERIFY2(stagesInOrder.at(1).contains(QStringLiteral("refining")),
              qPrintable(stagesInOrder.join(QStringLiteral(", "))));
-    QVERIFY2(stagesInOrder.at(2).contains(QStringLiteral("reliability")),
+    QVERIFY2(stagesInOrder.at(2).contains(QStringLiteral("cracks")),
+             qPrintable(stagesInOrder.join(QStringLiteral(", "))));
+    QVERIFY2(stagesInOrder.at(3).contains(QStringLiteral("reliability")),
              qPrintable(stagesInOrder.join(QStringLiteral(", "))));
 
     // ⚑ And the count only ever goes forward under one name. A progress bar
@@ -322,7 +324,7 @@ void TestChunking::the_run_names_the_stage_it_is_in_and_counts_forward_through_i
 void TestChunking::every_stage_of_a_full_run_counts_within_its_own_total()
 {
     // The case above switches strain and the repair pass off, to keep the
-    // stages it names down to the three that always run. That leaves the OTHER
+    // stages it names down to the four that always run. That leaves the OTHER
     // two chunked loops - the repair pass and the strain fit - carrying the
     // same arithmetic with nothing watching it, which is exactly the blind spot
     // the whole file was written for, one loop along.

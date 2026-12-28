@@ -625,6 +625,8 @@ void ImageViewport::updateFieldBar()
 
     if (const QString ground = groundMarksNote(m_fieldResult.alignment); !ground.isEmpty())
         note += ground + QLatin1Char(' ');
+    if (const QString crack = crackNote(m_fieldResult); !crack.isEmpty())
+        note += crack + QLatin1Char(' ');
 
     if (fieldChannelIsReliability(m_fieldChannel)) {
         if (m_fieldChannel == FieldChannel::NoiseFloor) {
@@ -676,6 +678,7 @@ void ImageViewport::updateFieldBar()
     refreshArrows();
     refreshCautions();
     refreshGroundMarks();
+    refreshCrackLines();
 
     m_fieldBar->show();
     m_fieldBar->raise();
@@ -770,6 +773,7 @@ void ImageViewport::clearField()
         refreshArrows();
         refreshCautions();
         refreshGroundMarks();
+        refreshCrackLines();
     }
     // After the field is gone, so the fit no longer keeps clear of its bar or
     // its colour scale.

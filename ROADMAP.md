@@ -119,7 +119,11 @@ times. Turned by more than about ten degrees a subset gains less.
 
 1. **Each side of a crack for itself: done, 2026-12-28.** Subsets and strain use only what is connected
    to the point. At a crack 1 px open 0.23 to 0.56 px became 0.0005; a strain of 0.05 to 0.06 where
-   there was none became 0.004, its noise. Open: a crack is drawn by hand.
+   there was none became 0.004, its noise. **Found by itself since 2026-12-28** (`core/CrackSearch.h`),
+   with one camera and with two: cracks 0.2 to 3 px open, a tip to within 6 px of its end, none in steep strain. On the 37
+   shipped pairs it marks only real edges: a specimen's own, and where it meets its grip, where strips
+   5 px high show the movement jump 0.57 px within 3. None reported in the two simulated creep tests either, whatever was worn, stained, knocked
+   or refocused. Open: one camera carried around, scans.
 2. **Stationary ground inside a CT scan: done, 2026-12-28.**
 3. **A pair of cameras that was knocked: done, 2026-12-28**, by ground that stood still. Both moved about
    3 mm and a degree: 0.005 mm off along the specimen, 0.014 out of it; untouched 0.003 and 0.007. Over six ways of

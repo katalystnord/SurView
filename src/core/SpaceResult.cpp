@@ -68,6 +68,8 @@ CorrelationResult spaceResult(const CorrelationResult &base, const PoiGrid &grid
     result.twoCameras.camerasOut = seen.camerasOut;
     result.leastFlatteningSeen = seen.leastFlatteningSeen;
     result.changedPattern = seen.changedPattern;
+    result.cracksLookedFor = seen.cracksLookedFor;
+    result.cracks = seen.cracks;
     result.changedPoints = seen.changedPoints;
     result.changedTooMuch = seen.changedTooMuch;
     for (int i = 0; i < grid.cells.size(); i++) {

@@ -200,6 +200,8 @@ int main(int argc, char *argv[])
             std::printf("%4.0f  %5.1f %%  %7.0f  %+8.1f  %10.1f  %6.1f | %9.4f  %6.4f | %d\n", kDays[visit], 100.0 * r.converged / r.total(),
                         1e6 * strain(visit), 1e6 * sum / n, 1e6 * std::sqrt(squares / n), 1e6 * middle(statedStrain), std::sqrt(off / m),
                         middle(statedMove), int(r.alignment.perspective));
+            for (const QString &line : crackReport(r))
+                std::printf("      %s\n", qPrintable(line));
             std::fflush(stdout);
         });
         runner.run();

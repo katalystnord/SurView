@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/CrackSearch.h"
 #include "core/CamerasMoved.h"
 #include "core/StereoSurface.h"
 #include "core/CarriedCuts.h"
@@ -418,6 +419,11 @@ struct CorrelationResult
     int  recoveredPoints = 0;
     int  recoveryRounds = 0;
     int  stillUnrecovered = 0;   // attempted, and still below the retry bar
+
+    // Lines the movement jumps across (core/CrackSearch.h). Looked for with one camera, on
+    // frames measured against the original reference, and with two in the left photograph.
+    bool cracksLookedFor = false;
+    QVector<CrackLine> cracks;
 
     // Several photographs of one visit, combined.
     VisitRecord visit;

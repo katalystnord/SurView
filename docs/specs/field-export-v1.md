@@ -58,7 +58,7 @@ unstructured grid.
 - **Field data**: one string array per statement (`producer`, `engine`,
   `coordinate_frame`, `reference_image` and its `_sha256`, the same for
   the target, `correlation`, `region_of_interest`, `strain`,
-  `spatial_resolution`, `reliability`, `masking`, `changed_pattern` (where looked for), `session_alignment`,
+  `spatial_resolution`, `reliability`, `masking`, `changed_pattern` and `movement_jumps` (where looked for), `session_alignment`,
   `result`). Each is a sentence for a person.
 
 Three gaps stop a program from comparing against it: the settings a

@@ -423,6 +423,25 @@ std::vector<POI2D> PatternSearch::judged(Image2D &target, const std::vector<Sigh
     return queue;
 }
 
+QVector<CrackLine> PatternSearch::cracksIn(Image2D &target, const std::vector<Sighting> &seen) const
+{
+    const PointLattice &lattice = settings.lattice;
+    std::vector<POI2D> found;
+    std::vector<int> index;
+    for (size_t i = 0; i < seen.size(); i++) {
+        const QPoint at = points.at(qsizetype(i));
+        const int column = qRound((at.x() - lattice.originX) / lattice.step), row = qRound((at.y() - lattice.originY) / lattice.step);
+        if (!seen[i].found || column < 0 || row < 0 || column >= lattice.columns || row >= lattice.rows
+            || std::hypot(lattice.originX + column * lattice.step - at.x(), lattice.originY + row * lattice.step - at.y()) > 0.5)
+            continue;       // those on still ground lie elsewhere
+        found.push_back(seen[i].poi);
+        index.push_back(row * lattice.columns + column);
+    }
+    QuinticBspline spline(target);
+    spline.prepare();
+    return findCracks(left->eg_mat, spline, found, index, lattice, settings.subsetRadius, settings.region, threads);
+}
+
 std::vector<MatchPulls> PatternSearch::pullsIn(Image2D &target, const std::vector<Sighting> &seen,
                                                 const WithoutChanged *rest) const
 {

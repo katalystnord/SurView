@@ -202,6 +202,8 @@ public:
 
     // How many patches of ground are marked as left out of the alignment.
     int groundMarksShown() const { return m_groundMarksShown; }
+    // And how many lines the movement jumps across.
+    int crackLinesShown() const { return m_crackLinesShown; }
 
 signals:
     // The empty workspace's own first step was pressed. The viewport does not
@@ -288,6 +290,7 @@ private:
     // The caution marks and their count; see core/Cautions.h.
     void refreshCautions();
     void refreshGroundMarks();
+    void refreshCrackLines();
     // The part of the image on screen, in image pixels, or null when all of it is.
     QRectF visibleImageRect() const;
     void updateFieldBar();
@@ -376,6 +379,9 @@ private:
     vtkNew<vtkActor> m_cautionActor;
     vtkNew<vtkActor> m_cautionHalo;
     int m_groundMarksShown = 0;
+    int m_crackLinesShown = 0;
+    vtkNew<vtkActor> m_crackHalo;
+    vtkNew<vtkActor> m_crackActor;
     vtkNew<vtkActor> m_groundHalo;
     vtkNew<vtkActor> m_groundMarkActor;
     vtkNew<vtkBillboardTextActor3D> m_groundFarthest;

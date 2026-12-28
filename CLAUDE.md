@@ -221,6 +221,18 @@ the report remarks on. Banked errors add over re-anchors.
 - ⚑ **Two cameras' errors are not separate either**: a worn pattern pulls both the same way. `matchPulls()`
   keeps the blocks, so what is shared cancels; adding variances was three times too large.
 
+### Cracks found by themselves (2026-12-28)
+
+`core/CrackSearch.h`, after every run with one camera, on frames measured against the original reference, and with two. Said
+and drawn, never acted on: *Cut Along the Cracks Found* is the user's to choose.
+
+- ⚑ **The points say where to look, the photographs decide.** From the points alone a crack is as wide as a subset,
+  just like steep strain. The target is laid back with steps 0 to 26 px wide, and a crack is where a narrow one
+  leaves clearly less.
+- ⚑ **A place needs pattern along the line, onward and back**, or the line runs off along bare ground.
+- ⚑ Two lines whose ends face each other are one: a cut with a gap divides nothing.
+- It cannot tell a crack from the edge between two things, and says both.
+
 ### Forgiving DIC: a second pass at the points that failed (2026-09-02)
 
 Most lost points had a poor initial guess. This pass fits an affine field to the reliable points around a
@@ -1071,7 +1083,6 @@ From a source-level pass over DICe and ncorr. Revisit only on concrete need.
   would do for a first version.
 - **Inpainting at a region's edge** (ncorr): solves a problem OpenCorr does not have, and links GPL SuiteSparse.
 - **No gap**: DICe has no volumes, no more than two cameras, no adaptive subsets beyond OpenCorr's.
-- A crack drawn through a field is found by `CrackResidual2D`, where every correlation is good (fork issue #16).
 
 The two audits of the whole fork (issues #17 and #18) are closed.
 

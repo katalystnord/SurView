@@ -151,6 +151,7 @@ private slots:
     void onRoiDrawn(const RegionOfInterest &roi);
     void detectRoi();
     void onShapeDrawn(const RegionShape &shape);
+    void cutAlongCracks();
     void onKnownLengthPlaced(const QPoint &a, const QPoint &b);
     void removeKnownLength();
     void showReferenceToMark();
@@ -638,6 +639,7 @@ private:
     // that takes a shape selected in the project list away again.
     QAction *m_actAddToRegion = nullptr;
     QAction *m_actCutFromRegion = nullptr;
+    QAction *m_actCutCracks = nullptr;
     QAction *m_actMarkGround = nullptr;
     QAction *m_actMarkKnownLength = nullptr;
     QAction *m_actRemoveKnownLength = nullptr;

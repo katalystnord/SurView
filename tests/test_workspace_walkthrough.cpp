@@ -12,6 +12,7 @@
 // click to a pixel goes through the renderer's own projection. tools/run-tests.sh
 // provides one.
 
+#include "core/CrackSearch.h"
 #include "core/DisplacementArrows.h"
 #include "core/Cautions.h"
 #include "core/Defaults.h"
@@ -40,6 +41,9 @@
 #include "mark_photos.h"
 
 #include "roi_helpers.h"
+#include "speckle_photos.h"
+
+#include <opencv2/imgcodecs.hpp>
 
 #include <QAction>
 #include <QApplication>
@@ -462,6 +466,7 @@ private slots:
     void a_line_probe_plots_the_map_on_screen_along_the_line_it_was_drawn();
 
     void a_region_is_built_from_shapes_added_and_cut_in_order();
+    void a_crack_is_shown_and_cut_along_from_the_menu();
     void a_shape_selected_in_the_project_can_be_taken_away();
     void dragging_a_rectangle_s_corner_resizes_it_about_the_opposite_one();
     void exporting_a_sequence_as_tables_numbers_them_and_keeps_the_extension();
@@ -4962,6 +4967,52 @@ void TestWorkspaceWalkthrough::a_panel_section_folds_away_and_says_what_it_still
     QVERIFY2(said.contains(QString::number(radius->value())),
              qPrintable(QStringLiteral("a folded section does not say what it holds:\n%1")
                             .arg(said)));
+}
+
+void TestWorkspaceWalkthrough::a_crack_is_shown_and_cut_along_from_the_menu()
+{
+    // Speckles drawn from a formula, the lower half 1 px lower in the second photograph.
+    QTemporaryDir dir;
+    const auto opened = [](double x, double y) {
+        return speckle_photos::moved(x, y) + cv::Point2d(0, y > 180 + 0.1 * x ? 1.0 : 0.0);
+    };
+    const QString before = dir.filePath(QStringLiteral("a.png")), after = dir.filePath(QStringLiteral("b.png"));
+    const std::vector<speckle_photos::Speckle> all = speckle_photos::pattern(3);
+    cv::imwrite(before.toStdString(), speckle_photos::drawn(all, false, 4));
+    cv::imwrite(after.toStdString(), speckle_photos::drawn(all, true, 5, opened));
+
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.openReferenceImage(before);
+    window.addTargetImages({after});
+    auto *viewport = window.findChild<ImageViewport *>();
+    QAction *cut = actionLabelled(&window, cutAlongCracksLabel());
+    QVERIFY2(cut && !cut->isEnabled(), "there is something to cut along before anything was measured");
+
+    const auto run = [&] {
+        actionLabelled(&window, QStringLiteral("Run Correlation"))->trigger();
+        return QTest::qWaitFor([&] { return viewport->hasField() && actionLabelled(&window, QStringLiteral("Run Correlation"))->isEnabled(); }, 120000);
+    };
+    QVERIFY(run());
+    QCOMPARE(viewport->crackLinesShown(), 1);
+    QVERIFY2(somethingOnScreenSays(&window, QStringLiteral("Orange line")), "nothing says what the orange line is");
+    QVERIFY(logView(&window)->toPlainText().contains(QStringLiteral("The movement jumps by up to")));
+    QVERIFY(logView(&window)->toPlainText().contains(cutAlongCracksLabel()));
+    QVERIFY(cut->isEnabled());
+
+    cut->trigger();
+    // The whole picture was measured, so it becomes the region that is cut, and both are listed.
+    QCOMPARE(window.roi().shapes.size(), 2);
+    QVERIFY(window.roi().hasCuts());
+    QVERIFY(!viewport->hasField());
+    QCOMPARE(viewport->crackLinesShown(), 0);
+    QVERIFY(!cut->isEnabled());
+
+    QVERIFY(run());
+    QCOMPARE(viewport->crackLinesShown(), 0);
+    QVERIFY(!cut->isEnabled());
 }
 
 void TestWorkspaceWalkthrough::subsets_beside_a_cut_are_left_out_and_the_screen_says_so()

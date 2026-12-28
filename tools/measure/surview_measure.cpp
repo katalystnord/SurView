@@ -94,6 +94,8 @@ int main(int argc, char *argv[])
         }
         std::fprintf(stderr, "surview: %s  %d of %d converged\n",
                      qPrintable(name), result.converged, int(result.points.size()));
+        for (const QString &line : crackReport(result))
+            std::fprintf(stderr, "surview: %s  %s\n", qPrintable(name), qPrintable(line));
         written++;
     });
     runner.run();

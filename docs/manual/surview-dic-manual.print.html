@@ -309,8 +309,9 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     all. So a point takes only those neighbors that are connected to it over the
     region you measure. Draw the crack as a cut, or two specimens as two shapes
     of the region, and each side is fitted for itself. The circle drawn over the
-    picture marks the points that count. Where no crack is drawn, SurView cannot
-    know that there is one.
+    picture marks the points that count. After a run with one camera or two, SurView
+    looks for cracks you have not drawn: see <em>A cut can be a crack</em> in the chapter
+    on holes.
   </p>
 
   <h3>Neighbourhoods can be silently substituted</h3>
@@ -695,6 +696,16 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
       subset beside it uses the ground on its own side only. In a test with a
       crack 1 px open, points beside it were 0.25 to 0.5 px off when both sides
       were used, and 0.0005 px when one was.
+    </li>
+    <li>
+      <strong>SurView looks for cracks itself</strong>, after each run with one
+      camera or two. An orange line shows where the movement jumps, and the log says by how
+      much. It can also be the edge between two things, such as a specimen and its
+      grip. If it is a crack, choose <strong>Cut Along the Cracks Found</strong> in the
+      Analysis menu and run again: nothing is cut until you do. The line is good to
+      about 4 px. In tests, cracks 0.2 px open and more were found, and strain that
+      only rises steeply was not taken for one. A crack is not found where there is no
+      pattern along it, nor on a frame measured against an updated reference.
     </li>
     <li>
       <strong>A point measured on part of its subset says how much.</strong>
