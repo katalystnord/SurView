@@ -2,8 +2,8 @@ name: windows and macos
 
 # Whether SurView builds and measures on Windows and macOS. A package for either comes after that.
 #
-# Run by hand, or by a push to the branch windows-macos: it takes a while, and neither system is
-# released for yet.
+# Windows by a push to the branch windows-macos or by hand, macOS by hand only: it takes a while, and
+# neither system is released for yet.
 
 on:
   push:
@@ -145,19 +145,15 @@ jobs:
           if-no-files-found: ignore
 
   macos:
-    # Of each kind there is often none to be had, and then GitHub gives up after 15 minutes.
-    strategy:
-      fail-fast: false
-      matrix:
-        # On an Intel Mac Homebrew compiles everything SurView needs itself: 90 minutes went by without
-        # a line of ours (2026-12-27). Only when asked for by hand.
-        machine: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["macos-26", "macos-15-intel"]' || '["macos-26"]') }}
-    name: macOS (${{ matrix.machine }})
-    runs-on: ${{ matrix.machine }}
+    # Only when asked for by hand, and only on an Intel Mac (David, 2026-12-28). Homebrew compiles
+    # everything SurView needs there itself: 90 minutes went by without a line of ours (2026-12-27).
+    if: github.event_name == 'workflow_dispatch'
+    name: macOS (Intel)
+    runs-on: macos-15-intel
     concurrency:
-      group: ${{ matrix.machine }}-${{ github.ref }}
+      group: macos-15-intel-${{ github.ref }}
       cancel-in-progress: true
-    timeout-minutes: ${{ matrix.machine == 'macos-26' && 90 || 350 }}
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
         with:
