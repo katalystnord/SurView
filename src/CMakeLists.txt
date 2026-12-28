@@ -218,6 +218,10 @@ add_library(surview_gui STATIC
     gui/NoteLabel.h
     gui/PanelScrollArea.h
     gui/ImageViewport.cpp
+    gui/ImageViewportField.cpp
+    gui/ImageViewportMarks.cpp
+    gui/ImageViewportPointer.cpp
+    gui/ImageViewportRegion.cpp
     gui/ImageViewport.h
     gui/PlotPanel.cpp
     gui/PlotPanel.h

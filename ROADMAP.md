@@ -1948,12 +1948,12 @@ as a backlog with everything in it.
      time. The reading half is closed by a lopsided name; the measurement half
      wants a set whose displacement is in one axis alone, which is Sample 14
      below.
-  2. **Run our own examples through Ncorr or DICe** - the other step this entry
-     always named, and still not done. Neither is installed here and DICe is
-     Trilinos-coupled, so it is a real build rather than an afternoon. It
-     answers a different question from the above: not "does our measurement
-     match an external answer" but "do two independent implementations agree on
-     one photograph".
+  2. **Run our own examples through Ncorr or DICe** - DONE 2026-12-28 with
+     Ncorr's C++ version, as an internal check like item 3: all the shipped
+     examples, simulated and photographed, on the same subsets. The two agree.
+     Where they part is at a specimen's edge, where a subset holds specimen and
+     background, and on blank background, where SurView's own noise floor says
+     more than a pixel. No fault of ours was found.
   3. **A comparison with an independent implementation** - DONE 2026-10-01,
      as an internal check that took the place of step 2. Only SurView's own
      accuracy against the published answers is reported; see "Waiting on a
@@ -2102,6 +2102,9 @@ as a backlog with everything in it.
   - On Windows, a photograph in a folder whose name is not in the country's own
     letters was shown and could not be measured. `src/utf8.manifest` asks
     Windows for UTF-8; held by a test in the Windows run.
+  - In the engine, `EpipolarSearch` found nothing with one camera above the
+    other, and Newton-Raphson lost its working memory each time the subset
+    radius was changed. SurView does neither of the two.
   - The middle of an outline that crosses itself was measured, and drawn as if
     it were not.
   - A region could be begun with a gauge half placed, and took no clicks. An

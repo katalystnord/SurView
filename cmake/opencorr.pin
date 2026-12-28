@@ -17,8 +17,8 @@
 
 SURVIEW_OPENCORR_REMOTE=https://github.com/katalystnord/OpenCorr.git
 SURVIEW_OPENCORR_BRANCH=surview-dev
-SURVIEW_OPENCORR_PIN=935b02b33b74c90462e335020dc31ce0220d7fe6
+SURVIEW_OPENCORR_PIN=9345e4165650556154cfa5cd8bb1ffe2e34d64bb
 
 # What the pinned commit is, in words, so a reader knows what they are on
 # without resolving the SHA:
-SURVIEW_OPENCORR_PIN_NOTE=polygon-masks-in-hundredths-of-a-second
+SURVIEW_OPENCORR_PIN_NOTE=epipolar-search-with-one-camera-above-the-other
