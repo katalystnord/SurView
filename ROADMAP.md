@@ -32,7 +32,7 @@ places left out (on by default, one camera):
 | strain of single points | 3670 microstrain | 365 |
 | average strain | 204 microstrain | 46 |
 
-**With two cameras** (`surview_creep_two OUTDIR`), the strip in front of a still wall. Average strain within 25 microstrain
+**With two cameras** (`surview_creep_two OUTDIR`), the strip in front of a still wall. Average strain within 27 microstrain
 of the truth with nothing wrong, other light or another focus blur, or paint faded to a third of its contrast; within 35
 with both cameras knocked at every visit. Found by it and mended: a point was given up for matching too poorly before what had
 worn off was left out of it.
@@ -47,10 +47,25 @@ Open, from the same photographs:
 - **Stains with soft edges** (half the light gone, patches some millimeters across): points 460 microstrain off, 930 stated.
   Not seen as a change, because light is evened out over a whole subset only.
 - **Lenses focused anew**, 0.2 per cent of the focal length: the average strain up to 160 microstrain off, and nothing
-  says so. Still ground at more than one distance could tell.
+  says so: the ground fits as well as ever (0.013 to 0.015 px either way). Ground at more than one distance could tell.
 - With wear, fading, stains, blur and knocks together nearly every point is lost from day 150.
 
-Next: the same in scans.
+**In scans** (`surview_creep_scan`), a specimen between two platens, up to 0.8 per cent shorter. No fault found.
+
+| at its worst over the ten days, microstrain | average strain | single points |
+|---|---|---|
+| nothing wrong | 66 | 119 |
+| the scanner shifted, turned and scaled; the platens as still ground | 56 | 116 |
+| the same without still ground | 2561 | 2563 |
+| pores grown to a tenth of it, left out | 64 | 130 |
+| the same, not left out | 411 | 2347 |
+| gray values that drift and cup | 66 | 121 |
+| a softer scan | 82 | 229 |
+| up to five times the noise | 220 | 546 |
+| rings that stand still | 69 | 126 |
+| all of it | 146 | 756 |
+
+Rings pull at the movement and the expected error does not see it: 0.0074 voxels off where 0.0047 is stated.
 
 ## Restructuring the engine: done, but for the graphics card (2026-12-26)
 

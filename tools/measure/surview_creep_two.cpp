@@ -190,7 +190,7 @@ int main(int argc, char *argv[])
             box(20, 20, 240, 620, RegionShape::Ground);
             box(580, 20, 780, 620, RegionShape::Ground);
         }
-        std::printf("\n%s\n day  solved    strain  mean off  points off  stated | along mm  out mm  stated | together out | mismatch\n", s.name);
+        std::printf("\n%s\n day  solved    strain  mean off  points off  stated | along mm  out mm  stated | together out | mismatch  ground off, px\n", s.name);
         StereoRunner runner(settings, region, first.c, files[0].first(), files[1].first(), files[0].mid(1), files[1].mid(1));
         QObject::connect(&runner, &SequenceRunner::failed, [](const QString &why) { std::printf("failed: %s\n", qPrintable(why)); });
         QObject::connect(&runner, &SequenceRunner::frameFinished, [&](int visit, const CorrelationResult &r) {
@@ -220,9 +220,9 @@ int main(int argc, char *argv[])
                 if (p.strainError >= 0)
                     statedStrain.push_back(p.strainError);
             }
-            std::printf("%4.0f  %5.1f %%  %7.0f  %+8.1f  %10.1f  %6.1f | %8.4f  %6.4f  %6.4f | %+12.4f | %.3f\n", kDays[visit],
+            std::printf("%4.0f  %5.1f %%  %7.0f  %+8.1f  %10.1f  %6.1f | %8.4f  %6.4f  %6.4f | %+12.4f | %.3f  %.3f\n", kDays[visit],
                         100.0 * m / std::max<int>(1, int(r.points.size())), 1e6 * strain(visit), 1e6 * sum / n, 1e6 * std::sqrt(squares / n), 1e6 * middle(statedStrain),
-                        std::sqrt(along / m), std::sqrt(out / m), middle(statedMove), outMean / m, r.twoCameras.mismatch);
+                        std::sqrt(along / m), std::sqrt(out / m), middle(statedMove), outMean / m, r.twoCameras.mismatch, r.twoCameras.cameras.off);
             if (r.twoCameras.byGround() && !r.twoCameras.cameras.problem.isEmpty())
                 std::printf("      %s\n", qPrintable(r.twoCameras.cameras.problem));
             std::fflush(stdout);

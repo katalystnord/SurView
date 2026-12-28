@@ -435,7 +435,7 @@ report remarks on. Banked errors add over re-anchors.
   the target back over the reference, and the subsets that reach it solved again without it. ⚑ Whether a
   second answer is better cannot be told by the correlation, which always rises when pixels are left out.
   `tools/measure/surview_creep.cpp` is a creep test of half a year with a known answer, `surview_creep_two.cpp` with
-  two cameras.
+  two cameras, `surview_creep_scan.cpp` in scans.
 - ⚑ **A point is not given up before that** (two cameras, `GivenUp`): one that matched too poorly or never settled
   is tried again without what changed, by the word of its nearest found neighbor and never its own, since
   whatever is left always matches.
