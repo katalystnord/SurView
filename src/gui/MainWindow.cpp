@@ -4314,7 +4314,7 @@ void MainWindow::showRoiInProject()
     if (m_roi.knownLength.isValid())
         summary += tr(", known length");
     m_roiItem->setText(0, summary);
-    const bool groundInUse = acrossSessions();
+    const bool groundInUse = groundHasAUse();
 
     qDeleteAll(m_roiItem->takeChildren());
     // ⚑ THE SHAPES, NUMBERED IN THE ORDER THEY APPLY. Order decides what a
@@ -4335,7 +4335,9 @@ void MainWindow::showRoiInProject()
             line->setText(0, groundInUse
                                  ? tr("%1. %2").arg(i + 1).arg(shape.describe())
                                  : tr("%1. not used: %2").arg(i + 1).arg(shape.describe()));
-            line->setToolTip(0, tr("Ground: did not move between the sessions. A target "
+            line->setToolTip(0, twoCameras() ? tr("Ground: stood still through the test. It tells where the two cameras "
+                                                  "stand at every moment, if they were moved. Not measured.")
+                                : tr("Ground: did not move between the sessions. A target "
                                    "from a separate session is aligned on it. Not "
                                    "measured, and not part of the region's order."));
             continue;
@@ -4364,7 +4366,16 @@ void MainWindow::showRoiInProject()
         // Ground too small to hold the alignment's subsets: refused after the
         // fact otherwise, with nothing on screen to predict it. Found by
         // screenshot, drawing ground narrower than one subset.
-        if (m_referenceRecord.width > 0 && m_subsetRadius && m_gridStep) {
+        if (twoCameras() && m_referenceRecord.width > 0 && m_subsetRadius) {
+            const QSize image(m_referenceRecord.width, m_referenceRecord.height);
+            const int fits = int(groundPlaces(m_roi, m_subsetRadius->value(), image).size());
+            if (fits < kMinGroundSubsets) {
+                auto *line = new QTreeWidgetItem(m_roiItem);
+                line->setText(0, tr("Ground fits %1 of %2 subsets needed").arg(fits).arg(kMinGroundSubsets));
+                line->setToolTip(0, tooFewGroundSubsetsNote(fits, m_subsetRadius->value()));
+                line->setIcon(0, style()->standardIcon(QStyle::SP_MessageBoxWarning));
+            }
+        } else if (m_referenceRecord.width > 0 && m_subsetRadius && m_gridStep) {
             const QSize image(m_referenceRecord.width, m_referenceRecord.height);
             const QRect fitBounds = groundOf(m_roi).bounds().intersected(QRect(QPoint(0, 0), image));
             const int radius = m_subsetRadius->value();
@@ -4401,7 +4412,7 @@ void MainWindow::showRoiInProject()
     // the order. Whether it is used comes first on the line, as for ground,
     // and why not on a line of its own.
     if (m_roi.knownLength.isValid()) {
-        const bool aligned = groundInUse && !m_roi.hasGround();
+        const bool aligned = acrossSessions() && !m_roi.hasGround();
         const bool used = aligned || mmPerPixel(m_roi.knownLength) > 0.0;
         auto *line = new QTreeWidgetItem(m_roiItem);
         line->setText(0, used ? m_roi.knownLength.describe()
@@ -4420,10 +4431,10 @@ void MainWindow::showRoiInProject()
         }
         if (!used) {
             auto *why = new QTreeWidgetItem(m_roiItem);
-            why->setText(0, groundInUse
+            why->setText(0, acrossSessions()
                                 ? tr("Known length unused: the ground gives the scale")
                                 : tr("Known length unused: no real length given"));
-            why->setToolTip(0, groundInUse
+            why->setToolTip(0, acrossSessions()
                                    ? tr("Ground measures the camera's scale itself, from "
                                         "far more of the picture than two points.")
                                    : tr("Type its real length under Scale and landmarks in "
@@ -5581,9 +5592,9 @@ void MainWindow::updateActionStates()
     m_actCutFromRegion->setToolTip(
         m_roi.isValid() ? tr("Cut a rectangle, ellipse or polygon out of the region")
                         : tr("Add something to the region first, to have something to cut"));
-    // Ground is only for aligning a target from a separate session, so the tool
-    // is live only with that switch on -- and says which switch while it is not.
-    const bool across = acrossSessions();
+    // Ground is only for aligning a target from a separate session and for two cameras, so the
+    // tool is live only with one of those on -- and says which switch while it is not.
+    const bool across = groundHasAUse();
     const bool canGround = hasImage && across && !running && !drawing;
     m_actMarkGround->setEnabled(canGround);
     for (QAction *ground : m_actGroundShape)
@@ -5600,8 +5611,11 @@ void MainWindow::updateActionStates()
     // not shown on every platform, and the status line is what a hover is
     // certain to change. Found by screenshot, where hovering the greyed tool
     // said what it was for and nothing about how to make it available.
-    const QString groundPurpose =
-        tr("Draw a rectangle, ellipse or polygon over ground that did not move "
+    const QString groundPurpose = twoCameras()
+        ? tr("Draw a rectangle, ellipse or polygon over ground that stood still through the test, such as "
+             "the bench or the frame: it puts the two cameras back where one was knocked or both were set up "
+             "again. Ground is not measured.")
+        : tr("Draw a rectangle, ellipse or polygon over ground that did not move "
            "between the two sessions, such as the bench or a fixture: a target from "
            "a separate session is aligned on it. Ground is not measured. Where there is "
            "none, %1 in its menu marks a length that did not change.")
@@ -5613,6 +5627,7 @@ void MainWindow::updateActionStates()
         drawing      ? tr("A shape is being drawn - use the bar on the image")
         : !hasImage  ? tr("Import an image first")
         : !across    ? markGroundUnavailableNote()
+        : twoCameras() ? tr("Mark ground that stood still; it tells where the two cameras stand")
                      : tr("Mark ground that did not move between the sessions; the "
                           "target is aligned on it"));
     const bool shapeSelected = selectedShapeIndex() >= 0;

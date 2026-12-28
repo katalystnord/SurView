@@ -145,7 +145,8 @@ QString twoCamerasNote(bool on, const TwoCameraPlan &plan)
                     .arg(plan.skipped.size());
     if (!plan.rightAlone.isEmpty())
         text << QObject::tr("No left target image goes with %1.").arg(plan.rightAlone.join(QStringLiteral(", ")));
-    text << QObject::tr("The region, gauges and landmarks are placed on the left camera's reference image.");
+    text << QObject::tr("The region, gauges and landmarks are placed on the left camera's reference image. "
+                        "If a camera may be moved during the test, mark ground that stands still there as well.");
     return text.join(QLatin1Char(' '));
 }
 
@@ -179,10 +180,24 @@ QStringList twoCameraReport(const CorrelationResult &result)
                          .arg(two.mismatch, 0, 'f', 3).arg(two.referenceMismatch, 0, 'f', 3);
     } else if (result.converged > 0)
         lines << QObject::tr("The two cameras' sights of a point miss each other by %1 px at the middle point, and "
-                         "did by %2 px on the reference. If that has grown everywhere, a camera has moved since. %3")
+                         "did by %2 px on the reference. If that has grown everywhere, a camera has moved since%4. %3")
                  .arg(two.mismatch, 0, 'f', 3)
                  .arg(two.referenceMismatch, 0, 'f', 3)
-                 .arg(twoCameraLimitation());
+                 .arg(twoCameraLimitation())
+                 .arg(two.byGround() ? QString() : QObject::tr(", and ground marked as standing still puts it back"));
+    if (two.byGround() && two.cameras.isValid()) {
+        const CamerasMoved &now = two.cameras;
+        lines << QObject::tr("Where the cameras stood was found by the still ground, from %1 of its %2 places, which lie "
+                             "%3 px off. Since the reference the left camera moved %4 mm and turned %5 degrees, the right one "
+                             "%6 mm and %7 degrees; that is taken out. It leaves the movement of all points together uncertain "
+                             "by %8 mm along the specimen and %9 mm out of it, which is in the figures below.")
+                     .arg(now.used).arg(now.tried).arg(now.off, 0, 'f', 3).arg(now.leftBy, 0, 'f', 2)
+                     .arg(now.leftTurned, 0, 'f', 3).arg(now.rightBy, 0, 'f', 2).arg(now.rightTurned, 0, 'f', 3)
+                     .arg(two.camerasAlong, 0, 'g', 2).arg(two.camerasOut, 0, 'g', 2);
+        if (!now.leftOut.isEmpty())
+            lines << QObject::tr("%1 places on the ground did not go with the rest and were left out: they moved, or were "
+                                 "covered.").arg(now.leftOut.size());
+    }
 
     QVector<double> along, out;
     for (const CorrelationPoint &point : result.points) {

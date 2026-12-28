@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/CamerasMoved.h"
 #include "core/StereoSurface.h"
 #include "core/CarriedCuts.h"
 #include "core/Recovery.h"
@@ -170,6 +171,12 @@ struct TwoCameraRecord
     double mismatch = 0.0;
     double referenceMismatch = 0.0;
     SpecimenAxes axes;
+
+    // Where the two stood, by ground that stood still (core/CamerasMoved.h), and what that leaves
+    // uncertain in a movement, mm. Nothing tried where none was marked.
+    CamerasMoved cameras;
+    double camerasAlong = 0.0, camerasOut = 0.0;
+    bool byGround() const { return cameras.tried > 0; }
 
     // One camera carried around the specimen instead of two (core/CarriedCamera.h). The rest above
     // means the same; what follows is empty with two.

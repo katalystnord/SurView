@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 #include <omp.h>
 
@@ -23,6 +24,11 @@ struct StereoMeasurer::Private : PatternSearch
     std::vector<float> sigma;
     std::vector<MatchPulls> rightPulls;     // of the reference's matches
 
+    // The points asked for come first; those on still ground after them.
+    qsizetype asked = 0;
+    SiftFeatures2D rightFeatures;           // of the reference
+    std::map<std::pair<float, float>, SpacePoint> groundLeft, groundRight;    // its features there
+
     ChangedPixels differed;     // between the two cameras on the reference
 
     Private(const StereoCalibration &c, const QVector<QPoint> &p, const StereoMatchSettings &s)
@@ -30,6 +36,9 @@ struct StereoMeasurer::Private : PatternSearch
     {
         points = p;
         settings = s;
+        asked = points.size();
+        if (asked > 0 && settings.ground.hasGround())
+            points += groundPlaces(settings.ground, settings.subsetRadius, c.leftSize);
     }
 
     static std::unique_ptr<Image2D> photograph(const QString &path, QSize size)
@@ -38,16 +47,20 @@ struct StereoMeasurer::Private : PatternSearch
     }
 
     // How deep the surface is, where both photographs of one moment show a feature.
-    std::vector<Known> depths(const SiftFeatures2D &leftNow, const SiftFeatures2D &rightNow) const
+    std::vector<Known> depths(const SiftFeatures2D &leftNow, const SiftFeatures2D &rightNow, const StereoSurface &by,
+                              const std::function<void(const Point2D &, const Point2D &, const SpacePoint &)> &each = {}) const
     {
         SIFT2D sift;
         matchFeatures(leftNow, rightNow, sift);
         std::vector<Known> known;
         for (size_t i = 0; i < sift.ref_matched_kp.size(); i++) {
             const Point2D &l = sift.ref_matched_kp[i], &r = sift.tar_matched_kp[i];
-            const SpacePoint place = surface.locate({l.x, l.y}, {r.x, r.y});
-            if (place.isMeasured() && place.mismatch < kFeatureMismatch)
-                known.push_back({l, {1.0 / place.z}});
+            const SpacePoint place = by.locate({l.x, l.y}, {r.x, r.y});
+            if (!place.isMeasured() || !(place.mismatch < kFeatureMismatch))
+                continue;
+            known.push_back({l, {by.inverseDepth(place)}});
+            if (each)
+                each(l, r, place);
         }
         if (int(known.size()) < kLeastAround)
             throw tr("Only %1 features were found in both photographs where the calibration allows "
@@ -56,11 +69,40 @@ struct StereoMeasurer::Private : PatternSearch
         return known;
     }
 
+    // Where the cameras stand now, near enough to look from: by the reference's features on the
+    // still ground, found again. Where that cannot be told, where they stood.
+    CamerasMoved roughly(const SiftFeatures2D &leftNow, const SiftFeatures2D &rightNow) const
+    {
+        QVector<GroundSight> seen;
+        const auto look = [&](const SiftFeatures2D &before, const SiftFeatures2D &now, const auto &places, QPointF GroundSight::*in) {
+            SIFT2D sift;
+            matchFeatures(before, now, sift);
+            for (size_t i = 0; i < sift.ref_matched_kp.size(); i++) {
+                const Point2D &from = sift.ref_matched_kp[i], &to = sift.tar_matched_kp[i];
+                const auto place = places.find({from.x, from.y});
+                if (place == places.end())
+                    continue;
+                GroundSight one;
+                one.place = place->second;
+                one.*in = QPointF(to.x, to.y);
+                seen.append(one);
+            }
+        };
+        look(leftFeatures, leftNow, groundLeft, &GroundSight::left);
+        look(rightFeatures, rightNow, groundRight, &GroundSight::right);
+        CamerasMoved cameras = findCameras(calibration, seen, true);
+        if (!cameras.isValid()) {
+            cameras.left = CameraPlace();
+            cameras.right = rightPlace(calibration);
+        }
+        return cameras;
+    }
+
     // The points in the right photograph of a moment, given where the left one
     // of that moment has them. `leftNow` null means the reference itself.
     int inRight(Image2D &right, const std::vector<Known> &known, const std::vector<Sighting> *leftNow,
                 std::vector<Sighting> &seen, std::vector<SpacePoint> &places, double &usual, int &rounds,
-                const std::function<void(double)> &step)
+                const std::function<void(double)> &step, const StereoSurface &by)
     {
         const auto nowAt = [&](int i) {
             return leftNow ? seenAt((*leftNow)[i].poi) : QPointF(points.at(i));
@@ -77,62 +119,88 @@ struct StereoMeasurer::Private : PatternSearch
                     if (leftNow)
                         pixel += gone((*leftNow)[i].poi, dx, dy);
                     const QPointF off = pixel - now;
-                    return surface.across(pixel, depth->dot(Eigen::Vector3d(1.0, off.x(), off.y())))
+                    return by.across(pixel, depth->dot(Eigen::Vector3d(1.0, off.x(), off.y())))
                            - from - QPointF(dx, dy);
                 }, settings.subsetRadius);
             },
             [&](int i) {
                 const QPointF p = nowAt(i);
-                return Known{Point2D(float(p.x()), float(p.y())), {1.0 / places[i].z}};
+                return Known{Point2D(float(p.x()), float(p.y())), {by.inverseDepth(places[i])}};
             },
-            [&] {
-                std::vector<double> mismatches;
-                for (size_t i = 0; i < seen.size(); i++) {
-                    if (!seen[i].found)
-                        continue;
-                    if (sigma.empty() || !(sigma[i] > 0.f))
-                        places[i] = surface.locate(nowAt(int(i)), seenAt(seen[i].poi));
-                    else
-                        places[i] = surface.locate(nowAt(int(i)), seenAt(seen[i].poi), sigma[i], sigma[i]);
-                    if (places[i].isMeasured()) {
-                        mismatches.push_back(places[i].mismatch);
-                    } else {
-                        seen[i].found = false;
-                        seen[i].problem = tr("the two sights do not meet in front of the cameras");
-                    }
-                }
-                // Judged against the rest: a calibration that is a little off raises
-                // the mismatch of every point, and that is not the points' fault.
-                usual = middle(mismatches);
-                const double limit = std::max(0.3, 5.0 * usual);
-                for (size_t i = 0; i < seen.size(); i++) {
-                    if (seen[i].found && places[i].mismatch > limit) {
-                        seen[i].found = false;
-                        seen[i].problem = tr("the match is off the line the cameras allow");
-                    }
-                }
-            },
-            rounds, step);
+            [&] { locateAll(by, leftNow, seen, places, usual); }, rounds, step);
+    }
+
+    // Where the found points are, by these cameras, and which cannot be there.
+    void locateAll(const StereoSurface &by, const std::vector<Sighting> *leftNow, std::vector<Sighting> &seen,
+                   std::vector<SpacePoint> &places, double &usual) const
+    {
+        std::vector<double> mismatches;
+        for (size_t i = 0; i < seen.size(); i++) {
+            if (!seen[i].found)
+                continue;
+            const QPointF at = leftNow ? seenAt((*leftNow)[i].poi) : QPointF(points.at(qsizetype(i)));
+            const double sure = sigma.empty() || !(sigma[i] > 0.f) ? 1.0 : double(sigma[i]);
+            places[i] = by.locate(at, seenAt(seen[i].poi), sure, sure);
+            if (places[i].isMeasured()) {
+                mismatches.push_back(places[i].mismatch);
+            } else {
+                seen[i].found = false;
+                seen[i].problem = tr("the two sights do not meet in front of the cameras");
+            }
+        }
+        // Judged against the rest: a calibration that is a little off raises
+        // the mismatch of every point, and that is not the points' fault.
+        usual = middle(mismatches);
+        const double limit = std::max(0.3, 5.0 * usual);
+        for (size_t i = 0; i < seen.size(); i++) {
+            if (seen[i].found && places[i].mismatch > limit) {
+                seen[i].found = false;
+                seen[i].problem = tr("the match is off the line the cameras allow");
+            }
+        }
+    }
+
+    Eigen::Matrix3d alongAxes() const
+    {
+        Eigen::Matrix3d along;
+        along << Eigen::Map<const Eigen::RowVector3d>(axes.x), Eigen::Map<const Eigen::RowVector3d>(axes.y),
+            Eigen::Map<const Eigen::RowVector3d>(axes.z);
+        return along;
+    }
+
+    // What the cameras' places leave uncertain, added to both figures of a movement.
+    void addCameras(StereoMovement &point, const CamerasMoved &cameras, std::vector<double> &along, std::vector<double> &out) const
+    {
+        const auto c = spreadFrom(calibration, cameras, point.place);
+        Eigen::Matrix3d spread;
+        spread << c[0], c[1], c[2], c[1], c[3], c[4], c[2], c[4], c[5];
+        const Eigen::Matrix3d turned = alongAxes() * spread * alongAxes().transpose();
+        const double add[6] = {turned(0, 0), turned(0, 1), turned(0, 2), turned(1, 1), turned(1, 2), turned(2, 2)};
+        // ⚑ Wrong for all the points together, which stretches nothing between them.
+        std::copy_n(point.errors, 6, point.ownErrors);
+        for (int k = 0; k < 6; k++) {
+            point.movement.covariance[k] += add[k];
+            point.errors[k] += add[k];
+        }
+        along.push_back(std::sqrt(std::max(add[0], add[3])));
+        out.push_back(std::sqrt(add[5]));
     }
 
     // What the movement may be off by. The place on the reference is where one pixel of the
     // left photograph is seen, so there only the match in the right one can be off.
     void movementErrors(StereoMovement &point, const SpacePoint &before, const MatchPulls &rightBefore,
-                        const MatchPulls &leftNow, const MatchPulls &rightNow) const
+                        const MatchPulls &leftNow, const MatchPulls &rightNow, const StereoSurface &by) const
     {
         if (rightBefore.cols() == 0 || leftNow.cols() == 0 || rightNow.cols() == 0)
             return;
         double was[3][4], now[3][4];
         surface.slopes(before, was);
-        surface.slopes(point.place, now);
+        by.slopes(point.place, now);
         using Slopes = Eigen::Matrix<double, 3, 4, Eigen::RowMajor>;
         const Eigen::Map<const Slopes> from(&was[0][0]), to(&now[0][0]);
         const Eigen::Matrix<double, 3, Eigen::Dynamic> off =
             to.leftCols<2>() * leftNow + to.rightCols<2>() * rightNow - from.rightCols<2>() * rightBefore;
-        Eigen::Matrix3d along;
-        along << Eigen::Map<const Eigen::RowVector3d>(axes.x), Eigen::Map<const Eigen::RowVector3d>(axes.y),
-            Eigen::Map<const Eigen::RowVector3d>(axes.z);
-        const Eigen::Matrix<double, 3, Eigen::Dynamic> turned = along * off;
+        const Eigen::Matrix<double, 3, Eigen::Dynamic> turned = alongAxes() * off;
         const Eigen::Matrix3d spread = turned * turned.transpose();
         const double kept[6] = {spread(0, 0), spread(0, 1), spread(0, 2), spread(1, 1), spread(1, 2), spread(2, 2)};
         std::copy_n(kept, 6, point.errors);
@@ -168,15 +236,22 @@ const StereoMatching &StereoMeasurer::setReference(const QString &leftPath, cons
         const auto step = part(goOn, 0.0, 0.4);
         d->left = Private::photograph(leftPath, d->calibration.leftSize);
         const auto right = Private::photograph(rightPath, d->calibration.rightSize);
-        SiftFeatures2D rightFeatures;
 #pragma omp parallel sections
         {
 #pragma omp section
             d->leftFeatures = Private::featuresOf(*d->left);
 #pragma omp section
-            rightFeatures = Private::featuresOf(*right);
+            d->rightFeatures = Private::featuresOf(*right);
         }
-        const std::vector<Known> known = d->depths(d->leftFeatures, rightFeatures);
+        d->groundLeft.clear();
+        d->groundRight.clear();
+        const std::vector<Known> known = d->depths(d->leftFeatures, d->rightFeatures, d->surface,
+                                                   [&](const Point2D &l, const Point2D &r, const SpacePoint &place) {
+            if (isOnGround(d->settings.ground, int(std::lround(l.x)), int(std::lround(l.y)))) {
+                d->groundLeft[{l.x, l.y}] = place;
+                d->groundRight[{r.x, r.y}] = place;
+            }
+        });
         result.features = int(known.size());
         step(0.75);
 
@@ -185,8 +260,8 @@ const StereoMatching &StereoMeasurer::setReference(const QString &leftPath, cons
 
         std::vector<Sighting> seen(size_t(d->points.size()));
         std::vector<SpacePoint> places(seen.size());
-        result.secondPass = d->inRight(*right, known, nullptr, seen, places, result.mismatch, result.rounds,
-                                      part(goOn, 0.4, 0.9));
+        d->inRight(*right, known, nullptr, seen, places, result.mismatch, result.rounds,
+                                      part(goOn, 0.4, 0.9), d->surface);
 
         const std::vector<POI2D> queue = d->judged(*right, seen);
         result.noise = Uncertainty2D::noiseStdDev(*d->left);
@@ -214,15 +289,16 @@ const StereoMatching &StereoMeasurer::setReference(const QString &leftPath, cons
                     d->sigma.back() = point.sigma = queue[i].result.sigma;
                 const double sure = point.sigma > 0.f ? point.sigma : 1.0;
                 point.place = d->surface.locate(QPointF(point.left), point.right, sure, sure);
-                result.matched++;
+                result.matched += qsizetype(i) < d->asked;
+                result.secondPass += qsizetype(i) < d->asked && point.secondPass;
             }
             result.points.append(point);
         }
         if (result.matched == 0)
             throw tr("Nothing in the two photographs could be matched.");
         QVector<SpacePoint> found;
-        for (const StereoMatch &point : std::as_const(result.points))
-            found.append(point.place);
+        for (qsizetype i = 0; i < d->asked; i++)
+            found.append(result.points.at(i).place);
         d->axes = specimenAxes(found);
         part(goOn, 0.9, 1.0)(1.0);
     });
@@ -261,7 +337,12 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
         if (d->settings.leaveOutChanged)
             leftRest = d->leaveOut(*left, inLeft, nullptr);
 
-        const std::vector<Known> known = d->depths(leftFeatures, rightFeatures);
+        const bool byGround = d->settings.ground.hasGround();
+        if (byGround)
+            frame.cameras = d->roughly(leftFeatures, rightFeatures);
+        StereoSurface surface = byGround ? StereoSurface(d->calibration, frame.cameras.left, frame.cameras.right)
+                                         : StereoSurface(d->calibration);
+        const std::vector<Known> known = d->depths(leftFeatures, rightFeatures, surface);
         std::vector<Sighting> inRight(inLeft.size());
         for (size_t i = 0; i < inLeft.size(); i++) {
             if (!inLeft[i].found)
@@ -269,16 +350,34 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
                                                                  : inLeft[i].problem;
         }
         std::vector<SpacePoint> places(inLeft.size());
-        d->inRight(*right, known, &inLeft, inRight, places, frame.mismatch, frame.rounds, part(goOn, 0.6, 0.85));
+        d->inRight(*right, known, &inLeft, inRight, places, frame.mismatch, frame.rounds, part(goOn, 0.6, 0.85), surface);
         if (d->settings.leaveOutChanged)
             rightRest = d->leaveOut(*right, inRight, &d->differed);
+        if (byGround) {
+            QVector<GroundSight> ground;
+            for (size_t i = size_t(d->asked); i < inRight.size(); i++) {
+                GroundSight one;
+                one.place = d->reference.points.at(qsizetype(i)).place;
+                if (inRight[i].found) {
+                    one.left = seenAt(inLeft[i].poi);
+                    one.right = seenAt(inRight[i].poi);
+                }
+                ground.append(one);
+            }
+            frame.cameras = findCameras(d->calibration, ground);
+            if (!frame.cameras.problem.isEmpty())
+                throw frame.cameras.problem;
+            surface = StereoSurface(d->calibration, frame.cameras.left, frame.cameras.right);
+            d->locateAll(surface, &inLeft, inRight, places, frame.mismatch);
+        }
         frame.changedPattern = std::max(leftRest.share, rightRest.share);
         const std::vector<POI2D> leftJudged = d->judged(*left, inLeft, &leftRest),
                                  rightJudged = d->judged(*right, inRight, &rightRest);
         const std::vector<MatchPulls> leftPulls = d->pullsIn(*left, inLeft, &leftRest),
                                       rightPulls = d->pullsIn(*right, inRight, &rightRest);
 
-        for (size_t i = 0; i < inLeft.size(); i++) {
+        std::vector<double> camerasAlong, camerasOut;
+        for (size_t i = 0; i < size_t(d->asked); i++) {
             StereoMovement point;
             point.problem = inRight[i].problem;
             point.leftZncc = inLeft[i].poi.result.zncc;
@@ -299,8 +398,8 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
                 if (rightRest.without[i]) {
                     // the only one of the two that moved after its place was found
                     const double l = leftJudged[i].result.sigma, r = rightJudged[i].result.sigma;
-                    const SpacePoint again = l > 0 && r > 0 ? d->surface.locate(point.left, point.right, l, r)
-                                                            : d->surface.locate(point.left, point.right);
+                    const SpacePoint again = l > 0 && r > 0 ? surface.locate(point.left, point.right, l, r)
+                                                            : surface.locate(point.left, point.right);
                     if (again.isMeasured())
                         point.place = again;
                 }
@@ -312,12 +411,18 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
                     point.conditioning = std::max(a, b);
                 point.movement = d->axes.movement(d->reference.points.at(qsizetype(i)).place, point.place);
                 d->movementErrors(point, d->reference.points.at(qsizetype(i)).place, d->rightPulls[i], leftPulls[i],
-                                  rightPulls[i]);
+                                  rightPulls[i], surface);
+                if (byGround)
+                    d->addCameras(point, frame.cameras, camerasAlong, camerasOut);
                 frame.measured++;
             }
             frame.points.append(point);
         }
-        for (size_t i = 0; i < inLeft.size(); i++) {
+        if (byGround && frame.measured > 0) {
+            frame.camerasAlong = middle(camerasAlong);
+            frame.camerasOut = middle(camerasOut);
+        }
+        for (size_t i = 0; i < size_t(d->asked); i++) {
             const auto kept = [i](const WithoutChanged &rest) { return rest.stayed.empty() || !rest.stayed[i]; };
             frame.changedTooMuch += frame.points.at(qsizetype(i)).isMeasured() && !(kept(leftRest) && kept(rightRest));
         }

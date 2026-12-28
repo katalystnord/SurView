@@ -416,7 +416,7 @@ void PatternSearch::strain(StereoFrame &frame, const QVector<SpacePoint> &from, 
 {
     const float none = std::numeric_limits<float>::quiet_NaN();
     std::vector<POI2DS> on;
-    for (qsizetype i = 0; i < points.size(); i++) {
+    for (qsizetype i = 0; i < frame.points.size(); i++) {      // those on still ground come after them
         const StereoMovement &point = frame.points.at(i);
         POI2DS poi(float(points.at(i).x()), float(points.at(i).y()));
         // Not-a-number where nothing was measured, which keeps it out of its
@@ -439,7 +439,7 @@ void PatternSearch::strain(StereoFrame &frame, const QVector<SpacePoint> &from, 
     fit.setValidPixels(ground.get());
     fit.prepare(on);
     fit.compute(on);
-    for (qsizetype i = 0; i < points.size(); i++) {
+    for (qsizetype i = 0; i < frame.points.size(); i++) {
         StereoMovement &point = frame.points[i];
         const StrainVector3D &e = on[size_t(i)].strain;
         if (!point.isMeasured() || !std::isfinite(e.exx) || !std::isfinite(e.eyy) || !std::isfinite(e.exy))

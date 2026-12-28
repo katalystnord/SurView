@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/CamerasMoved.h"
 #include "core/Roi.h"
 #include "core/StereoSurface.h"
 #include "core/StrainFit.h"
@@ -72,6 +73,10 @@ struct StereoMatchSettings
     // (core/SameGround.h), whether or not the cuts are left out of the patches.
     RegionOfInterest region;
 
+    // Ground marked in this one stood still: where it is seen now tells where the cameras stand
+    // now (core/CamerasMoved.h). Without any they are taken to stand where they did.
+    RegionOfInterest ground;
+
     // Of the surface (core/StrainFit.h says what fitting it means). The radius
     // is in the left reference photograph, as in a run with one camera.
     bool strain = true;
@@ -132,6 +137,10 @@ struct StereoFrame
     double mismatch = SpacePoint::kNone;    // px, the middle one, as in StereoMatching
     double changedPattern = 0.0;            // share of the pattern that changed, in the camera that saw more
     int changedPoints = 0, changedTooMuch = 0;
+    // Where the cameras stood, by the still ground; and what that leaves uncertain in a movement,
+    // mm, at the middle point: along the specimen, and out of it. Nothing tried without ground.
+    CamerasMoved cameras;
+    double camerasAlong = 0.0, camerasOut = 0.0;
 };
 
 // Measures a specimen with two cameras: first where it is, then how it moved.

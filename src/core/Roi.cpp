@@ -292,14 +292,7 @@ GroundOverlap groundInsideRegion(const RegionOfInterest &roi)
     // everywhere in one, which is exactly "none of it measured as inside".
     for (int y = area.top(); y <= area.bottom(); y++) {
         for (int x = area.left(); x <= area.right(); x++) {
-            bool ground = false;
-            for (const RegionShape &shape : roi.shapes) {
-                if (shape.isGround() && shapeContains(shape, x, y)) {
-                    ground = true;
-                    break;
-                }
-            }
-            if (!ground)
+            if (!isOnGround(roi, x, y))
                 continue;
             overlap.groundPixels++;
             if (regionContains(roi, x, y))
@@ -309,53 +302,86 @@ GroundOverlap groundInsideRegion(const RegionOfInterest &roi)
     return overlap;
 }
 
+namespace {
+
+// Which subsets lie wholly on the ground. A summed-area table of ground pixels over the ground's
+// own box, so each is four lookups rather than a walk over it.
+class WholeOnGround
+{
+public:
+    WholeOnGround(const RegionOfInterest &roi, QSize image)
+    {
+        for (const RegionShape &shape : roi.shapes) {
+            if (shape.isValid() && shape.isGround())
+                area = area.united(shape.bounds());
+        }
+        area = area.intersected(QRect(QPoint(0, 0), image));
+        if (area.isEmpty())
+            return;
+        m_sum.assign(size_t(area.width() + 1) * size_t(area.height() + 1), 0);
+        for (int y = 0; y < area.height(); y++) {
+            int row = 0;
+            for (int x = 0; x < area.width(); x++) {
+                row += isOnGround(roi, area.left() + x, area.top() + y);
+                at(x + 1, y + 1) = at(x + 1, y) + row;
+            }
+        }
+    }
+
+    bool holds(int x, int y, int radius)
+    {
+        const int side = 2 * radius + 1, x0 = x - radius - area.left(), y0 = y - radius - area.top();
+        if (x0 < 0 || y0 < 0 || x0 + side > area.width() || y0 + side > area.height())
+            return false;
+        return at(x0 + side, y0 + side) - at(x0, y0 + side) - at(x0 + side, y0) + at(x0, y0) == side * side;
+    }
+
+    QRect area;
+
+private:
+    int &at(int x, int y) { return m_sum[size_t(y) * size_t(area.width() + 1) + size_t(x)]; }
+    std::vector<int> m_sum;
+};
+
+} // namespace
+
+bool isOnGround(const RegionOfInterest &roi, int x, int y)
+{
+    return std::any_of(roi.shapes.begin(), roi.shapes.end(),
+                       [x, y](const RegionShape &shape) { return shape.isGround() && shapeContains(shape, x, y); });
+}
+
 int groundSubsetCount(const RegionOfInterest &roi, int subsetRadius, int alignStep,
                       QSize image)
 {
     if (subsetRadius < 0 || alignStep <= 0 || image.isEmpty())
         return 0;
-    QRect area;
-    for (const RegionShape &shape : roi.shapes) {
-        if (shape.isValid() && shape.isGround())
-            area = area.united(shape.bounds());
-    }
-    area = area.intersected(QRect(QPoint(0, 0), image));
-    if (area.isEmpty())
-        return 0;
-
-    // A summed-area table of ground pixels over the ground's own box, so each
-    // lattice position is four lookups rather than a walk over its subset.
-    const int w = area.width(), h = area.height();
-    std::vector<int> sum(size_t(w + 1) * size_t(h + 1), 0);
-    const auto at = [&sum, w](int x, int y) -> int & { return sum[size_t(y) * size_t(w + 1) + size_t(x)]; };
-    for (int y = 0; y < h; y++) {
-        int row = 0;
-        for (int x = 0; x < w; x++) {
-            const int px = area.left() + x, py = area.top() + y;
-            for (const RegionShape &shape : roi.shapes) {
-                if (shape.isGround() && shapeContains(shape, px, py)) {
-                    row++;
-                    break;
-                }
-            }
-            at(x + 1, y + 1) = at(x + 1, y) + row;
-        }
-    }
-
-    const int r = subsetRadius, side = 2 * r + 1;
+    WholeOnGround ground(roi, image);
+    const int r = subsetRadius;
     int count = 0;
-    for (int y = r + 1; y < image.height() - r - 1; y += alignStep) {
-        for (int x = r + 1; x < image.width() - r - 1; x += alignStep) {
-            const int x0 = x - r - area.left(), y0 = y - r - area.top();
-            if (x0 < 0 || y0 < 0 || x0 + side > w || y0 + side > h)
-                continue;
-            const int inside = at(x0 + side, y0 + side) - at(x0, y0 + side)
-                             - at(x0 + side, y0) + at(x0, y0);
-            if (inside == side * side)
-                count++;
+    for (int y = r + 1; y < image.height() - r - 1; y += alignStep)
+        for (int x = r + 1; x < image.width() - r - 1; x += alignStep)
+            count += ground.holds(x, y, r);
+    return count;
+}
+
+QVector<QPoint> groundPlaces(const RegionOfInterest &roi, int subsetRadius, QSize image)
+{
+    QVector<QPoint> places;
+    if (subsetRadius < 1 || image.isEmpty())
+        return places;
+    WholeOnGround ground(roi, image);
+    const int r = subsetRadius, step = std::max(1, r / 4), side = 2 * r + 1;
+    const QRect inside = ground.area.intersected(QRect(QPoint(0, 0), image).adjusted(r + 1, r + 1, -r - 1, -r - 1));
+    for (int y = inside.top(); y <= inside.bottom(); y += step) {
+        for (int x = inside.left(); x <= inside.right(); x += step) {
+            if (ground.holds(x, y, r) && std::none_of(places.rbegin(), places.rend(), [&](const QPoint &other) {
+                    return std::abs(other.x() - x) < side && std::abs(other.y() - y) < side;
+                }))
+                places.append(QPoint(x, y));
         }
     }
-    return count;
+    return places;
 }
 
 int knownLengthEndsInsideRegion(const RegionOfInterest &roi)

@@ -1205,6 +1205,10 @@ shape, and no other picture may have them.
   the calibration's fault, and refusing the points would hide that.
 - ⚑ **Every frame is matched from the left reference photograph, in both
   cameras**, so nothing adds up from frame to frame.
+- **Still ground puts moved cameras back** (`core/CamerasMoved.h`, 2026-12-28): places on it, known in mm
+  from the reference, tell where each camera stands now. ⚑ Only where it stands, never its lens. Knocked
+  3 mm and a degree: 0.014 mm off out of the specimen, 0.007 untouched. What it leaves uncertain is in
+  both figures. ⚑ `groundOf()` gives ground as an ordinary region; hand on the region itself.
 - **Strain is of the surface where the point lies**, x being the specimen's x
   laid down on it, and there is none through the surface. Movements are along
   the specimen's own axes; places are in the left camera's frame.

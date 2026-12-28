@@ -57,7 +57,10 @@ constexpr const char *kMagic = "SurView DIC project";
 // SurView would measure worn places as they are.
 // 13 since 2026-12-28, and only for scans with still ground marked, or measured without what changed in
 // them: an older SurView would leave the scanner's own change, or the changed material, in the strain.
-constexpr int kVersion = 13;
+// 14 since 2026-12-28, and only for two cameras with still ground marked: an older SurView would take
+// them to stand where they were calibrated.
+constexpr int kVersion = 14;
+constexpr int kVersionStillScans = 13;
 constexpr int kVersionLeftOut = 12;
 constexpr int kVersionMark = 11;
 constexpr int kVersionSides = 10;
@@ -377,7 +380,8 @@ QString saveProject(const QString &path, const Project &project)
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
     const VolumeSettings &scans = project.volumes.settings;
-    root[QStringLiteral("version")] = !scans.ground.isEmpty() || (!project.volumes.isEmpty() && scans.leaveOutChanged) ? kVersion
+    root[QStringLiteral("version")] = !project.carried && !oneCamera && project.roi.hasGround() ? kVersion
+        : !scans.ground.isEmpty() || (!project.volumes.isEmpty() && scans.leaveOutChanged) ? kVersionStillScans
         : !project.carried && !project.referencePath.isEmpty() && project.settings.leaveOutChanged
             ? kVersionLeftOut
         : project.volumes.settings.material.rule == VolumeMaterial::Rule::File

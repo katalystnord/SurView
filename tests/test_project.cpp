@@ -240,6 +240,7 @@ class TestProject : public QObject
     Q_OBJECT
 
 private slots:
+    void two_cameras_put_back_by_ground_are_refused_by_an_older_surview();
     void a_project_with_still_ground_in_its_scans_is_refused_by_an_older_surview();
     void everything_a_session_was_comes_back_when_it_is_opened();
     void the_file_says_what_wrote_it();
@@ -698,6 +699,24 @@ void TestProject::a_tilted_camera_is_kept_from_a_surview_that_would_fit_a_simila
              "a SurView that fits only a similarity would open this file");
 }
 
+void TestProject::two_cameras_put_back_by_ground_are_refused_by_an_older_surview()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("two.svproj"));
+    Project project = sampleProject(dir.path());
+    QVERIFY(project.roi.hasGround());
+    const auto version = [&] {
+        QFile file(path);
+        return saveProject(path, project).isEmpty() && file.open(QIODevice::ReadOnly)
+                   ? QJsonDocument::fromJson(file.readAll()).object()[QStringLiteral("version")].toInt() : -1;
+    };
+    QVERIFY(version() < 14);
+    project.calibrationPath = project.referencePath;
+    QCOMPARE(version(), 14);
+    project.roi.shapes.removeIf([](const RegionShape &shape) { return shape.isGround(); });
+    QVERIFY(version() < 14);
+}
+
 void TestProject::a_project_with_still_ground_in_its_scans_is_refused_by_an_older_surview()
 {
     QTemporaryDir dir;
@@ -738,7 +757,9 @@ void TestProject::a_project_from_before_changed_patterns_were_left_out_measures_
     const QString path = dir.filePath(QStringLiteral("worn.svproj"));
     Project project = sampleProject(dir.path());
     project.settings.leaveOutChanged = true;
-    // with two cameras as with one
+    // with two cameras as with one, and no ground, which is newer still
+    const RegionOfInterest region = project.roi;
+    project.roi.shapes.removeIf([](const RegionShape &shape) { return shape.isGround(); });
     project.calibrationPath = dir.filePath(QStringLiteral("pair.json"));
     QVERIFY(saveProject(path, project).isEmpty());
     QFile file(path);
@@ -746,6 +767,7 @@ void TestProject::a_project_from_before_changed_patterns_were_left_out_measures_
     QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
     file.close();
     QCOMPARE(root[QStringLiteral("version")].toInt(), 12);
+    project.roi = region;
     project.otherViews.clear();
     project.calibrationPath.clear();
     QVERIFY(saveProject(path, project).isEmpty());

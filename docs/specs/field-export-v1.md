@@ -408,6 +408,12 @@ report), `specimen_rule` = `gray_values` or `file`, and `specimen_gray_values` (
 `specimen_mark` where only one of its values is the specimen; and the point arrays `in_specimen` (0: outside it, so never tried) and `cube_share`, the part of the point's cube
 that was used.
 
+Where still ground was marked for two cameras, `still_ground_places` is how many places on it were
+used, and `cameras_now` has a row for the left and one for the right camera: a turn (radians, about
+an axis) and a shift (mm), which take a place in the left camera's frame, as it stood on the
+reference, to the camera's own. Without them the cameras are taken to stand where they were
+calibrated.
+
 Where material that changed was looked for, the field value `changed_material` is the share of the
 voxels looked at that changed, and the point array `changed_share` the part of each point's cube
 left out for it.

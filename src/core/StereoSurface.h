@@ -36,11 +36,24 @@ struct SpacePoint
     bool isMeasured() const { return z == z; }
 };
 
+// Where a camera stands: a point p of the frame places are given in is at R(turn) * p + shift of
+// the camera's own. Radians and mm.
+struct CameraPlace
+{
+    double turn[3] = {0, 0, 0}, shift[3] = {0, 0, 0};
+};
+CameraPlace rightPlace(const StereoCalibration &calibration);
+
 class StereoSurface
 {
 public:
     explicit StereoSurface(const StereoCalibration &calibration);
+    // Of cameras that stand elsewhere than they did (core/CamerasMoved.h). Places stay in the frame
+    // of the left camera where it stood first.
+    StereoSurface(const StereoCalibration &calibration, const CameraPlace &left, const CameraPlace &right);
     ~StereoSurface();
+    StereoSurface(StereoSurface &&) noexcept;
+    StereoSurface &operator=(StereoSurface &&) noexcept;
 
     // The place that fits both pictures best, given how sure each match is
     // (px, one standard deviation in x and in y).
@@ -53,6 +66,8 @@ public:
     // Where the right camera sees what the left one has at this pixel, if it
     // lies this deep (1/z, in 1/mm). Not-a-number if it could not see it.
     QPointF across(QPointF left, double inverseDepth) const;
+    // How deep a place lies before the left camera, so said.
+    double inverseDepth(const SpacePoint &place) const;
 
 private:
     struct Private;

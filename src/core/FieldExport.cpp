@@ -510,6 +510,19 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
         state(grid, "camera_calibration", provenance.calibrationPath);
         state(grid, "camera_calibration_sha256", provenance.calibrationSha256);
         state(grid, "two_cameras", twoCameraReport(result).join(QLatin1Char(' ')));
+        if (const CamerasMoved &now = result.twoCameras.cameras; result.twoCameras.byGround() && now.isValid()) {
+            stateInt(grid, "still_ground_places", now.used);
+            vtkNew<vtkDoubleArray> places;
+            places->SetName("cameras_now");
+            places->SetNumberOfComponents(6);
+            for (const CameraPlace *place : {&now.left, &now.right}) {
+                double six[6];
+                std::copy_n(place->turn, 3, six);
+                std::copy_n(place->shift, 3, six + 3);
+                places->InsertNextTuple(six);
+            }
+            grid->GetFieldData()->AddArray(places);
+        }
     }
     if (twoCameras) {
         // Where the axes lie in the reference image's camera's frame: x right, y down, z away.

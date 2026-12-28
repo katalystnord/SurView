@@ -203,6 +203,11 @@ GroundOverlap groundInsideRegion(const RegionOfInterest &roi);
 int groundSubsetCount(const RegionOfInterest &roi, int subsetRadius, int alignStep,
                       QSize image);
 
+// Where still ground is looked for by two cameras (core/CamerasMoved.h): as many subsets as lie
+// wholly on it, none over another, so that each says something of its own.
+QVector<QPoint> groundPlaces(const RegionOfInterest &roi, int subsetRadius, QSize image);
+bool isOnGround(const RegionOfInterest &roi, int x, int y);
+
 // How many ends of the known length (0, 1 or 2) lie inside the region measured.
 // A known length is taken as unchanged, so an end on the specimen hands the
 // specimen's stretch along it to the camera's zoom. 0 with no region drawn.

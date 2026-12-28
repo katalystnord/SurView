@@ -272,6 +272,8 @@ private:
     // Whether targets are from another session; never so with two cameras,
     // whose switch for it is greyed.
     bool acrossSessions() const;
+    // Whether ground that stood still has a use: between sessions, and for two cameras.
+    bool groundHasAUse() const { return acrossSessions() || twoCameras(); }
     TwoCameraPlan twoCameraPlan() const;
     // The right camera's part of the project list, the panel's note and which
     // controls a run with two cameras does not use.

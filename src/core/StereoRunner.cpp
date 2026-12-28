@@ -37,6 +37,7 @@ void StereoRunner::run()
 
     StereoMatchSettings settings;
     CorrelationResult base = spaceBase(m_settings, m_roi, grid, settings);
+    settings.ground = m_roi;
     const QVector<QPoint> points = pointsOf(grid);
 
     QElapsedTimer clock;

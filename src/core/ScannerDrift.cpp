@@ -26,6 +26,15 @@ constexpr double kMostOff = 0.4;
 
 using Places = Eigen::Matrix<double, 3, Eigen::Dynamic>;
 
+// Eigen's own way of saying this has another name from version 5 on.
+Places columns(const Places &of, const std::vector<Eigen::Index> &which)
+{
+    Places some(3, Eigen::Index(which.size()));
+    for (size_t k = 0; k < which.size(); k++)
+        some.col(Eigen::Index(k)) = of.col(which[k]);
+    return some;
+}
+
 } // namespace
 
 void ScannerDrift::takeOut(POI3D &poi) const
@@ -74,7 +83,7 @@ ScannerDrift findDrift(const std::vector<POI3D> &ground, const std::array<double
     struct Fit { Eigen::Matrix3d m = Eigen::Matrix3d::Identity(), turn = m; Eigen::Vector3d t = Eigen::Vector3d::Zero(); double scale = 1, spread = 0; };
     // Not where the points lie along one line, or at one place.
     const auto fitTo = [&](const std::vector<Eigen::Index> &which) -> std::optional<Fit> {
-        const Places a = from(Eigen::all, which), b = to(Eigen::all, which);
+        const Places a = columns(from, which), b = columns(to, which);
         const Eigen::Vector3d middleA = a.rowwise().mean(), middleB = b.rowwise().mean();
         const Places ca = a.colwise() - middleA, cb = b.colwise() - middleB;
         const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> shape(ca * ca.transpose());
@@ -143,7 +152,7 @@ ScannerDrift findDrift(const std::vector<POI3D> &ground, const std::array<double
     const double spread = best->spread;
     drift.scale = best->scale;
     drift.turnDegrees = std::acos(std::clamp((best->turn.trace() - 1) / 2, -1.0, 1.0)) * 180 / M_PI;
-    const Places left = ((m * from).colwise() + t - to)(Eigen::all, kept);
+    const Places left = columns((m * from).colwise() + t - to, kept);
     drift.off = std::sqrt(left.squaredNorm() / double(std::max<size_t>(1, kept.size())));
     if (drift.off > kMostOff) {
         drift.trouble = QObject::tr("The still ground did not move as one: its points are %1 voxels off any one shift, turn and "

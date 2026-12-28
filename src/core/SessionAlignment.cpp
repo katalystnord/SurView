@@ -380,7 +380,8 @@ QString knownLengthInsideNote()
 QString markGroundUnavailableNote()
 {
     return tr("Ground is what a target from a separate session is aligned on. Turn "
-              "on \"%1\" in the Reference section of the Analysis panel to mark it.")
+              "on \"%1\" in the Reference section of the Analysis panel to mark it. "
+              "Two cameras are put back by it if they were moved.")
         .arg(separateSessionsLabel());
 }
 

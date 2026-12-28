@@ -79,7 +79,7 @@ times. Turned by more than about ten degrees a subset gains less.
 - **At the edge of a large changed patch** a point asks a better neighbor how it moves and what is usual
   there: 0.43 px became 0.07.
 - **A changed pattern is left out with two cameras too.** One speckle in twenty gone: along the surface
-  0.021 and 0.020 mm off became 0.007 and 0.002, what an untouched pattern gives. Not yet for scans.
+  0.021 and 0.020 mm off became 0.007 and 0.002, what an untouched pattern gives.
 - The simplex search has 1,000 steps by default, not 200: 54 of 54 points settle, not 27.
 
 ### Openings found in the literature (2026-12-28), ranked
@@ -87,8 +87,11 @@ times. Turned by more than about ten degrees a subset gains less.
 1. **Each side of a crack for itself: done, 2026-12-28.** Subsets and strain use only what is connected
    to the point. At a crack 1 px open 0.23 to 0.56 px became 0.0005; a strain of 0.05 to 0.06 where
    there was none became 0.004, its noise. Open: a crack is drawn by hand.
-2. Stationary ground inside a CT scan, for the scanner's own shift, turn and scale.
-3. A pair of cameras that was knocked, put right from the speckle and a known length or still marks.
+2. **Stationary ground inside a CT scan: done, 2026-12-28.**
+3. **A pair of cameras that was knocked: done, 2026-12-28**, by ground that stood still. Both moved about
+   3 mm and a degree: 0.005 mm off along the specimen, 0.014 out of it; untouched 0.003 and 0.007. Over six ways of
+   being knocked the error was 1.0 and 1.5 times what is stated. Open: without
+   any ground, from the speckle alone.
 4. Several photographs from each visit, their measured fields combined.
 5. The strain radius chosen point by point.
 6. Movement between two scans told from single radiographs. Large.

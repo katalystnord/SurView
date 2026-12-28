@@ -303,6 +303,47 @@ private slots:
         QVERIFY(text.contains("subset radius") || text.contains("ICGN"));
     }
 
+    // ⚑ The same photographs, with the plate's ends marked as standing still: now it was the cameras
+    // that came nearer, and the middle of it has not moved.
+    void with_ground_marked_the_cameras_moved_and_not_the_specimen()
+    {
+        MainWindow window;
+        window.resize(1500, 1000);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(!action(&window, "Mark Ground")->isEnabled());
+        fill(window);
+        QVERIFY(action(&window, "Mark Ground")->isEnabled());
+        RegionOfInterest region = window.roi();
+        region.shapes[0].points = {{330, 150}, {470, 480}};
+        for (const QRect &at : {QRect(120, 60, 170, 520), QRect(510, 60, 170, 520)}) {
+            RegionShape ground;
+            ground.kind = RegionShape::Rectangle;
+            ground.role = RegionShape::Ground;
+            ground.points = {at.topLeft(), at.bottomRight()};
+            region.shapes.append(ground);
+        }
+        QVERIFY(QMetaObject::invokeMethod(&window, "onRoiDrawn", Q_ARG(RegionOfInterest, region)));
+        QVERIFY(projectRows(&window).filter("not used").isEmpty());
+        QVERIFY(projectRows(&window).filter("Ground unused").isEmpty());
+        QVERIFY(projectRows(&window).filter("Ground fits").isEmpty());
+        QAction *run = action(&window, "Run Correlation");
+        run->trigger();
+        QVERIFY(QTest::qWaitFor([&] { return run->isEnabled() && window.measuredFrames() == 2; }, 120000));
+        const CorrelationResult &result = window.lastResult();
+        QCOMPARE(result.converged, result.total());
+        for (const CorrelationPoint &point : result.points)
+            QVERIFY2(point.space.movement() < 0.06, qPrintable(QString::number(point.space.movement())));
+        QVERIFY(std::fabs(result.twoCameras.cameras.leftBy - 4) < 0.1);
+        QVERIFY(logText(&window).contains("Where the cameras stood was found by the still ground"));
+
+        const QString table = m_dir.filePath("ground.csv");
+        QVERIFY(window.exportFieldCsvTo(table));
+        QFile file(m_dir.filePath("ground_0002.csv"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.readAll().contains("by the still ground"));
+    }
+
     void the_surface_can_be_turned_and_is_not_drawn_mirrored()
     {
         MainWindow window;

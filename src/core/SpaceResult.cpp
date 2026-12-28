@@ -63,6 +63,9 @@ CorrelationResult spaceResult(const CorrelationResult &base, const PoiGrid &grid
 {
     CorrelationResult result = base;
     result.twoCameras.mismatch = std::isfinite(seen.mismatch) ? seen.mismatch : 0.0;
+    result.twoCameras.cameras = seen.cameras;
+    result.twoCameras.camerasAlong = seen.camerasAlong;
+    result.twoCameras.camerasOut = seen.camerasOut;
     result.changedPattern = seen.changedPattern;
     result.changedPoints = seen.changedPoints;
     result.changedTooMuch = seen.changedTooMuch;

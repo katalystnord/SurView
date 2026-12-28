@@ -37,11 +37,14 @@ add_library(surview_core STATIC
     core/OneCamera.h
     core/PatternSearch.cpp
     core/PatternSearch.h
+    core/CamerasMoved.cpp
     core/StereoSurface.cpp
     core/ViewNetwork.cpp
     core/ViewNetwork.h
     core/TwoCameras.cpp
     core/TwoCameras.h
+    core/CamerasMoved.h
+    core/PhotoCamera.h
     core/StereoSurface.h
     core/StereoCalibration.h
     core/CalibrationFile.cpp
