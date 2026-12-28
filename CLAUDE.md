@@ -434,7 +434,11 @@ report remarks on. Banked errors add over re-anchors.
 - **Where the pattern changed is left out** (`core/ChangedPattern.h`, 2026-12-28), one camera or two fixed ones: found by laying
   the target back over the reference, and the subsets that reach it solved again without it. ⚑ Whether a
   second answer is better cannot be told by the correlation, which always rises when pixels are left out.
-  `tools/measure/surview_creep.cpp` is a creep test of half a year with a known answer.
+  `tools/measure/surview_creep.cpp` is a creep test of half a year with a known answer, `surview_creep_two.cpp` with
+  two cameras.
+- ⚑ **A point is not given up before that** (two cameras, `GivenUp`): one that matched too poorly or never settled
+  is tried again without what changed, by the word of its nearest found neighbor and never its own, since
+  whatever is left always matches.
 - **Strain has one too** (`core/StrainError.h`), for photographs, two cameras and scans. ⚑ Points
   whose subsets overlap err together; taken as separate, strain looks several times too sure.
 - ⚑ **Two cameras' errors are not separate either**: a worn pattern pulls both the same way,

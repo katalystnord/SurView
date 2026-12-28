@@ -32,7 +32,25 @@ places left out (on by default, one camera):
 | strain of single points | 3670 microstrain | 365 |
 | average strain | 204 microstrain | 46 |
 
-Next: the same with two cameras and in scans. Not simulated: a pattern that fades or yellows evenly.
+**With two cameras** (`surview_creep_two OUTDIR`), the strip in front of a still wall. Average strain within 25 microstrain
+of the truth with nothing wrong, other light or another focus blur, or paint faded to a third of its contrast; within 35
+with both cameras knocked at every visit. Found by it and mended: a point was given up for matching too poorly before what had
+worn off was left out of it.
+
+| last day, a tenth of the speckles lost | before | after |
+|---|---|---|
+| points found | 64 % | 99.8 % |
+| the same with everything else wrong as well, day 120 | 59 % | 90 % |
+
+Open, from the same photographs:
+
+- **Stains with soft edges** (half the light gone, patches some millimeters across): points 460 microstrain off, 930 stated.
+  Not seen as a change, because light is evened out over a whole subset only.
+- **Lenses focused anew**, 0.2 per cent of the focal length: the average strain up to 160 microstrain off, and nothing
+  says so. Still ground at more than one distance could tell.
+- With wear, fading, stains, blur and knocks together nearly every point is lost from day 150.
+
+Next: the same in scans.
 
 ## Restructuring the engine: done, but for the graphics card (2026-12-26)
 

@@ -236,3 +236,5 @@ add_executable(surview_measure_volume ${CMAKE_SOURCE_DIR}/tools/measure/surview_
 target_link_libraries(surview_measure_volume PRIVATE surview_core)
 add_executable(surview_creep ${CMAKE_SOURCE_DIR}/tools/measure/surview_creep.cpp)
 target_link_libraries(surview_creep PRIVATE surview_core ${OpenCV_LIBS})
+add_executable(surview_creep_two ${CMAKE_SOURCE_DIR}/tools/measure/surview_creep_two.cpp)
+target_link_libraries(surview_creep_two PRIVATE surview_core ${OpenCV_LIBS})

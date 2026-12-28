@@ -44,6 +44,20 @@ struct ChangedPixels
 // `poi` as it would move if it went with `other`, which lies beside it.
 opencorr::POI2D movedWith(const opencorr::POI2D &poi, const opencorr::POI2D &other);
 
+// Points that matched too poorly to be believed, or never settled, where that may be for what came off.
+//
+// ⚑ What is left of a subset without all that differs always matches well, so such a point is
+// never asked itself: the nearest one that was found says what changed and where to begin, and an
+// answer that is not where that one says is no answer. Where the pattern is another one altogether,
+// too little is left, and the point stays lost.
+struct GivenUp
+{
+    std::vector<char> points;       // for each of them all; cleared for those found after all
+    float least = 0.f;              // the correlation asked of them
+};
+// How far from where its neighbor says, px.
+inline constexpr float kNearNeighbor = 1.f;
+
 // How many times more of its pattern a point must miss than its neighbor for that.
 inline constexpr float kFarBetter = 3.f;
 
@@ -57,7 +71,7 @@ inline constexpr int kChangedRounds = 4;
 
 ChangedPixels changedPixels(const Eigen::MatrixXf &reference, opencorr::QuinticBspline &target,
                             const std::vector<opencorr::POI2D> &points, int radius, int shapeOrder,
-                            const opencorr::ValidPixelMask2D *valid, int threads);
+                            const opencorr::ValidPixelMask2D *valid, int threads, const std::vector<char> *givenUp = nullptr);
 
 // Every point measured again without what changed.
 struct WithoutChanged
@@ -80,4 +94,5 @@ struct WithoutChanged
 WithoutChanged leaveOutChanged(const opencorr::Image2D &reference, opencorr::Image2D &target, std::vector<opencorr::POI2D> &queue,
                                int radius, int shapeOrder, const opencorr::ValidPixelMask2D *cuts, const ChangedPixels *before,
                                int threads,
-                               const std::function<bool(const opencorr::ValidPixelMask2D &, std::vector<opencorr::POI2D> &)> &solve);
+                               const std::function<bool(const opencorr::ValidPixelMask2D &, std::vector<opencorr::POI2D> &)> &solve,
+                               GivenUp *givenUp = nullptr);

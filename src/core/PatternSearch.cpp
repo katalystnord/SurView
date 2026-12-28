@@ -358,6 +358,15 @@ std::vector<POI2D> PatternSearch::queueOf(const std::vector<Sighting> &seen) con
 WithoutChanged PatternSearch::leaveOut(Image2D &target, std::vector<Sighting> &seen, const ChangedPixels *before)
 {
     std::vector<POI2D> queue = queueOf(seen);
+    GivenUp poor{std::vector<char>(seen.size(), 0), float(settings.leastCorrelation)};
+    for (size_t i = 0; i < seen.size(); i++) {
+        const float zncc = seen[i].poi.result.zncc;
+        // Below zero it never settled, for the same reason; at zero it was not looked for.
+        if (!seen[i].found && zncc != 0.f && zncc < poor.least) {
+            poor.points[i] = 1;
+            queue[i].result.zncc = std::max(zncc, 1e-6f);
+        }
+    }
     solver->setImages(*left, target);
     solver->prepareTar();
     const float share = float(settings.minValidShare);
@@ -366,11 +375,16 @@ WithoutChanged PatternSearch::leaveOut(Image2D &target, std::vector<Sighting> &s
         solver->setValidPixels(&kept, share);
         solver->compute(again);
         return true;
-    });
+    }, &poor);
     solver->setValidPixels(mask.get(), share);
     for (size_t i = 0; i < seen.size(); i++) {
-        if (rest.without[i])
-            seen[i].poi = queue[i];
+        if (!rest.without[i])
+            continue;
+        seen[i].poi = queue[i];
+        if (!seen[i].found) {
+            seen[i].found = seen[i].secondPass = true;
+            seen[i].problem.clear();
+        }
     }
     return rest;
 }

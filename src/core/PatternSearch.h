@@ -83,7 +83,8 @@ Step part(const std::function<bool(double)> &goOn, double from, double to);
 class PatternSearch
 {
 public:
-    // Measures again what `seen` found, without where the pattern changed (core/ChangedPattern.h).
+    // Measures again what `seen` found, without where the pattern changed (core/ChangedPattern.h),
+    // and what it gave up for matching too poorly or not settling.
     WithoutChanged leaveOut(opencorr::Image2D &target, std::vector<Sighting> &seen, const ChangedPixels *before);
     std::vector<opencorr::POI2D> queueOf(const std::vector<Sighting> &seen) const;
 

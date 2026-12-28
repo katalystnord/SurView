@@ -1410,7 +1410,14 @@ part3_body = """
     looks changed.
   </p>
   <p>
-    It has limits too. It does not see out-of-plane motion or a lens that bends the
+    With two cameras, a point whose subset changed so much that it could not be matched at all is
+    tried again too, beginning from the nearest point that was. In a simulated creep test with two
+    cameras and a tenth of the speckles lost, 99.8 per cent of the points were measured on the last
+    day; without this it was 64.
+  </p>
+  <p>
+    It has limits too. A stain with soft edges is not seen as a change, though it pulls at the points
+    it darkens; the expected error does see it, and rises with it. It does not see out-of-plane motion or a lens that bends the
     picture, because those move the pattern without changing it. And where a single speckle is nearly
     as large as the subset, it comes out too small, by up to a half in our trials.
   </p>
@@ -2855,7 +2862,9 @@ part5_body = """
     the movement was within 0.005 mm along the specimen and 0.014 mm out of it.
     The report says how far each camera had moved, and how uncertain that
     leaves the movement. The lenses must stay as they were calibrated: after a
-    change of focus or aperture, calibrate again.
+    change of focus or aperture, calibrate again. Still ground does not make up for it: in a
+    simulated creep test, lenses focused anew by up to 0.2 per cent of their focal length left the
+    average strain up to 0.00016 off, and nothing on the screen could say so.
   </p>
 
   <h2>What works differently</h2>

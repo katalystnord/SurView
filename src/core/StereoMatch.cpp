@@ -368,8 +368,10 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
             if (!frame.cameras.problem.isEmpty())
                 throw frame.cameras.problem;
             surface = StereoSurface(d->calibration, frame.cameras.left, frame.cameras.right);
-            d->locateAll(surface, &inLeft, inRight, places, frame.mismatch);
         }
+        // by where the cameras stand, and those found only without what changed
+        if (byGround || d->settings.leaveOutChanged)
+            d->locateAll(surface, &inLeft, inRight, places, frame.mismatch);
         frame.changedPattern = std::max(leftRest.share, rightRest.share);
         const std::vector<POI2D> leftJudged = d->judged(*left, inLeft, &leftRest),
                                  rightJudged = d->judged(*right, inRight, &rightRest);

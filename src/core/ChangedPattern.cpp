@@ -37,15 +37,17 @@ namespace {
 
 // For each point the nearest one that correlates far better, within twice a subset's radius:
 // at the edge of a painted patch the one beside it may be astray as well.
-std::vector<int> betterBeside(const std::vector<POI2D> &points, int radius, int width, int height)
+// For one given up any that was not will do.
+std::vector<int> betterBeside(const std::vector<POI2D> &points, int radius, int width, int height, const std::vector<char> *givenUp)
 {
+    const auto lost = [&](size_t i) { return givenUp && (*givenUp)[i]; };
     const int side = std::max(1, radius), across = width / side + 1, down = height / side + 1;
     std::vector<std::vector<int>> cell(size_t(across) * size_t(down));
     const auto cellOf = [&](const POI2D &p) {
         return std::pair<int, int>(std::clamp(int(p.x) / side, 0, across - 1), std::clamp(int(p.y) / side, 0, down - 1));
     };
     for (size_t i = 0; i < points.size(); i++) {
-        if (points[i].result.zncc > 0.f) {
+        if (points[i].result.zncc > 0.f && !lost(i)) {
             const auto [a, b] = cellOf(points[i]);
             cell[size_t(b) * size_t(across) + size_t(a)].push_back(int(i));
         }
@@ -56,7 +58,7 @@ std::vector<int> betterBeside(const std::vector<POI2D> &points, int radius, int 
         if (!(poi.result.zncc > 0.f))
             continue;
         const auto [a, b] = cellOf(poi);
-        const float limit = (1.f - poi.result.zncc) / kFarBetter;
+        const float limit = lost(i) ? 2.f : (1.f - poi.result.zncc) / kFarBetter;
         double nearest = 2.0 * radius;
         for (int y = std::max(0, b - 2); y <= std::min(down - 1, b + 2); y++)
             for (int x = std::max(0, a - 2); x <= std::min(across - 1, a + 2); x++)
@@ -75,14 +77,17 @@ std::vector<int> betterBeside(const std::vector<POI2D> &points, int radius, int 
 } // namespace
 
 ChangedPixels changedPixels(const Eigen::MatrixXf &reference, QuinticBspline &target, const std::vector<POI2D> &points, int radius,
-                            int shapeOrder, const ValidPixelMask2D *valid, int threads)
+                            int shapeOrder, const ValidPixelMask2D *valid, int threads, const std::vector<char> *givenUp)
 {
     const int width = int(reference.cols()), height = int(reference.rows()), n = 2 * radius + 1;
+    ChangedPixels found;
+    found.judgedBy = betterBeside(points, radius, width, height, givenUp);
+    const auto silent = [&](size_t i) { return !(points[i].result.zncc > 0.f) || (givenUp && (*givenUp)[i] && found.judgedBy[i] < 0); };
     // Every pixel is judged by the nearest point that was measured, whose movement holds there best.
     Eigen::ArrayXXi owner = Eigen::ArrayXXi::Constant(height, width, -1), distance = Eigen::ArrayXXi::Constant(height, width, 1 << 30);
     for (size_t i = 0; i < points.size(); i++) {
         const POI2D &poi = points[i];
-        if (!(poi.result.zncc > 0.f))
+        if (silent(i))
             continue;
         const int cx = int(poi.x), cy = int(poi.y);
         for (int y = std::max(1, cy - radius); y <= std::min(height - 2, cy + radius); y++)
@@ -94,10 +99,8 @@ ChangedPixels changedPixels(const Eigen::MatrixXf &reference, QuinticBspline &ta
                 }
             }
     }
-    ChangedPixels found;
     found.at.setZero(height, width);
     found.judged = int((owner >= 0).count());
-    found.judgedBy = betterBeside(points, radius, width, height);
 
     // The target laid back over one subset, by a movement not always the point's own.
     struct Laid { Eigen::ArrayXXd was, is, counts; };
@@ -152,7 +155,7 @@ ChangedPixels changedPixels(const Eigen::MatrixXf &reference, QuinticBspline &ta
 #pragma omp parallel for num_threads(threads) schedule(dynamic, 16)
     for (int i = 0; i < int(points.size()); i++) {
         const POI2D &poi = points[size_t(i)];
-        if (!(poi.result.zncc > 0.f))
+        if (silent(size_t(i)))
             continue;
         const Laid laid = laidBack(poi, poi.deformation);
         // by the pixels that count so far
@@ -239,8 +242,9 @@ WithoutChanged::~WithoutChanged() = default;
 
 WithoutChanged leaveOutChanged(const Image2D &reference, Image2D &target, std::vector<POI2D> &queue, int radius, int shapeOrder,
                                const ValidPixelMask2D *cuts, const ChangedPixels *already, int threads,
-                               const std::function<bool(const ValidPixelMask2D &, std::vector<POI2D> &)> &solve)
+                               const std::function<bool(const ValidPixelMask2D &, std::vector<POI2D> &)> &solve, GivenUp *givenUp)
 {
+    const auto lost = [&](size_t i) { return givenUp && givenUp->points[i]; };
     WithoutChanged result;
     result.without.assign(queue.size(), 0);
     QuinticBspline moved(target);
@@ -250,7 +254,8 @@ WithoutChanged leaveOutChanged(const Image2D &reference, Image2D &target, std::v
     // The new answers lie better and show more of it, hence the rounds.
     for (int round = 0; round < kChangedRounds; round++) {
         ChangedPixels found = changedPixels(reference.eg_mat, moved, queue, radius, shapeOrder,
-                                            result.kept ? result.kept.get() : cuts, threads);
+                                            result.kept ? result.kept.get() : cuts, threads,
+                                            givenUp ? &givenUp->points : nullptr);
         if (already) {
             found.at = (found.at != 0 && already->at == 0).cast<uint8_t>();
             found.changed = int(found.at.cast<int>().sum());
@@ -271,15 +276,24 @@ WithoutChanged leaveOutChanged(const Image2D &reference, Image2D &target, std::v
             if (result.kept->validCount(x, y, radius, radius) == (cuts ? cuts->validCount(x, y, radius, radius) : whole))
                 continue;
             const int by = found.judgedBy[size_t(i)];
+            if (by < 0 && lost(size_t(i)))
+                continue;
             which.push_back(i);
             again.push_back(by < 0 ? poi : movedWith(poi, queue[size_t(by)]));
         }
+        const std::vector<POI2D> begun = again;
         if (!solve(*result.kept, again))
             break;
         result.stayed.assign(queue.size(), 0);
         for (size_t k = 0; k < which.size(); k++) {
             // With too little left, or no answer, the point keeps the one it had.
             const size_t i = size_t(which[k]);
+            if (lost(i)) {
+                const DeformationVector2D &is = again[k].deformation, &said = begun[k].deformation;
+                if (!(again[k].result.zncc >= givenUp->least) || std::hypot(is.u - said.u, is.v - said.v) > kNearNeighbor)
+                    continue;
+                givenUp->points[i] = 0;
+            }
             result.without[i] = again[k].result.zncc > 0.f;
             if (result.without[i])
                 queue[i] = again[k];

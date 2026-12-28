@@ -13,6 +13,9 @@
 // only the stated error does (1 per cent apart), nor here at all for one camera carried around, whose
 // region takes the same way.
 // Without a worn pattern, 2026-12-28: red before there was such a thing for two cameras.
+// A worn point asked again before it is given up, 2026-12-28: red before it was. Caught as well: such a point
+// asked itself, or by a neighbor given up too, or by none; its answer taken anywhere or at any correlation;
+// those that never settled forgotten; one found late without a place.
 // Not caught: the first guess in the right photograph without the left one's
 // stretch, which the solver makes good; and either guard that keeps unmeasured
 // points out of the strain, because their movement is not-a-number already.
@@ -292,7 +295,7 @@ private slots:
                 .arg(frames[1].changedPattern).arg(frames[1].changedPoints).arg(frames[1].changedTooMuch).toUtf8();
             qInfo() << said.constData() << seconds[0] << seconds[1] << "s";
             // where the left photograph's answer lies better, the right one may keep a point more or less
-            QVERIFY2(std::abs(frames[1].measured - frames[0].measured) < 0.01 * frames[0].measured,
+            QVERIFY2(frames[1].measured >= 0.99 * frames[0].measured,
                      qPrintable(QStringLiteral("%1 %2").arg(frames[0].measured).arg(frames[1].measured)));
             if (worn > 0) {
                 // toward the cameras a worn pattern hardly pulls, so there is little to win
@@ -310,6 +313,53 @@ private slots:
     }
 
     // Torn by a quarter of a millimeter and strained nowhere.
+    // A point was given up for matching too poorly before anything was left out of it, so
+    // those that needed it most were lost: a third, with a tenth of the paint gone.
+    void a_point_is_not_given_up_for_paint_that_can_be_left_out()
+    {
+        Surface after = kFlat;
+        after.middle += cv::Vec3d(0.6, -0.4, 0.5);
+        after.stretchY = 0.004;
+        const Pair a = take("flat", kFlat);
+        for (bool patch : {false, true}) {
+            m_drawing = pattern(11, 0.10);
+            const cv::Rect other(m_drawing.cols / 2 - 200, m_drawing.rows / 2 - 200, 400, 400);
+            if (patch)
+                pattern(77)(other).copyTo(m_drawing(other));
+            const Pair b = take(patch ? "patched" : "worn10", after);
+            m_drawing = pattern();
+            StereoMatchSettings settings = wide();
+            settings.leaveOutChanged = true;
+            StereoMeasurer measurer(m_rig.c, grid(60, 20), settings);
+            QVERIFY(measurer.setReference(a.left, a.right).problem.isEmpty());
+            const StereoFrame frame = measurer.measure(b.left, b.right);
+            QVERIFY2(frame.problem.isEmpty(), qPrintable(frame.problem));
+            double rms[3], stated[3], worst = 0, times = 0;
+            const int n = movementError(measurer, frame, kFlat, after, rms, stated);
+            int inside = 0;
+            for (int i = 0; i < frame.points.size(); i++) {
+                const StereoMovement &p = frame.points.at(i);
+                cv::Vec3d from, to;
+                if (!p.isMeasured() || !m_rig.moved(measurer.reference().points.at(i).left, kFlat, after, from, to))
+                    continue;
+                const double x = std::fabs(p.movement.x - (to - from).dot(along(measurer.axes().x))),
+                             y = std::fabs(p.movement.y - (to - from).dot(along(measurer.axes().y)));
+                worst = std::max({worst, x, y});
+                // far off only where it says so itself
+                if (std::max(x, y) > 0.02)
+                    times = std::max({times, x / std::sqrt(p.errors[0]), y / std::sqrt(p.errors[3])});
+                inside += std::fabs(from[0]) < 4 && std::fabs(from[1]) < 4;
+            }
+            const QByteArray said = QStringLiteral("patch %1: %2 of %3 measured, %4 in it, worst %5 mm, rms %6 %7 %8, at most %9 times what is stated")
+                .arg(patch).arg(n).arg(frame.points.size()).arg(inside).arg(worst).arg(rms[0]).arg(rms[1]).arg(rms[2]).arg(times).toUtf8();
+            qInfo() << said.constData();
+            QVERIFY2(patch || n > frame.points.size() * 97 / 100, said);
+            // ⚑ And nothing is found where another pattern was painted over it.
+            QVERIFY2(!patch || (inside == 0 && n > frame.points.size() * 9 / 10), said);
+            QVERIFY2(times < 3 && worst < 0.1 && rms[0] < 0.006 && rms[1] < 0.006 && rms[2] < 0.02, said);
+        }
+    }
+
     void each_side_of_a_crack_has_its_own_strain()
     {
         Surface after = kFlat;
