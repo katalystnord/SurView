@@ -23,6 +23,7 @@
 #include "core/Defaults.h"
 #include "core/FrameTime.h"
 #include "core/TwoCameras.h"
+#include "core/Visits.h"
 #include "gui/CollapsibleSection.h"
 #include "gui/ImageViewport.h"
 #include "gui/MainWindow.h"
@@ -48,6 +49,7 @@
 #include <QTreeWidget>
 #include <QtTest>
 
+#include <QVTKOpenGLNativeWidget.h>
 #include <vtkCamera.h>
 #include <vtkRenderer.h>
 
@@ -344,6 +346,30 @@ private slots:
         QVERIFY(file.readAll().contains("by the still ground"));
     }
 
+    void photographs_of_one_visit_are_combined_with_their_partners()
+    {
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        fill(window);
+        for (QLabel *label : window.findChildren<QLabel *>())
+            if (label->text().remove('&') == photographsPerVisitLabel())
+                qobject_cast<QSpinBox *>(label->buddy())->setValue(2);
+        QAction *run = action(&window, "Run Correlation");
+        run->trigger();
+        // the reference with 1, 2 mm nearer, and then 2 alone, 4 mm
+        QVERIFY(QTest::qWaitFor([&] { return run->isEnabled() && window.measuredFrames() == 1; }, 120000));
+        for (const CorrelationPoint &point : window.lastResult().points)
+            QVERIFY(std::fabs(point.space.movement() - 3) < 0.1);
+        const QString table = m_dir.filePath("visit.csv");
+        QVERIFY(window.exportFieldCsvTo(table));
+        QFile file(table);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(file.readAll());
+        QVERIFY(text.contains("right photograph of this visit: " + m_right.at(2)));
+        QVERIFY(text.contains("right photograph of the reference visit: " + m_right.at(1)));
+    }
+
     void the_surface_can_be_turned_and_is_not_drawn_mirrored()
     {
         MainWindow window;
@@ -398,6 +424,69 @@ private slots:
                 box->setCurrentIndex(height);
         }
         QCOMPARE(surface->channel(), FieldChannel::Height);
+    }
+
+    // Of a specimen as deep as it is wide. ⚑ In a small window: letters keep their size, and in a large
+    // one they have room anyway, so there this passes without the fix. NEGATIVE CHECK (2026-12-28): the view
+    // fitted to the surface alone, red.
+    void the_names_of_the_axes_have_room_however_a_column_is_looked_at()
+    {
+        QVector<SurfaceWindow::Side> sides;
+        for (int half = 0; half < 2; half++) {
+            CorrelationResult result;
+            result.twoCameras.used = true;
+            result.gridColumns = 11;
+            result.gridRows = 19;
+            result.step = 10;
+            for (int row = 0; row < 19; row++) {
+                for (int column = 0; column < 11; column++) {
+                    CorrelationPoint point;
+                    point.x = 100 + 10 * column;
+                    point.y = 100 + 10 * row;
+                    point.converged = true;
+                    point.gridIndex = 11 * row + column;
+                    const double turn = CV_PI * (half + row / 18.0);
+                    point.space.located = point.space.measured = true;
+                    point.space.x = 5 * column - 25;
+                    point.space.y = 25 * std::cos(turn);
+                    point.space.z = 25 * std::sin(turn);
+                    point.space.dx = 0.01 * column;
+                    result.points.append(point);
+                }
+            }
+            result.converged = int(result.points.size());
+            sides.append({result, QStringLiteral(SURVIEW_TEST_FIXTURES "/shift_reference.tif")});
+        }
+        SurfaceWindow window;
+        window.resize(760, 560);
+        window.showFrame(sides, FieldChannel::MovementX, "a column");
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QCOMPARE(window.shape(1).quads.size(), 180);
+
+        const auto cutOff = [&] {
+            const QImage picture = window.findChild<QVTKOpenGLNativeWidget *>()->grab().toImage();
+            const QRgb ground = picture.pixel(0, 0);
+            int reached = 0;
+            for (int x = 0; x < picture.width(); x++)
+                for (int y : {0, 1, picture.height() - 2, picture.height() - 1})
+                    reached += picture.pixel(x, y) != ground;
+            for (int y = 0; y < picture.height(); y++)
+                for (int x : {0, 1, picture.width() - 2, picture.width() - 1})
+                    reached += picture.pixel(x, y) != ground;
+            return reached;
+        };
+        QTest::qWait(300);
+        QStringList cut;
+        if (const int n = cutOff())
+            cut << QString("as it opens: %1").arg(n);
+        for (const char *from : {"Front", "Side", "Top"}) {
+            showing<QPushButton>(&window, from)->click();
+            QTest::qWait(200);
+            if (const int n = cutOff())
+                cut << QString("%1: %2").arg(from).arg(n);
+        }
+        QVERIFY2(cut.isEmpty(), qPrintable(cut.join(", ")));
     }
 
     // One frame, so the list of maps is the one the bar was built with.

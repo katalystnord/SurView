@@ -322,10 +322,19 @@ void SurfaceWindow::redraw()
         // A little to one side: from straight ahead, any surface looks flat.
         m_renderer->GetActiveCamera()->Azimuth(-30.0);
         m_renderer->GetActiveCamera()->Elevation(20.0);
-        m_renderer->ResetCamera();
+        fit();
     }
     m_renderer->ResetCameraClippingRange();
     m_view->renderWindow()->Render();
+}
+
+// ⚑ ResetCamera() fits the surface and its axes, but not the numbers and names, which stand outside
+// them, keep their size on screen, and were cut off in a small window.
+void SurfaceWindow::fit()
+{
+    m_renderer->ResetCamera();
+    m_renderer->GetActiveCamera()->Dolly(0.8);
+    m_renderer->ResetCameraClippingRange();
 }
 
 void SurfaceWindow::lookFrom(View view)
@@ -347,6 +356,6 @@ void SurfaceWindow::lookFrom(View view)
         break;
     }
     m_looking = true;
-    m_renderer->ResetCamera();
+    fit();
     m_view->renderWindow()->Render();
 }

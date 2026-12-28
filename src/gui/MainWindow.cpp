@@ -67,6 +67,7 @@
 #include <QProgressBar>
 #include <QStandardItemModel>
 #include <QThread>
+#include <QSet>
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QStyle>
@@ -858,6 +859,7 @@ void MainWindow::applySettings(const CorrelationSettings &settings,
     m_convergence->setValue(settings.convergence);
     m_maskAtCuts->setChecked(settings.maskAtCuts);
     m_leaveOutChanged->setChecked(settings.leaveOutChanged);
+    m_perVisit->setValue(settings.photographsPerVisit);
     m_minValidShare->setValue(qRound(settings.minValidShare * 100.0));
 
     m_strainEnabled->setChecked(settings.strainEnabled);
@@ -1610,8 +1612,23 @@ QWidget *MainWindow::createAnalysisPanel()
     auto *referenceGroup = new QGroupBox(panel);
     auto *referenceColumn = new QVBoxLayout(referenceGroup);
 
-    // Whether the target came from the same session as the reference. First,
-    // because it decides whether the rest of the section applies at all; and
+    auto *visits = new QFormLayout;
+    m_perVisit = new QSpinBox;
+    m_perVisit->setRange(1, 1000);
+    m_perVisit->setValue(CorrelationSettings().photographsPerVisit);
+    countIn(m_perVisit, tr("photograph"), tr("photographs"));
+    visits->addRow(photographsPerVisitLabel(), m_perVisit);
+    referenceColumn->addLayout(visits);
+    m_perVisitNote = new NoteLabel;
+    m_perVisitNote->setText(photographsPerVisitNote(1, 0));
+    referenceColumn->addWidget(m_perVisitNote);
+    connect(m_perVisit, &QSpinBox::valueChanged, this, [this] {
+        updateFrameTimes();
+        updateSectionSummaries();
+    });
+
+    // Whether the target came from the same session as the reference. Before the rest,
+    // because it decides whether that applies at all; and
     // the place a size mismatch sends a reader.
     m_separateSessions = new QCheckBox(separateSessionsLabel());
     m_separateSessions->setChecked(CorrelationSettings().separateSessions);
@@ -2055,15 +2072,26 @@ void MainWindow::updateFrameTimes()
     // promise a time to a target the run will skip.
     const QVector<int> order = twoCameras() ? twoCameraPlan().order
                                             : planSequence(m_referenceRecord, m_targetRecords, acrossSessions()).order;
-    QVector<TimedFrame> frames;
-    for (int index : order)
-        frames.append(TimedFrame{m_targetRecords.at(index), index + 1});
+    const QVector<TimedFrame> frames = momentsOf(order);
+    m_perVisitNote->setText(photographsPerVisitNote(m_perVisit->value(), int(m_targetRecords.size())));
     const FrameTimes times = frameTimes(settings, reference, frames);
     m_frameTimeNote->setText(frameTimesNote(times));
     m_frameTimeSection->setSummary(frameTimesSummary(times));
     if (m_forceSection)
         updateFrameForces(times, frames);
     updatePlotAxes();
+}
+
+QVector<TimedFrame> MainWindow::momentsOf(const QVector<int> &order) const
+{
+    QVector<TimedFrame> moments;
+    const int per = carriedCamera() ? 1 : m_perVisit->value();
+    for (int index : order) {
+        const int visit = visitOf(index + 1, per);
+        if (visit > 0 && (moments.isEmpty() || moments.last().place != visit))
+            moments.append(TimedFrame{m_targetRecords.at(index), visit});
+    }
+    return moments;
 }
 
 FrameForceSettings MainWindow::currentFrameForceSettings() const
@@ -2429,7 +2457,9 @@ void MainWindow::updateSectionSummaries()
             : tr("not fitted"));
 
     const ReferenceUpdatePolicy policy = currentReferencePolicy();
-    m_referenceSection->setSummary(
+    const QString visits = settings.photographsPerVisit > 1 && !carriedCamera()
+                               ? tr("%1 photographs a visit; ").arg(settings.photographsPerVisit) : QString();
+    m_referenceSection->setSummary(visits + (
         two ? tr("always the reference image")
         : settings.separateSessions
             ? (m_roi.hasGround() ? (settings.perspective
@@ -2440,7 +2470,7 @@ void MainWindow::updateSectionSummaries()
                    : tr("separate sessions, each target aligned to the reference"))
             : policy.enabled
                   ? tr("re-anchors below %1% still tracking").arg(int(policy.percentile * 100.0))
-                  : tr("always the original reference"));
+                  : tr("always the original reference")));
 
     m_recoverySection->setSummary(
         two ? tr("always, from the neighbors")
@@ -3310,6 +3340,7 @@ void MainWindow::updateCameras()
     m_solver->setEnabled(!inSpace());
     m_shape->setEnabled(!inSpace());
     m_leaveOutChanged->setEnabled(!carriedCamera());
+    m_perVisit->setEnabled(!carriedCamera());
     updateReferenceUpdateControls();
     updateRecoveryControls();
     updateSectionSummaries();
@@ -3602,6 +3633,7 @@ CorrelationSettings MainWindow::currentSettings() const
     settings.maskAtCuts = m_maskAtCuts->isChecked();
     settings.minValidShare = m_minValidShare->value() / 100.0;
     settings.leaveOutChanged = m_leaveOutChanged->isChecked();
+    settings.photographsPerVisit = m_perVisit->value();
     settings.separateSessions = m_separateSessions && m_separateSessions->isChecked();
     settings.perspective = m_perspective && m_perspective->isChecked();
     settings.tiltAutomatic = !m_tiltAutomatic || m_tiltAutomatic->isChecked();
@@ -4640,6 +4672,12 @@ void MainWindow::runCorrelation()
         return;
     }
 
+    if (!carried && settings.photographsPerVisit > 1 && momentsOf(plan.order).isEmpty()) {
+        QMessageBox::warning(this, tr("Nothing to correlate"),
+                             photographsPerVisitNote(settings.photographsPerVisit, int(m_targetRecords.size())));
+        return;
+    }
+
     // Which targets were used is part of the result. Named in full, in frame
     // order, because a sequence that quietly measured a different set than the
     // one on screen would be unattributable.
@@ -4705,6 +4743,9 @@ void MainWindow::runCorrelation()
         // ⚑ Said out loud, because a sequence that stops correlating halfway
         // through looks exactly like a specimen that stopped deforming.
         log(tr("  Frame order: %1").arg(frameNames.join(QStringLiteral(", "))));
+        if (settings.photographsPerVisit > 1)
+            log(tr("  %1 photographs of each visit. %2").arg(settings.photographsPerVisit)
+                    .arg(photographsPerVisitNote(settings.photographsPerVisit, int(m_targetRecords.size()))));
         log(tr("  Every frame is measured against %1, never against the frame "
                "before it, so the displacements are directly comparable - and "
                "correlation degrades as the specimen moves away from where it "
@@ -4749,6 +4790,10 @@ void MainWindow::runCorrelation()
     // runner. Read back from the panel at export time it would state, with a
     // SHA-256 beside it, a configuration that never measured anything.
     m_plannedFrames.clear();
+    m_visit.clear();
+    m_visitPhotos.clear();
+    m_referenceVisit.clear();
+    m_referenceVisitPhotos.clear();
     for (int index : plan.order) {
         FieldProvenance provenance;
         provenance.reference = m_referenceRecord;
@@ -4870,13 +4915,10 @@ void MainWindow::onFrameProgress(int frame, int frameCount, int done, int total,
                         : tr("Frame %1 of %2, %3").arg(frame + 1).arg(frameCount).arg(where));
 }
 
-void MainWindow::logFrameResult(int frame, const CorrelationResult &result)
+void MainWindow::logFrameResult(int frame, QString name, const CorrelationResult &result)
 {
     const double share =
         result.total() > 0 ? 100.0 * result.converged / result.total() : 0.0;
-    QString name = frame < m_plannedFrames.size()
-                       ? m_plannedFrames.at(frame).target.fileName
-                       : QString();
     if (result.twoCameras.sides > 1)
         name += tr(", side %1").arg(result.twoCameras.side + 1);
 
@@ -4912,7 +4954,7 @@ void MainWindow::logFrameResult(int frame, const CorrelationResult &result)
 
     // Whether subsets beside a cut were left out, and what that cost; or, with
     // masking off, how many points correlated over a cut (core/Masking.h).
-    for (const QString &line : maskingReport(result) + changedPatternReport(result))
+    for (const QString &line : visitReport(result) + maskingReport(result) + changedPatternReport(result))
         log(QStringLiteral("  ") + line);
 
     for (const QString &line : twoCameraReport(result))
@@ -5035,11 +5077,60 @@ void MainWindow::onFrameFinished(int frame, const CorrelationResult &result)
         // Of a side that is not on screen: kept with it.
         arrived.provenance.reference = m_sides.at(side).reference;
         m_sides[side].frames.append(arrived);
-        logFrameResult(frame, result);
+        logFrameResult(frame, arrived.provenance.target.fileName, result);
         return;
     }
+    if (arrived.provenance.settings.photographsPerVisit > 1)
+        gatherVisit(frame, result);
+    else
+        keepFrame(arrived);
+}
+
+void MainWindow::gatherVisit(int frame, const CorrelationResult &result)
+{
+    const int per = m_plannedFrames.at(frame).settings.photographsPerVisit;
+    const auto visitAt = [&](int which) { return visitOf(m_plannedFrames.at(which).imagePlace, per); };
+    log(tr("%1: %2 of %3 points solved in %4 s").arg(m_plannedFrames.at(frame).target.fileName)
+            .arg(result.converged).arg(result.total()).arg(result.secondsElapsed, 0, 'f', 1));
+    if (result.cancelled)
+        return;         // and what there is of its visit is no visit
+    m_visit.append(result);
+    m_visitPhotos.append(frame);
+    if (frame + 1 < m_plannedFrames.size() && visitAt(frame + 1) == visitAt(frame))
+        return;
+
+    const QVector<CorrelationResult> photographs = std::exchange(m_visit, {});
+    const QVector<int> places = std::exchange(m_visitPhotos, {});
+    if (visitAt(frame) == 0) {
+        m_referenceVisit = photographs;
+        m_referenceVisitPhotos = places;
+        return;
+    }
+    MeasuredFrame arrived;
+    arrived.result = combineVisit(photographs, m_referenceVisit);
+    FieldProvenance &from = arrived.provenance;
+    from = m_plannedFrames.at(places.first());
+    from.frame = int(m_frames.size()) + 1;
+    from.imagePlace = visitAt(frame);
+    const bool two = from.rightTarget.isValid();
+    from.referencePhotographs = {from.reference};
+    if (two)
+        from.rightReferencePhotographs = {from.rightReference};
+    for (const auto &[which, left, right] : {std::tuple(&std::as_const(m_referenceVisitPhotos), &from.referencePhotographs, &from.rightReferencePhotographs),
+                                             std::tuple(&places, &from.photographs, &from.rightPhotographs)}) {
+        for (int one : *which) {
+            left->append(m_plannedFrames.at(one).target);
+            if (two)
+                right->append(m_plannedFrames.at(one).rightTarget);
+        }
+    }
+    keepFrame(arrived);
+}
+
+void MainWindow::keepFrame(const MeasuredFrame &arrived)
+{
     m_frames.append(arrived);
-    logFrameResult(frame, result);
+    logFrameResult(int(m_frames.size()) - 1, arrived.provenance.target.fileName, arrived.result);
 
     // Fed as each frame lands rather than at the end of the run: a twelve-frame
     // sequence is minutes long, and a curve nobody can watch building is a
@@ -5187,7 +5278,16 @@ void MainWindow::compareWithKnownAnswer()
 
 void MainWindow::onSequenceFinished(int framesMeasured, bool cancelled)
 {
-    const int planned = int(m_plannedFrames.size());
+    int planned = int(m_plannedFrames.size());
+    if (planned > 0 && m_plannedFrames.first().settings.photographsPerVisit > 1) {
+        const int per = m_plannedFrames.first().settings.photographsPerVisit;
+        QSet<int> visits;
+        for (const FieldProvenance &one : std::as_const(m_plannedFrames))
+            visits.insert(visitOf(one.imagePlace, per));
+        visits.remove(0);
+        planned = int(visits.size());
+        framesMeasured = int(m_frames.size());
+    }
 
     m_resultsItem->setText(0,
         framesMeasured == 0

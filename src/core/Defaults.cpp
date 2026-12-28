@@ -164,6 +164,9 @@ QVector<SettingLine> settingLines(const RunDefaults &defaults)
          count(o.strainMinPoints, QObject::tr("point"), QObject::tr("points"))},
         {strain, QObject::tr("Strain measure"), strainMeasureName(s.strainMeasure),
          strainMeasureName(o.strainMeasure)},
+        {reference, photographsPerVisitLabel(),
+         count(s.photographsPerVisit, QObject::tr("photograph"), QObject::tr("photographs")),
+         count(o.photographsPerVisit, QObject::tr("photograph"), QObject::tr("photographs"))},
         {reference, separateSessionsLabel(), onOff(s.separateSessions),
          onOff(o.separateSessions)},
         {reference, perspectiveLabel(), onOff(s.perspective), onOff(o.perspective)},
@@ -202,6 +205,7 @@ QJsonObject correlationSettingsToJson(const CorrelationSettings &s)
     settings[QStringLiteral("maskAtCuts")] = s.maskAtCuts;
     settings[QStringLiteral("minValidShare")] = s.minValidShare;
     settings[QStringLiteral("leaveOutChanged")] = s.leaveOutChanged;
+    settings[QStringLiteral("photographsPerVisit")] = s.photographsPerVisit;
     settings[QStringLiteral("separateSessions")] = s.separateSessions;
     settings[QStringLiteral("perspective")] = s.perspective;
     settings[QStringLiteral("tiltAutomatic")] = s.tiltAutomatic;
@@ -230,6 +234,7 @@ CorrelationSettings correlationSettingsFromJson(const QJsonObject &settings)
     s.maskAtCuts = settings[QStringLiteral("maskAtCuts")].toBool(s.maskAtCuts);
     s.minValidShare = settings[QStringLiteral("minValidShare")].toDouble(s.minValidShare);
     s.leaveOutChanged = settings[QStringLiteral("leaveOutChanged")].toBool(s.leaveOutChanged);
+    s.photographsPerVisit = std::max(1, settings[QStringLiteral("photographsPerVisit")].toInt(s.photographsPerVisit));
     s.separateSessions =
         settings[QStringLiteral("separateSessions")].toBool(s.separateSessions);
     s.perspective = settings[QStringLiteral("perspective")].toBool(s.perspective);

@@ -38,6 +38,7 @@ RunDefaults lopsided()
     s.maskAtCuts = false;
     s.minValidShare = 0.37;
     s.leaveOutChanged = false;
+    s.photographsPerVisit = 4;
     s.separateSessions = true;   // negative-checked: key not written, red
     s.perspective = true;
     s.tiltAutomatic = false;
@@ -112,6 +113,7 @@ void TestDefaults::saved_defaults_are_read_back_exactly()
     QCOMPARE(s.maskAtCuts, false);
     QCOMPARE(s.minValidShare, 0.37);
     QCOMPARE(s.leaveOutChanged, false);
+    QCOMPARE(s.photographsPerVisit, 4);
     QCOMPARE(s.separateSessions, true);
     QCOMPARE(s.perspective, true);
     QCOMPARE(s.tiltAutomatic, false);

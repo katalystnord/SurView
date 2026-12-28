@@ -54,6 +54,7 @@ public:
 private:
     enum class View { Front, Side, Above };
     void lookFrom(View view);
+    void fit();
     void redraw();
 
     struct Photograph

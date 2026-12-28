@@ -408,6 +408,13 @@ report), `specimen_rule` = `gray_values` or `file`, and `specimen_gray_values` (
 `specimen_mark` where only one of its values is the specimen; and the point arrays `in_specimen` (0: outside it, so never tried) and `cube_share`, the part of the point's cube
 that was used.
 
+Where several photographs of each visit were combined, `visit` is the sentence of the report;
+`visit_images` and `reference_visit_images`, with `_sha256`, are all of them (and `right_visit_images`,
+`right_reference_visit_images` with two cameras); and the point array `repeat_scatter` is how far
+the photographs of one visit differ there, one standard deviation of a single one, in px or with
+two cameras mm. `target_image` is then the first photograph of the visit, and the time and the force
+are that one's.
+
 Where still ground was marked for two cameras, `still_ground_places` is how many places on it were
 used, and `cameras_now` has a row for the left and one for the right camera: a turn (radians, about
 an axis) and a shift (mm), which take a place in the left camera's frame, as it stood on the

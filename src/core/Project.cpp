@@ -59,7 +59,10 @@ constexpr const char *kMagic = "SurView DIC project";
 // them: an older SurView would leave the scanner's own change, or the changed material, in the strain.
 // 14 since 2026-12-28, and only for two cameras with still ground marked: an older SurView would take
 // them to stand where they were calibrated.
-constexpr int kVersion = 14;
+// 15 since 2026-12-28, and only with several photographs of each visit: an older SurView would show
+// each as a moment of its own.
+constexpr int kVersion = 15;
+constexpr int kVersionMovedCameras = 14;
 constexpr int kVersionStillScans = 13;
 constexpr int kVersionLeftOut = 12;
 constexpr int kVersionMark = 11;
@@ -380,7 +383,8 @@ QString saveProject(const QString &path, const Project &project)
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
     const VolumeSettings &scans = project.volumes.settings;
-    root[QStringLiteral("version")] = !project.carried && !oneCamera && project.roi.hasGround() ? kVersion
+    root[QStringLiteral("version")] = !project.carried && project.settings.photographsPerVisit > 1 ? kVersion
+        : !project.carried && !oneCamera && project.roi.hasGround() ? kVersionMovedCameras
         : !scans.ground.isEmpty() || (!project.volumes.isEmpty() && scans.leaveOutChanged) ? kVersionStillScans
         : !project.carried && !project.referencePath.isEmpty() && project.settings.leaveOutChanged
             ? kVersionLeftOut

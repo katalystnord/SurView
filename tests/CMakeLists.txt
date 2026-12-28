@@ -90,6 +90,7 @@ set(SURVIEW_UNIT_TESTS
     test_stereo_match
     test_stereo_measure
     test_cameras_moved
+    test_visits
     test_two_cameras
     test_surface_shape
 )
@@ -157,6 +158,11 @@ add_executable(test_two_camera_window test_two_camera_window.cpp)
 target_link_libraries(test_two_camera_window PRIVATE surview_gui Qt6::Test)
 target_compile_definitions(test_two_camera_window PRIVATE
     SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+
+add_executable(test_visit_window test_visit_window.cpp)
+target_link_libraries(test_visit_window PRIVATE surview_gui Qt6::Test)
+target_compile_definitions(test_visit_window PRIVATE
+    SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # And with one, carried around.
 add_executable(test_carried_window test_carried_window.cpp)
 target_link_libraries(test_carried_window PRIVATE surview_gui Qt6::Test)
@@ -166,7 +172,7 @@ add_executable(test_window_state test_window_state.cpp)
 target_link_libraries(test_window_state PRIVATE surview_gui Qt6::Test)
 target_compile_definitions(test_window_state PRIVATE
     SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
-set(SURVIEW_WINDOW_TESTS test_workspace_walkthrough test_two_camera_window test_carried_window test_window_state)
+set(SURVIEW_WINDOW_TESTS test_workspace_walkthrough test_two_camera_window test_carried_window test_window_state test_visit_window)
 
 # ⚑ HEADLESS BY CONSTRUCTION, not by how the suite is invoked.
 #

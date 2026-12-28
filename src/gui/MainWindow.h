@@ -352,7 +352,7 @@ private:
     bool exportSide(const QString &path, FieldFormat format, const Side &side, const QVector<Side> &together);
 
     // Everything one measured frame has to say about itself, in the log.
-    void logFrameResult(int frame, const CorrelationResult &result);
+    void logFrameResult(int frame, QString name, const CorrelationResult &result);
 
     // Shut the worker thread down. One place, because it happens on three
     // different endings and a missed teardown leaks a thread per run.
@@ -579,6 +579,16 @@ private:
     // "done", and anything asking how far a run has got would be told the
     // answer before it started.
     QVector<MeasuredFrame> m_frames;
+    void keepFrame(const MeasuredFrame &arrived);
+    // Several photographs of each visit: those of the one being measured, by their places among the
+    // planned frames, and the reference visit's.
+    void gatherVisit(int frame, const CorrelationResult &result);
+    QVector<CorrelationResult> m_visit, m_referenceVisit;
+    QVector<int> m_visitPhotos, m_referenceVisitPhotos;
+    // The first image of each moment a run would measure, given the targets in its order.
+    QVector<TimedFrame> momentsOf(const QVector<int> &order) const;
+    QSpinBox *m_perVisit = nullptr;
+    NoteLabel *m_perVisitNote = nullptr;
 
     struct Side
     {

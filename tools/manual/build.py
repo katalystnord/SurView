@@ -1098,6 +1098,28 @@ part2_body = """
     next chapter is about what to do when that happens.
   </p>
 
+  <h2>Several photographs of each visit</h2>
+  <p>
+    A creep test that runs for months is visited, not filmed. The visit costs
+    an hour and a photograph nothing, so take ten, <strong>the first time as
+    well</strong>, and set <strong>Photographs of each visit</strong> in the
+    Reference section of the Analysis panel to 10. SurView measures every
+    photograph by itself, and reports each later visit's average less the first
+    visit's.
+  </p>
+  <p>
+    The first visit matters as much as the later ones. The reference
+    photograph's noise is in every answer, the same each time: ten photographs
+    of a later visit alone take away a quarter of the noise, ten of each visit
+    two thirds. With four of each, noise of 0.024 px became 0.012.
+  </p>
+  <p>
+    The report also says how far photographs of one moment differed. If that is
+    much more than image noise explains, something else moves: the camera on its
+    tripod, or warm air in front of it. What all photographs share, such as
+    paint that came off or a camera that stood elsewhere, does not average out.
+  </p>
+
   <h1 id="reference-updating">7. When the reference goes stale</h1>
   <p class="lede">
     A reference that no longer resembles the current state of the
@@ -3296,6 +3318,15 @@ part5_body = """
     more for each frame under the name you gave: all sides together, along
     the first side's axes.</li>
   </ul>
+  <figure class="plate">
+    <img src="../assets/all-round.png" alt="A window with a speckled cylinder drawn in 3D with axes in mm, open at both ends. It is colored from blue at one end to red at the other, by its movement along its length. Between the sides are a few narrow gaps.">
+    <figcaption>
+      <b>A simulated column, stretched by 0.4 per cent, measured from four sides.</b>
+      The colors run on from one side to the next though nothing was fitted
+      together. The narrow gaps are where no region reached, or a point was not
+      measured.
+    </figcaption>
+  </figure>
 
   <h2>How far to trust it</h2>
   <ul>

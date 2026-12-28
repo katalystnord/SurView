@@ -92,7 +92,8 @@ times. Turned by more than about ten degrees a subset gains less.
    3 mm and a degree: 0.005 mm off along the specimen, 0.014 out of it; untouched 0.003 and 0.007. Over six ways of
    being knocked the error was 1.0 and 1.5 times what is stated. Open: without
    any ground, from the speckle alone.
-4. Several photographs from each visit, their measured fields combined.
+4. **Several photographs from each visit combined: done, 2026-12-28.** Four of each visit: 0.0243 px of noise
+   became 0.0118. Open: the scatter as a map.
 5. The strain radius chosen point by point.
 6. Movement between two scans told from single radiographs. Large.
 

@@ -7,6 +7,7 @@
 #include "core/Roi.h"
 #include "core/SessionAlignment.h"
 #include "core/StrainFit.h"
+#include "core/Visits.h"
 
 #include <QMap>
 #include <QMetaType>
@@ -71,6 +72,10 @@ struct CorrelationSettings
     // (core/ChangedPattern.h). One camera only so far. Does nothing where
     // nothing changed, to the last digit.
     bool   leaveOutChanged = true;
+
+    // How many photographs each visit has, the reference's own counted (core/Visits.h). 1: every
+    // target image is a moment of its own.
+    int photographsPerVisit = 1;
 
     // --- a target from a separate session -----------------------------------
     // The reference and target were photographed in separate sessions, so the
@@ -295,6 +300,10 @@ struct CorrelationPoint
     // The share of its subset left out because the pattern there had changed.
     float changedShare = 0.f;
 
+    // How far the photographs of one visit differ here, one standard deviation of a single one, px
+    // or with two cameras mm; -1 where they were not combined (core/Visits.h).
+    float repeatScatter = -1.f;
+
     // Where the point is and how it moved, in millimeters, when two cameras
     // measured it. u and v are then its movement in the LEFT photograph, px.
     SpaceReading space;
@@ -402,6 +411,9 @@ struct CorrelationResult
     int  recoveredPoints = 0;
     int  recoveryRounds = 0;
     int  stillUnrecovered = 0;   // attempted, and still below the retry bar
+
+    // Several photographs of one visit, combined.
+    VisitRecord visit;
 
     // Set when two cameras measured this frame; `space` of each point is then
     // the measurement, and strain is of the surface, along `axes`.

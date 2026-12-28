@@ -483,6 +483,23 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     state(grid, "reference_image_sha256", provenance.reference.sha256);
     state(grid, "target_image", provenance.target.filePath);
     state(grid, "target_image_sha256", provenance.target.sha256);
+    if (result.visit.isUsed()) {
+        state(grid, "visit", visitReport(result).join(QLatin1Char(' ')));
+        for (const auto &[name, all] : {std::pair("reference_visit_images", &provenance.referencePhotographs),
+                                        std::pair("visit_images", &provenance.photographs),
+                                        std::pair("right_reference_visit_images", &provenance.rightReferencePhotographs),
+                                        std::pair("right_visit_images", &provenance.rightPhotographs)}) {
+            if (all->isEmpty())
+                continue;
+            stateAll(grid, name, *all, &ImageRecord::filePath);
+            stateAll(grid, (std::string(name) + "_sha256").c_str(), *all, &ImageRecord::sha256);
+        }
+        auto scatter = namedArray("repeat_scatter", 1, count);
+        for (vtkIdType i = 0; i < count; i++)
+            scatter->SetTuple1(i, i < result.points.size() && result.points.at(int(i)).repeatScatter >= 0.f
+                                      ? double(result.points.at(int(i)).repeatScatter) : std::numeric_limits<double>::quiet_NaN());
+        grid->GetPointData()->AddArray(scatter);
+    }
     if (result.twoCameras.carried) {
         stateAll(grid, "reference_state_images", provenance.referencePhotographs, &ImageRecord::filePath);
         stateAll(grid, "reference_state_images_sha256", provenance.referencePhotographs, &ImageRecord::sha256);
@@ -865,6 +882,16 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
         for (const QString &line : twoCameraReport(result))
             csvNote(out, line);
     }
+    if (result.visit.isUsed()) {
+        for (const QString &line : visitReport(result))
+            csvNote(out, line);
+        for (const auto &[what, all] : {std::pair(QObject::tr("photograph of the reference visit"), &provenance.referencePhotographs),
+                                        std::pair(QObject::tr("photograph of this visit"), &provenance.photographs),
+                                        std::pair(QObject::tr("right photograph of the reference visit"), &provenance.rightReferencePhotographs),
+                                        std::pair(QObject::tr("right photograph of this visit"), &provenance.rightPhotographs)})
+            for (const ImageRecord &photo : *all)
+                csvNote(out, QObject::tr("%1: %2, sha256 %3").arg(what, photo.filePath, photo.sha256));
+    }
     if (result.twoCameras.carried) {
         if (result.twoCameras.sides > 1) {
             QStringList to;
@@ -986,6 +1013,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                         QStringLiteral("measured_share")};
     if (result.changeLookedFor)
         columns << QStringLiteral("changed_share");
+    if (result.visit.isUsed())
+        columns << QStringLiteral("repeat_scatter");
     // Absent rather than present and empty when strain was never asked for. A
     // column of empty strain cells reads as a fit that failed everywhere, which
     // is a far more alarming statement than "not attempted" -- the same
@@ -1035,6 +1064,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
             << csvValue(true, double(point.validShare));
         if (result.changeLookedFor)
             row << csvValue(true, double(point.changedShare));
+        if (result.visit.isUsed())
+            row << csvValue(point.repeatScatter >= 0.f, double(point.repeatScatter));
 
         if (withStrain) {
             row << csvValue(point.strainFitted, double(point.exx))

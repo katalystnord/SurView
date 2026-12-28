@@ -66,6 +66,9 @@ struct FieldProvenance
     // of this one, and the board beside the specimen with its lengths as measured, mm.
     QVector<ImageRecord> referencePhotographs;
     QVector<ImageRecord> photographs;
+    // The same where several of each visit were combined (core/Visits.h), and the right camera's.
+    QVector<ImageRecord> rightReferencePhotographs;
+    QVector<ImageRecord> rightPhotographs;
     QString boardPath;
     QString boardSha256;
     double checkLengthX = 0.0, checkLengthY = 0.0;

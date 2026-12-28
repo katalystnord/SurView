@@ -1327,6 +1327,17 @@ forces. Marks and lengths are saved with the project. Manual chapter 21.
 - ⚑ **A change to the marks takes the result off**, and a run of photographs or
   marks that have since changed is dropped (`m_generation`).
 
+### Several photographs of each visit (2026-12-28)
+
+`core/Visits.h`, "Photographs of each visit" in the Reference section. Each is measured by itself, and a
+frame is the later photographs' average less the reference visit's.
+
+- ⚑ **The reference's noise is in every answer, the same each time**: ten photographs of a later visit
+  alone gain a quarter, ten of both two thirds. Four of each: 0.0243 px became 0.0118.
+- ⚑ **Only noise averages**; what else may be off is stated unreduced.
+- Images belong to visits by their place among those imported, so one that is skipped moves no other.
+- How far photographs of one moment differ is seen, not calculated, and is said when noise does not explain it.
+
 ### The field leaving the application (2026-08-19)
 
 `Export Results (.vtu)` writes the measured field as a VTK unstructured grid,
