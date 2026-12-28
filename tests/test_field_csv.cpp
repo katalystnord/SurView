@@ -431,12 +431,18 @@ void TestFieldCsv::an_unfitted_strain_is_empty_rather_than_three_zeros()
 
     result.points[0].strainError = 0.25f;
     result.points[1].strainError = 0.5f;
+    result.points[0].strainFlattened = 0.125f;
+    result.points[1].strainFlattened = 0.75f;
     QVERIFY(writeFieldCsv(path, result, plainProvenance()).isEmpty());
     const QString with = contentsOf(path);
     QCOMPARE(cell(text, 0, QStringLiteral("strain_expected_error")), QString());
     QCOMPARE(cell(with, 0, QStringLiteral("strain_expected_error")).toDouble(), 0.25);
     QCOMPARE(cell(with, 1, QStringLiteral("strain_expected_error")), QString());
     QVERIFY(with.contains(QStringLiteral("strain_expected_error is how far off")));
+    // and what the fit lost: nothing where there is no strain, or it was not looked for
+    QCOMPARE(cell(text, 0, QStringLiteral("strain_flattened")), QString());
+    QCOMPARE(cell(with, 0, QStringLiteral("strain_flattened")).toDouble(), 0.125);
+    QCOMPARE(cell(with, 1, QStringLiteral("strain_flattened")), QString());
 }
 
 void TestFieldCsv::an_unestablished_reliability_is_empty_rather_than_a_flattering_zero()

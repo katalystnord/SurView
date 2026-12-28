@@ -160,6 +160,7 @@ private slots:
     void the_first_point_in_the_grid_reads_out_like_any_other();
     void a_point_repaired_on_the_second_pass_reports_it_without_apology();
     void a_strain_the_fit_declined_is_the_row_that_warns();
+    void strain_the_fit_flattened_is_said_and_where_none_was_nothing_is();
     void a_displacement_exactly_at_its_own_noise_floor_is_marked();
     void the_magnitude_row_is_the_length_of_the_displacement_it_follows();
     void two_points_the_same_distance_away_resolve_the_same_way_every_time();
@@ -753,6 +754,17 @@ void TestPointReadout::a_point_refused_beside_a_cut_says_how_little_was_clear()
     const PointReadout readout = pointReadout(result, 4);
     QVERIFY(!readout.solved);
     QVERIFY2(spoken(readout).contains(QStringLiteral("18 %")), qPrintable(spoken(readout)));
+}
+
+void TestPointReadout::strain_the_fit_flattened_is_said_and_where_none_was_nothing_is()
+{
+    CorrelationResult result = plainResult();
+    result.points[4].strainFlattened = 0.f;
+    QVERIFY(!spoken(pointReadout(result, 4)).contains(QStringLiteral("lost in the fit")));
+    result.points[4].strainFlattened = 0.0017f;
+    const PointReadout readout = pointReadout(result, 4);
+    QVERIFY(spoken(readout).contains(QStringLiteral("Strain lost in the fit\nabout 0.0017 or more")));
+    QVERIFY(anyLineWarns(readout));
 }
 
 QTEST_MAIN(TestPointReadout)

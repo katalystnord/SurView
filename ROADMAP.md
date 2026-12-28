@@ -97,11 +97,9 @@ times. Turned by more than about ten degrees a subset gains less.
 5. **The strain radius chosen point by point: tried on a worked-out hole, 2026-12-28, and not worth it.** Growing
    it while the answer agrees with the smaller ones (Lepski's rule, 1.5 errors) took a third to a half of the noise
    away far from the hole at 0.005 px and above, but beside it was no better than 25 px from 0.005 px, and worse from 0.01.
-   **Worth building instead: saying where the fit flattens the strain.** At 25 px it misses 470 microstrain (rms) within
-   30 px of a hole 120 px across, and the stated error leaves that out. A cubic fitted to the same points and
-   set against the plane finds 419 of it, with about 1 per cent false alarms, up to 0.005 px of noise; at 0.01
-   it finds little and most of that is wrong. ⚑ A quadratic will not do: on a full
-   neighborhood its slope is the plane's.
+   **Built instead: saying where the fit flattens the strain, 2026-12-28**, with one camera. On photographs of
+   a band of strain 0.02 high it was said at 91 of 94 points in it (25 px) and all 84 (40 px), at none of 1570 away from it, and
+   at 1 of 3657 where strain is even. It states 0.6 to 0.7 of what was lost. Open: two cameras, scans, a map.
 6. Movement between two scans told from single radiographs. Large.
 
 **What it cost:** changes upstream makes to its ICGN and IC-LM files can no longer be merged, only

@@ -32,6 +32,13 @@ using namespace speckle_photos;
 
 namespace {
 
+constexpr double kBand = 25;
+
+cv::Point2d banded(double x, double y)
+{
+    return {x + 0.02 * kBand * std::atan((x - kWidth / 2.0) / kBand), y};
+}
+
 struct Scores { double truth = 0, expected = 0, apart = 0; int n = 0, unknown = 0; };
 
 class TestStrainError : public QObject
@@ -103,6 +110,81 @@ private slots:
                 }
             }
         }
+    }
+
+    // Movements that go as the third power of the place: the plane says so much, and in the middle there is none.
+    void it_is_told_for_each_of_the_three_strains()
+    {
+        const SharedPattern shared(12, 1);
+        for (int which = 0; which < 3; which++) {
+            QVector<StrainSupport> points;
+            double fourth = 0, second = 0;
+            for (int y = -30; y <= 30; y += 6)
+                for (int x = -30; x <= 30; x += 6) {
+                    if (std::hypot(x, y) > 31)
+                        continue;
+                    const double along = which == 0 ? x : y, by = 3e-6 * along * along * along;
+                    points.append({QPoint(x, y), double(x), double(y), 1e-8, 4e-8, which == 1 ? 0.0 : by, which == 1 ? by : 0.0});
+                    fourth += along * along * along * along;
+                    second += along * along;
+                }
+            const double plane = 3e-6 * fourth / second;
+            const StrainBend bend = strainBend(points, shared);
+            QVERIFY2(std::abs(bend.lost - (which == 2 ? 0.5 : 1.0) * plane) < 1e-9, qPrintable(QString("%1: %2 of %3").arg(which).arg(bend.lost).arg(plane)));
+            QVERIFY(bend.sure > 0 && bend.lost > 3 * bend.sure);
+            // as few as a cubic just goes through tell nothing, nor does one whose error is not known
+            QCOMPARE(strainBend(points.mid(0, 19), shared).lost, -1.0);
+            points[5].varianceY = -1;
+            QCOMPARE(strainBend(points, shared).lost, -1.0);
+        }
+    }
+
+    // A band of strain 0.02 high and `kBand` px to half of it, against what a plane fitted to the exact movements
+    // makes of it. And no more than a few false alarms where strain is the same all over.
+    void where_strain_changes_within_the_radius_it_says_how_much_was_lost()
+    {
+        for (double radius : {25.0, 40.0}) {
+            const auto speckles = pattern(5);
+            const CorrelationResult r = measure(drawn(speckles, false, 5), drawn(speckles, true, 55, banded), 1, radius);
+            int inBand = 0, saidThere = 0, away = 0, saidAway = 0;
+            double said = 0, truth = 0;
+            for (const CorrelationPoint &p : r.points) {
+                if (!p.strainFitted || p.x < radius + 14 || p.x > kWidth - radius - 14 || p.y < radius + 14 || p.y > kHeight - radius - 14)
+                    continue;
+                const double dx = p.x - kWidth / 2.0;
+                if (std::abs(dx) < 5) {
+                    double top = 0, bottom = 0;     // the plane's slope, of the movement itself
+                    for (int b = -int(radius); b <= radius; b += 6)
+                        for (int a = -int(radius / 6) * 6; a <= radius; a += 6)
+                            if (std::hypot(a, b) < radius) {
+                                top += a * (banded(p.x + a, p.y).x - p.x - a);
+                                bottom += a * a;
+                            }
+                    inBand++;
+                    if (p.strainFlattened > 0) {
+                        saidThere++;
+                        said += p.strainFlattened;
+                        truth += 0.02 / (1 + dx * dx / (kBand * kBand)) - top / bottom;
+                    }
+                } else if (std::abs(dx) > 110) {
+                    away++;
+                    saidAway += p.strainFlattened > 0;
+                }
+            }
+            qInfo("radius %g: said at %d of %d in the band, %.5f of %.5f; at %d of %d away from it; %s", radius, saidThere, inBand,
+                  said / saidThere, truth / saidThere, saidAway, away, qPrintable(flatteningReport(r)));
+            QVERIFY(inBand > 30 && saidThere > 0.8 * inBand);
+            QVERIFY(said / truth > 0.6 && said / truth < 1.2);
+            QVERIFY(away > 100 && saidAway < 0.03 * away);
+            QVERIFY(flatteningReport(r).contains("the fit flattened it"));
+        }
+        const auto speckles = pattern(6);
+        const CorrelationResult even = measure(drawn(speckles, false, 6), drawn(speckles, true, 56), 1, 25);
+        const Flattening none = flattening(even);
+        qInfo("strain alike all over: %d of %d", none.points, none.looked);
+        QVERIFY(none.looked > 1000 && none.points < 0.01 * none.looked);
+        qInfo("%s", qPrintable(flatteningReport(even)));
+        QVERIFY(flatteningReport(even).startsWith("No sign") && even.leastFlatteningSeen > 1e-4);
     }
 
     // The point of the whole thing: points on the same pattern do not count as separate.

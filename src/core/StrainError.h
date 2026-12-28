@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QPoint>
+#include <QString>
 #include <QVector>
 
 #include <vector>
@@ -15,7 +16,7 @@ struct CorrelationResult;
 // Taken as separate, the strain would look several times surer than it is.
 //
 // ⚑ It is about the movements alone. Where the strain itself changes within the radius it
-// was fitted over, the fit flattens it, and nothing here says so.
+// was fitted over, the fit flattens it, and that is told apart, by strainBend().
 
 // How alike the errors of two subsets are, `dx` and `dy` px apart: 1 at 0, and 0 from
 // where they share no pixel. A second-order subset rests more on its middle, which makes
@@ -38,13 +39,36 @@ struct StrainSupport
     QPoint pixel;
     double x = 0, y = 0;
     double varianceX = 0, varianceY = 0;
+    double u = 0, v = 0;        // the movement itself, for strainBend() only
 };
 
 // The largest of what exx, eyy and exy may be off by; -1 where the points define no plane,
 // or the error of one of them is not known (a variance below 0).
 double strainError(const QVector<StrainSupport> &points, const SharedPattern &shared);
 
-// Gives every fitted strain of a finished field its error. The field is the one reported:
+// How much of the strain in the middle a plane loses: that of a cubic through the same points less that
+// of the plane. ⚑ Not of a quadratic: with points all round, its slope in the middle is the plane's.
+struct StrainBend
+{
+    double lost = -1;       // of the component that stands out most; -1 where there are too few points to tell
+    double sure = -1;       // one standard deviation of it, from the movements' errors
+};
+StrainBend strainBend(const QVector<StrainSupport> &points, const SharedPattern &shared);
+
+// A difference this many of its own standard deviations wide is not noise.
+inline constexpr double kBendStandsOut = 3.0;
+
+// Over a whole field, for the report.
+struct Flattening
+{
+    int looked = 0, points = 0;     // strains looked at, and those that lost something
+    double middle = 0, most = 0;    // of those: the median, and the 95th percentile
+};
+Flattening flattening(const CorrelationResult &result);
+// The report's sentence, empty where it was not looked for.
+QString flatteningReport(const CorrelationResult &result);
+
+// Gives every fitted strain of a finished field its error, and what it lost. The field is the one reported:
 // each point where it started, with its whole movement and that movement's error.
 void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrder);
 

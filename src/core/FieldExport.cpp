@@ -1,5 +1,6 @@
 #include "core/FieldExport.h"
 
+#include "core/StrainError.h"
 #include "core/Masking.h"
 
 #include "core/FieldMesh.h"
@@ -59,7 +60,9 @@ QString strainErrorStatement()
 {
     return QObject::tr("strain_expected_error is how far off the least certain of the three strains may be, one standard "
                        "deviation, from the expected error of the movements it was fitted to. Strain that changes within "
-                       "the radius of the fit is flattened by it, and that is not in this figure.");
+                       "the radius of the fit is flattened by it, and that is not in this figure. strain_flattened is about "
+                       "how much was lost that way at least, of the strain that lost most, and 0 where none stands out of "
+                       "the noise.");
 }
 
 
@@ -460,6 +463,14 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
             expected->SetTuple1(i, point.strainFitted && point.strainError >= 0.f ? point.strainError : nothing);
         }
         grid->GetPointData()->AddArray(expected);
+        if (flattening(result).looked > 0) {
+            auto lost = namedArray("strain_flattened", 1, count);
+            for (int i = 0; i < count; i++) {
+                const CorrelationPoint &point = result.points.at(mesh.pointSource.at(i));
+                lost->SetTuple1(i, point.strainFitted && point.strainFlattened >= 0.f ? point.strainFlattened : nothing);
+            }
+            grid->GetPointData()->AddArray(lost);
+        }
     }
 
     // --- how it was made ----------------------------------------------------
@@ -1022,7 +1033,7 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
     if (withStrain) {
         columns << QStringLiteral("exx") << QStringLiteral("eyy")
                 << QStringLiteral("exy") << QStringLiteral("strain_fit_reach_px")
-                << QStringLiteral("strain_expected_error");
+                << QStringLiteral("strain_expected_error") << QStringLiteral("strain_flattened");
     }
     if (!twoCameras)
         columns << QStringLiteral("expected_error_px");
@@ -1072,7 +1083,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                 << csvValue(point.strainFitted, double(point.eyy))
                 << csvValue(point.strainFitted, double(point.exy))
                 << csvValue(point.strainFitted, double(point.strainReach))
-                << csvValue(point.strainFitted && point.strainError >= 0.f, double(point.strainError));
+                << csvValue(point.strainFitted && point.strainError >= 0.f, double(point.strainError))
+                << csvValue(point.strainFitted && point.strainFlattened >= 0.f, double(point.strainFlattened));
         }
         if (!twoCameras)
             row << csvValue(has && point.expectedError >= 0.f, double(point.expectedError));

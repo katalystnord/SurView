@@ -29,6 +29,7 @@
 #include "core/RoiDetect.h"
 #include "core/Sequence.h"
 #include "core/SpatialResolution.h"
+#include "core/StrainError.h"
 #include "core/StrainFit.h"
 
 #include <QDateTimeEdit>
@@ -5047,9 +5048,11 @@ void MainWindow::logFrameResult(int frame, QString name, const CorrelationResult
                 .arg(result.strainRadius, 0, 'g', 4));
         double middle = 0.0, most = 0.0;
         if (strainErrorSpread(result, middle, most)) {
+            const QString lost = flatteningReport(result);
             log(tr("  Expected error of strain %1 for the middle one of them, under %2 for 95 per cent. Strain that "
                    "changes within the subregion is flattened by the fit, and that is not in it.")
-                    .arg(middle, 0, 'g', 2).arg(most, 0, 'g', 2));
+                    .arg(middle, 0, 'g', 2).arg(most, 0, 'g', 2)
+                + (lost.isEmpty() ? QString() : QLatin1Char(' ') + lost));
         }
         if (result.belowStrainFloor > 0) {
             log(tr("  %1 solved point(s) correlated below %2 and were left out "

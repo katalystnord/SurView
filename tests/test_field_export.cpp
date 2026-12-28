@@ -685,6 +685,9 @@ void TestFieldExport::how_far_each_strain_fit_reached_travels_with_the_field()
     result.points[0].strainError = 0.25f;
     result.points[1].strainError = 0.5f;
     result.points[2].strainError = -1.f;
+    result.points[0].strainFlattened = 0.125f;
+    result.points[1].strainFlattened = 0.75f;
+    QVERIFY(!grid->GetPointData()->GetArray("strain_flattened"));       // not looked for
     QCOMPARE(writeFieldVtu(path, result, provenanceFor()), QString());
     grid = readBack(path);
     auto *error = grid->GetPointData()->GetArray("strain_expected_error");
@@ -692,6 +695,10 @@ void TestFieldExport::how_far_each_strain_fit_reached_travels_with_the_field()
     QCOMPARE(error->GetComponent(0, 0), 0.25);
     QVERIFY(std::isnan(error->GetComponent(1, 0)) && std::isnan(error->GetComponent(2, 0)));
     QVERIFY(fieldText(grid, "reliability").contains(QStringLiteral("strain_expected_error")));
+    auto *lost = grid->GetPointData()->GetArray("strain_flattened");
+    QVERIFY(lost);
+    QCOMPARE(lost->GetComponent(0, 0), 0.125);
+    QVERIFY(std::isnan(lost->GetComponent(1, 0)) && std::isnan(lost->GetComponent(2, 0)));
     QVERIFY2(fieldText(grid, "strain").contains(QStringLiteral("strain_fit_reach_px")),
              "the file does not say what strain_fit_reach_px is");
 }

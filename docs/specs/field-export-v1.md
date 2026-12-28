@@ -52,7 +52,9 @@ unstructured grid.
   and, only when strain was fitted, `strain_exx`, `strain_eyy`,
   `strain_exy` and `strain_expected_error` (one standard deviation of the
   least certain of the three, from the expected error of the movements the fit
-  used; since 2026-12-26). Anything not measured is not-a-number, never zero.
+  used; since 2026-12-26), and with one camera `strain_flattened` (about how much the fit lost at least
+  where strain changes within its radius, of the component that lost most, and 0 where none stands out of the
+  noise; since 2026-12-28; in the table always, empty where it was not looked for). Anything not measured is not-a-number, never zero.
 - **Field data**: one string array per statement (`producer`, `engine`,
   `coordinate_frame`, `reference_image` and its `_sha256`, the same for
   the target, `correlation`, `region_of_interest`, `strain`,

@@ -317,8 +317,17 @@ footer a:hover { color: var(--accent-strong); }
     subsets overlap were measured on partly the same speckles, so their errors go together, and a denser
     grid does not make the strain surer. A wider strain radius does. In our simulated photographs
     the stated figure was 1.2 to 1.5 times the true error, with and without replaced
-    speckles. It cannot see one thing: where the strain itself changes within the
-    radius, the fit flattens the peak, and no error is stated for that.
+    speckles.
+  </p>
+  <p>
+    <strong>A peak the fit flattened</strong> is not in that error. Where strain changes within
+    the strain radius, as beside a hole, the fit averages over the peak and reports less than there was.
+    With one camera SurView looks for this, by fitting a curved surface to the same points. The
+    report says at how many points the two differ by more than noise, by about how much, and how
+    small a loss it could not have seen. The Point panel says it for the point you
+    pick. In our simulated photographs it named nearly every point of a narrow band of strain, and
+    stated 0.6 to 0.7 of what was lost: take it as a lower limit. The remedy is a smaller
+    strain radius, at the price of more noise.
   </p>
 
   <h2>And before any of them: did the camera record anything there?</h2>

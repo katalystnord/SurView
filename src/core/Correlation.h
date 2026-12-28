@@ -282,6 +282,11 @@ struct CorrelationPoint
     // The same carried on into the strain fitted here (core/StrainError.h); -1 for none.
     float strainError = -1.f;
 
+    // How much of the strain here the fit flattened away, because it changes within the radius
+    // (strainBend()): of the component that lost most. 0 where nothing stands out of the noise,
+    // -1 where it was not looked for or there are too few points to tell.
+    float strainFlattened = -1.f;
+
     // The share, 0 to 1, of this point's reference subset sitting at the
     // darkest or brightest value the reference image holds: pixels where the
     // camera recorded nothing, so a subset made mostly of them has no pattern
@@ -399,6 +404,8 @@ struct CorrelationResult
     // a strain field with holes in it needs to say whether the fit was asked
     // for at all, how much of the grid it reached, and what it excluded.
     bool strainRequested = false;
+    // The least flattening of a strain that could be told from noise, at the middle point; 0 for not looked for.
+    double leastFlatteningSeen = 0.0;
     int  strainFitted    = 0;
     int  belowStrainFloor = 0;   // points too poorly correlated to feed a fit
     StrainMeasure strainMeasure = StrainMeasure::Cauchy;
