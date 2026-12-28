@@ -215,7 +215,9 @@ endif()
 # Software GL, so the result does not depend on the machine's graphics driver.
 # WAYLAND_DISPLAY is cleared so Qt uses the X server provided above rather than
 # reaching past it to a compositor.
+# The label is what the Windows and macOS builds leave out by (.github/workflows/desktop.yml).
 set_tests_properties(${SURVIEW_WINDOW_TESTS} PROPERTIES
+    LABELS needs_x11
     ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};LIBGL_ALWAYS_SOFTWARE=1;QT_QPA_PLATFORM=xcb;WAYLAND_DISPLAY=")
 
 set_tests_properties(test_two_camera_window test_carried_window PROPERTIES RESOURCE_LOCK many_photographs)

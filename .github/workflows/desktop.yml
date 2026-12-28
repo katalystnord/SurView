@@ -59,7 +59,7 @@ jobs:
           done
       - name: Test
         if: always()
-        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 4 -E 'walkthrough|two_camera_window|carried_window|window_state' --timeout 900
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 4 -LE needs_x11 --timeout 900
       - name: The engine's fast loops, and its answers
         if: always()
         run: |
@@ -174,7 +174,7 @@ jobs:
       - name: Build
         run: cmake --build build -- -k 0
       - name: Test
-        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 3 -E 'walkthrough|two_camera_window|carried_window|window_state' --timeout 900
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 3 -LE needs_x11 --timeout 900
       - name: The engine's fast loops, and its answers
         if: always()
         run: |
