@@ -12,6 +12,8 @@
 // they were, or speaking of all the old photographs too; the check offered
 // before there are cameras. Not caught: closing
 // without waiting for the work, because the thread's own end waits as well.
+//
+// NEGATIVE CHECK (2026-12-28), red: calculating on after Stop.
 
 #include "gui/CalibrationWindow.h"
 #include "gui/DotPicture.h"
@@ -204,6 +206,9 @@ private slots:
         QVERIFY(std::fabs(good.left.fx - 2400.0) < 1.0);
         QVERIFY2(onScreen(w).contains("118.8"), qPrintable(onScreen(w)));
         QVERIFY(!onScreen(w).contains("Look at"));
+        // It says where the cameras are used from here.
+        QVERIFY2(!onScreen(w).contains("does not measure") && onScreen(w).contains("Cameras section of the Analysis panel"),
+                 qPrintable(onScreen(w)));
 
         const QString path = m_dir.filePath("rig.calibration.json");
         w.saveCalibration(path);
@@ -257,6 +262,22 @@ private slots:
         askedOf(m_turned, answer);
         QVERIFY2(answer.contains("no longer as they were"), qPrintable(answer));
         QVERIFY(!answer.contains("The cameras are as they were"));
+    }
+
+    void stopped_while_a_new_photograph_is_read_it_does_not_go_on_to_calculate()
+    {
+        CalibrationWindow w;
+        open(w);
+        button(w, "Calibrate")->click();
+        QVERIFY(waitDone(w));
+        w.checkWith({m_same.at(0)}, {m_same.at(1)});
+        QVERIFY(w.isBusy());
+        button(w, "Stop")->click();
+        QVERIFY(waitDone(w));
+        QTest::qWait(50);
+        QVERIFY(!w.isBusy() && !w.calibration().isValid());
+        QVERIFY2(onScreen(w).contains("Stopped"), qPrintable(onScreen(w)));
+        QVERIFY(button(w, "Calibrate")->isEnabled());
     }
 
     void a_measured_length_changes_the_cameras_and_takes_the_old_ones_away()

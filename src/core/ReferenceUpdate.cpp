@@ -2,6 +2,9 @@
 
 #include "core/Clipping.h"
 #include "core/Correlation.h"
+#include "core/StrainFit.h"
+
+#include <QCoreApplication>
 
 #include <limits>
 
@@ -95,6 +98,30 @@ float together(float one, float other)
     return one < 0.f || other < 0.f ? -1.f : std::hypot(one, other);
 }
 
+// The report's counts, from the points as they stand: one that was lost is no longer among the solved.
+void recount(CorrelationResult &result)
+{
+    result.converged = result.maskedPoints = result.changedPoints = result.mostlyClipped = 0;
+    result.noiseFloorMeasured = result.conditioningUnusable = 0;
+    result.strainFitted = result.belowStrainFloor = result.recoveredPoints = 0;
+    result.failuresByReason.clear();
+    for (const CorrelationPoint &point : result.points) {
+        if (!point.converged) {
+            result.failuresByReason[point.failureReason]++;
+            continue;
+        }
+        result.converged++;
+        result.maskedPoints += point.masked;
+        result.changedPoints += point.changedShare > 0.f;
+        result.mostlyClipped += point.clippedShareMeasured && double(point.clippedShare) > kMostlyClipped;
+        result.noiseFloorMeasured += point.noiseFloorMeasured;
+        result.conditioningUnusable += !point.conditioningMeasured;
+        result.strainFitted += point.strainFitted;
+        result.belowStrainFloor += point.zncc < kStrainFitCorrelationFloor;
+        result.recoveredPoints += point.recovered;
+    }
+}
+
 } // namespace
 
 void bankIncrement(QVector<TrackedPoint> &tracked,
@@ -141,10 +168,9 @@ CorrelationResult composeTotalField(const QVector<TrackedPoint> &tracked,
     // re-expressed.
     CorrelationResult total = increment;
     total.points.clear();
-    total.converged = 0;
-    // Recounted with the solved, since a lost point is no longer one of them.
-    total.mostlyClipped = 0;
 
+    const QString lostReason = QCoreApplication::translate(
+        "ReferenceUpdate", "it was not found on the frame the reference was updated on, so where it is since is not known");
     const int count = std::min(tracked.size(), increment.points.size());
     total.points.reserve(count);
 
@@ -163,6 +189,8 @@ CorrelationResult composeTotalField(const QVector<TrackedPoint> &tracked,
             // Whatever the solver returned for a point whose position is
             // unknown is a measurement of the wrong pixels.
             point.converged = false;
+            point.recovered = false;
+            point.failureReason = lostReason;
             point.strainFitted = false;
             point.strainReach = std::numeric_limits<float>::quiet_NaN();
             point.noiseFloorMeasured = false;
@@ -173,13 +201,11 @@ CorrelationResult composeTotalField(const QVector<TrackedPoint> &tracked,
             point.u += followed.bankedU;
             point.v += followed.bankedV;
             point.expectedError = together(followed.bankedError, point.expectedError);
-            total.converged++;
-            if (point.clippedShareMeasured && double(point.clippedShare) > kMostlyClipped)
-                total.mostlyClipped++;
         }
 
         total.points.append(point);
     }
 
+    recount(total);
     return total;
 }

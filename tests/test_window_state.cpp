@@ -6,7 +6,8 @@
 // during a run; the region neither locked nor guarded (⚑ either alone is enough, so taking one away is not noticed);
 // files by the sides listed; the field kept on another reference; a mark not ended; gauges kept; curves kept; a region
 // put on the next photograph; the second state made the first; the force of the side shown; marks that follow the
-// side; one photograph a side twice.
+// side; one photograph a side twice. 2026-12-28, each red: a shape begun beside a gauge; no Escape; a gauge's
+// words for every empty curve; one frame without what is said of its force.
 
 #include "core/Defaults.h"
 #include "core/TwoCameras.h"
@@ -25,6 +26,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -287,6 +289,71 @@ private slots:
     }
 
     // ⚑ Two examples of one size opened after each other were measured as one sequence.
+    // With a gauge half placed, a shape could be begun as well: two bars on the picture, and the clicks
+    // meant for the shape went to the gauge.
+    void a_shape_begun_ends_a_gauge_half_placed_and_escape_ends_either()
+    {
+        MainWindow window;
+        window.resize(1200, 800);
+        window.show();
+        window.openReferenceImage(QStringLiteral(SURVIEW_TEST_FIXTURES "/shift_reference.tif"));
+        auto *view = window.findChild<ImageViewport *>();
+        view->beginExtensometerPlacement();
+        QVERIFY(view->isPlacingExtensometer());
+        QTest::keyClick(view, Qt::Key_Escape);
+        QVERIFY(!view->isPlacingExtensometer());
+
+        view->beginLandmarkPlacement();
+        QVERIFY(view->isPlacingLandmark());
+        view->beginShapeDrawing(RegionShape::Rectangle, RegionShape::Add);
+        QVERIFY(view->isDrawingRoi() && !view->isPlacingExtensometer());
+        QTest::keyClick(view, Qt::Key_Escape);
+        QVERIFY(!view->isDrawingRoi());
+    }
+
+    // Without strain, a curve of strain was explained by an extensometer nobody had placed; and one frame
+    // alone lost what is said of its force.
+    void the_plot_says_why_a_curve_is_empty_and_what_one_frame_lacks()
+    {
+        PlotPanel panel;
+        CorrelationResult one;
+        one.gridColumns = 1, one.gridRows = 1, one.step = 5;
+        CorrelationPoint p;
+        p.converged = true;
+        p.u = 1.f;
+        one.points.append(p);
+        one.converged = 1;
+        panel.setFrames({one});
+        auto *choice = panel.findChildren<QComboBox *>().at(0), *against = panel.findChildren<QComboBox *>().at(1);
+        const auto says = [&](const QString &what) {
+            for (QLabel *label : panel.findChildren<QLabel *>())
+                if (label->text().contains(what))
+                    return true;
+            return false;
+        };
+        choice->setCurrentIndex(choice->findText("Strain", Qt::MatchContains));
+        QVERIFY(choice->currentText().contains("train"));
+        QVERIFY(says("Strain was not fitted") && !says("xtensometer"));
+        one.strainRequested = true;
+        panel.setFrames({one});
+        QVERIFY(says("Strain was fitted at no point") && !says("xtensometer"));
+
+        FrameForces forces;
+        forces.frames.append({true, 120.0});
+        panel.setTimesAndForces({}, forces);
+        choice->setCurrentIndex(0);
+        against->setCurrentIndex(against->findText("Force"));
+        QVERIFY(says("over 1 frame."));
+        QVERIFY(says("The force on the reference image is not known"));
+        // a gauge that cannot be read is still explained as one
+        Extensometer gauge;
+        gauge.name = "G";
+        gauge.ax = 50, gauge.bx = 90;
+        panel.setExtensometers({gauge});
+        choice->setCurrentIndex(choice->findText("G,", Qt::MatchStartsWith));
+        QVERIFY(says("An extensometer needs all"));
+    }
+
     void an_example_is_opened_by_itself()
     {
         MainWindow window;

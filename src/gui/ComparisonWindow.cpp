@@ -281,7 +281,7 @@ void ComparisonWindow::redraw()
 
     m_measured.caption->setText(
         tr("What SurView measured: %1 of the %2 points it attempted. %3. "
-           "Blank where the run measured nothing -- never a zero.")
+           "Blank where the run measured nothing, never a zero.")
             .arg(count(accuracy.compared), count(attempted),
                  rangeText(measured, channel)));
 

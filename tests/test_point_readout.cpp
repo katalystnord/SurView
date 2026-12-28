@@ -35,6 +35,8 @@
 // that a comment may not assert what the design requires unless a test of that
 // name exists, so `a_position_with_no_point_says_so_rather_than_going_blank`
 // was written afterwards, and the break was re-run to watch it go red.
+//
+// NEGATIVE CHECKS (2026-12-28), red: the scatter left out; its unit px where it is mm.
 
 #include "core/Correlation.h"
 #include "core/FieldLayout.h"
@@ -161,11 +163,22 @@ private slots:
     void a_point_repaired_on_the_second_pass_reports_it_without_apology();
     void a_strain_the_fit_declined_is_the_row_that_warns();
     void strain_the_fit_flattened_is_said_and_where_none_was_nothing_is();
+    void where_photographs_of_one_moment_differ_is_read_at_the_point();
     void a_displacement_exactly_at_its_own_noise_floor_is_marked();
     void the_magnitude_row_is_the_length_of_the_displacement_it_follows();
     void two_points_the_same_distance_away_resolve_the_same_way_every_time();
     void a_displacement_is_compared_to_its_floor_as_a_length_not_as_one_axis();
 };
+
+void TestPointReadout::where_photographs_of_one_moment_differ_is_read_at_the_point()
+{
+    CorrelationResult result = plainResult();
+    QVERIFY(!spoken(pointReadout(result, 4)).contains("Scatter between photographs"));
+    result.points[4].repeatScatter = 0.0123f;
+    QVERIFY(spoken(pointReadout(result, 4)).contains("Scatter between photographs\n0.0123 px"));
+    result.points[4].space.located = result.points[4].space.measured = true;
+    QVERIFY(spoken(pointReadout(result, 4)).contains("Scatter between photographs\n0.0123 mm"));
+}
 
 void TestPointReadout::a_position_on_a_measured_point_finds_that_point()
 {

@@ -715,6 +715,9 @@ SurView is therefore linked to `libGL.so.1` in the package.
 (`gui/PanelScrollArea.h`): that one asks for no width, and with a wide font the ends of
 the notes were cut off without a trace. Found on the first bare system tried.
 
+⚑ **Every program is given `src/utf8.manifest` on Windows**: the engine, OpenCV and HDF5 are handed file
+names as UTF-8, which Windows otherwise reads as the country's own letters.
+
 ⚑ **`LDAI_UPDATE_INFORMATION` must be UNSET, not empty.** Exported empty it
 reaches appimagetool as `-u ""`, which it rejects -- and it rejects it at the
 very last instruction, after the squashfs is built, so it reads as a packaging

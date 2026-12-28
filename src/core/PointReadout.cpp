@@ -269,6 +269,13 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
                               fieldChannelNote(FieldChannel::ExpectedError), false});
     }
 
+    if (point.repeatScatter >= 0.f) {
+        const FieldChannel scatter = space.measured ? FieldChannel::MovementRepeatScatter : FieldChannel::RepeatScatter;
+        readout.lines.append({fieldChannelName(scatter),
+                              QStringLiteral("%1 %2").arg(measured(double(point.repeatScatter)), fieldChannelUnit(scatter)),
+                              fieldChannelNote(scatter), false});
+    }
+
     if (point.conditioningMeasured) {
         readout.lines.append({QObject::tr("Match conditioning, beta"),
                               measured(double(point.conditioning)),

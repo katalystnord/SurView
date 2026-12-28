@@ -31,17 +31,27 @@
 // measure it actually used.
 
 #include "core/Correlation.h"
+#include "core/FieldExport.h"
+#include "core/ImageDecode.h"
+#include "core/ImageRecord.h"
 #include "core/Roi.h"
 #include "core/Series.h"
 #include "core/StrainFit.h"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTest>
 
 #include <cmath>
+
+#include <vtkImageData.h>
+
+#include "oc_image.h"
 
 namespace
 {
@@ -148,6 +158,7 @@ class TestMeasuredAccuracy : public QObject
     Q_OBJECT
 
 private slots:
+    void photographs_in_a_folder_of_another_alphabet_are_measured_and_written_beside();
     void the_examples_state_an_answer_this_suite_can_read();
     void a_known_sub_pixel_translation_is_measured_to_a_hundredth_of_a_pixel();
     void a_known_uniaxial_tension_is_measured_as_the_strain_it_was_given();
@@ -529,6 +540,30 @@ void TestMeasuredAccuracy::a_virtual_extensometer_reads_the_strain_the_sequence_
         QVERIFY2(series.points.at(i).value > series.points.at(i - 1).value,
                  "the loading curve is not monotonic on a monotonic load");
     }
+}
+
+// Windows gives a file's name to programs in the country's own letters unless they ask for UTF-8
+// (src/utf8.manifest), so a photograph was shown and could not be measured. Elsewhere this never failed.
+void TestMeasuredAccuracy::photographs_in_a_folder_of_another_alphabet_are_measured_and_written_beside()
+{
+    QTemporaryDir dir;
+    const QString folder = dir.filePath(QString::fromUtf8("Pr\xc3\xbc" "fung \xe8\xa9\xa6\xe9\xa8\x93"));
+    QVERIFY(QDir().mkpath(folder));
+    const QString reference = folder + QStringLiteral("/a.tif"), target = folder + QStringLiteral("/b.tif");
+    QVERIFY(QFile::copy(QStringLiteral(SURVIEW_TEST_FIXTURES "/shift_reference.tif"), reference));
+    QVERIFY(QFile::copy(QStringLiteral(SURVIEW_TEST_FIXTURES "/shift_target.tif"), target));
+
+    ImageRecord record;
+    QVERIFY(decodeImage(reference, record));
+    QVERIFY(!opencorr::readStored(QFile::encodeName(reference).toStdString()).empty());
+    const CorrelationResult result = measure(QDir(example(QString())).relativeFilePath(reference),
+                                             QDir(example(QString())).relativeFilePath(target));
+    QVERIFY(result.converged > 10);
+    QVERIFY(std::abs(result.points.at(result.points.size() / 2).u - 3.f) < 0.05f);
+
+    const QString file = folder + QString::fromUtf8("/F\xc3\xa4lt.vtu");
+    QCOMPARE(writeFieldVtu(file, result, FieldProvenance()), QString());
+    QVERIFY(QFileInfo(file).size() > 1000);
 }
 
 QTEST_MAIN(TestMeasuredAccuracy)

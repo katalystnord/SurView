@@ -506,9 +506,10 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
             stateAll(grid, (std::string(name) + "_sha256").c_str(), *all, &ImageRecord::sha256);
         }
         auto scatter = namedArray("repeat_scatter", 1, count);
-        for (vtkIdType i = 0; i < count; i++)
-            scatter->SetTuple1(i, i < result.points.size() && result.points.at(int(i)).repeatScatter >= 0.f
-                                      ? double(result.points.at(int(i)).repeatScatter) : std::numeric_limits<double>::quiet_NaN());
+        for (int i = 0; i < count; i++) {
+            const float its = result.points.at(mesh.pointSource.at(i)).repeatScatter;
+            scatter->SetTuple1(i, its >= 0.f ? its : nothing);
+        }
         grid->GetPointData()->AddArray(scatter);
     }
     if (result.twoCameras.carried) {

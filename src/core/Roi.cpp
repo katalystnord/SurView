@@ -41,16 +41,9 @@ QRect ringBounds(const QVector<QPoint> &ring)
     return box;
 }
 
-// The engine's Polygon2D rule, mirrored: a pixel ON an edge is inside, decided
-// first and exactly in integers; anything else by whether a ray crosses the ring
-// an odd number of times. The engine decides the interior by a winding angle,
-// which agrees with crossing parity for every ring that does not cross itself.
-//
-// ⚑ The boundary check is load-bearing. Without it this test takes a polygon's
-// left and top edges and drops its right and bottom ones, while the run takes
-// all four -- so the region drawn, the overlays and the speckle estimate
-// disagreed with the run along half of every boundary. Found 2026-10-10 by
-// holding the two to each other pixel by pixel, which no earlier case did.
+// The engine's Polygon2D rule, mirrored: a pixel on an edge is inside, and so is one the outline goes
+// round. ⚑ Held to the engine pixel by pixel by a test: it once dropped the right and bottom edges, and
+// until 2026-12-28 the middle of an outline that crosses itself, both of which a run measures.
 bool ringContains(const QVector<QPoint> &ring, int x, int y)
 {
     const int n = ring.size();
@@ -74,16 +67,17 @@ bool ringContains(const QVector<QPoint> &ring, int x, int y)
         }
     }
 
-    bool inside = false;
-    for (int i = 0, j = n - 1; i < n; j = i++) {
-        const double xi = ring.at(i).x();
-        const double yi = ring.at(i).y();
-        const double xj = ring.at(j).x();
-        const double yj = ring.at(j).y();
-        if (((yi > y) != (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi))
-            inside = !inside;
+    int turns = 0;
+    for (int i = 0; i < n; i++) {
+        const QPoint &a = ring.at(i);
+        const QPoint &b = ring.at((i + 1) % n);
+        const long long side = (long long)(b.x() - a.x()) * (y - a.y()) - (long long)(b.y() - a.y()) * (x - a.x());
+        if (a.y() <= y && b.y() > y)
+            turns += side > 0;
+        else if (b.y() <= y && a.y() > y)
+            turns -= side < 0;
     }
-    return inside;
+    return turns != 0;
 }
 
 // Squared distance from a point to a segment, so nothing takes a square root to

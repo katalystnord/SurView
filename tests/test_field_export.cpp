@@ -41,6 +41,8 @@
 // stated for a run that fitted none; the reach written where there was no fit.
 // The frame number is held by the walkthrough's sequence export, red when
 // counted from zero.
+//
+// NEGATIVE CHECK (2026-12-28), red: the scatter of a visit read by the run's list and not the file's.
 
 #include "core/Correlation.h"
 #include "core/FieldExport.h"
@@ -202,7 +204,35 @@ private slots:
     void a_scale_and_landmarks_are_written_only_when_there_are_any();
     void a_frame_carries_its_force_and_how_it_was_joined_only_when_known();
     void a_series_file_lists_its_frames_in_order_with_their_times();
+    void a_point_with_no_place_moves_no_other_points_values();
 };
+
+// With two cameras a point never located on the reference is not in the file, and what stands after it
+// in the run's list stands one place earlier in the file. The scatter of a visit was read by the list.
+void TestFieldExport::a_point_with_no_place_moves_no_other_points_values()
+{
+    QTemporaryDir dir;
+    CorrelationResult result = twoByTwo();
+    result.twoCameras.used = true;
+    result.visit.photographs = result.visit.ofReference = 4;
+    for (int i = 0; i < result.points.size(); i++) {
+        CorrelationPoint &p = result.points[i];
+        p.space.located = p.space.measured = i != 0;
+        p.converged = i != 0;
+        p.space.x = float(10 + i);
+        p.repeatScatter = 0.001f * float(i + 1);
+        p.zncc = 0.9f + 0.01f * float(i);
+    }
+    const QString path = dir.filePath(QStringLiteral("visit.vtu"));
+    QCOMPARE(writeFieldVtu(path, result, provenanceFor()), QString());
+    auto grid = readBack(path);
+    QCOMPARE(grid->GetNumberOfPoints(), vtkIdType(result.points.size() - 1));
+    for (vtkIdType i = 0; i < grid->GetNumberOfPoints(); i++) {
+        const int from = int(std::lround(grid->GetPoint(i)[0])) - 10;
+        QVERIFY(std::abs(grid->GetPointData()->GetArray("repeat_scatter")->GetComponent(i, 0) - 0.001 * (from + 1)) < 1e-7);
+        QVERIFY(std::abs(grid->GetPointData()->GetArray("zncc")->GetComponent(i, 0) - 0.9 - 0.01 * from) < 1e-6);
+    }
+}
 
 void TestFieldExport::a_written_field_reads_back_as_the_points_and_cells_it_was_made_of()
 {

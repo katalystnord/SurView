@@ -248,6 +248,11 @@ void TestRoiEngineBoundary::the_drawn_region_and_the_engine_agree_at_every_pixel
     island.points = {QPoint(47, 33), QPoint(70, 44)};
     roi.shapes.append(island);
     addCut(roi, {QPoint(100, 15), QPoint(115, 40), QPoint(96, 30)});
+    // a star drawn in one stroke: its outline goes round the middle twice
+    RegionShape star;
+    star.points = {QPoint(120, 2), QPoint(127, 24), QPoint(109, 10), QPoint(131, 10), QPoint(113, 24)};
+    QVERIFY(shapeContains(star, 120, 14));
+    roi.shapes.append(star);
     RegionShape patch;
     patch.kind = RegionShape::Ellipse;
     patch.points = {QPoint(130, 60), QPoint(150, 97)};

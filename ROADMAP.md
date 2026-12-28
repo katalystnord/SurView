@@ -2092,6 +2092,22 @@ as a backlog with everything in it.
 
 ## Fixed, kept here because the reason is worth remembering
 
+- **Faults found by reading, 2026-12-28.**
+  - A run that carries a cut with the specimen spent 14 s a frame on the cut's
+    outline alone, on a 1920 x 1200 picture. Now 0.03 s, with the same answers.
+  - With two cameras and several photographs a visit, the scatter in the `.vtu`
+    was written beside the wrong points.
+  - After a re-anchor, the report still counted points that had been lost, and
+    gave no reason for them.
+  - On Windows, a photograph in a folder whose name is not in the country's own
+    letters was shown and could not be measured. `src/utf8.manifest` asks
+    Windows for UTF-8; held by a test in the Windows run.
+  - The middle of an outline that crosses itself was measured, and drawn as if
+    it were not.
+  - A region could be begun with a gauge half placed, and took no clicks. An
+    empty curve of strain was explained as an extensometer. Stop, while a check
+    photograph was read, went on to calibrate.
+
 - **The field's explanation drawn over the field it explains.** Found by
   screenshot on DIC Challenge Sample 3, while making the pictures for decision
   1: the bar naming the channel covered the top 20 image pixels, which is

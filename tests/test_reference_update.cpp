@@ -22,6 +22,8 @@
 //      reads as a region that stopped moving.
 //
 // NEGATIVE CHECK (2026-08-19): recorded against the cases below.
+//
+// NEGATIVE CHECKS (2026-12-28), red: the counts kept from the solver; no reason given for a lost point.
 
 #include "core/Correlation.h"
 // ⚑ ONE SURVIVOR IN bankIncrement() IS CLOSED BY ARGUMENT (2026-09-11): its
@@ -95,6 +97,7 @@ private slots:
     void a_field_with_no_points_at_all_is_no_evidence_about_the_reference();
     void a_lost_point_stays_lost_and_reports_nothing();
     void a_lost_point_reports_no_strain_and_no_reliability_either();
+    void the_reports_counts_are_of_the_points_still_followed();
     void a_point_exactly_at_the_tracking_threshold_is_still_tracking();
     void a_field_exactly_at_the_share_it_must_keep_does_not_re_anchor();
 };
@@ -327,6 +330,37 @@ void TestReferenceUpdate::a_few_points_that_can_never_be_measured_do_not_re_anch
         nothing.points.append(rejected(i, float(i), 0.f));
     QVERIFY2(!fieldNeedsReanchor(nothing, policy),
              "a frame that correlated with nothing re-anchored onto itself");
+}
+
+// The solver answers for a lost point too, from the wrong pixels, and the report counted it: more strains
+// fitted than points solved, and no word of why the point is blank.
+void TestReferenceUpdate::the_reports_counts_are_of_the_points_still_followed()
+{
+    CorrelationResult increment = fieldAt(0.8f, 3);
+    for (CorrelationPoint &p : increment.points) {
+        p.masked = p.strainFitted = p.noiseFloorMeasured = p.recovered = true;
+        p.changedShare = 0.1f;
+    }
+    increment.points[2] = rejected(2, 2.f, 0.f);
+    increment.points[2].failureReason = "no answer";
+    increment.maskedPoints = increment.strainFitted = increment.noiseFloorMeasured = 2;
+    increment.recoveredPoints = increment.changedPoints = increment.belowStrainFloor = increment.conditioningUnusable = 2;
+    increment.failuresByReason["no answer"] = 1;
+    QVector<TrackedPoint> tracked = startTracking(increment);
+    tracked[0].lost = true;
+
+    const CorrelationResult total = composeTotalField(tracked, increment);
+    QCOMPARE(total.converged, 1);
+    QCOMPARE(total.maskedPoints, 1);
+    QCOMPARE(total.changedPoints, 1);
+    QCOMPARE(total.strainFitted, 1);
+    QCOMPARE(total.noiseFloorMeasured, 1);
+    QCOMPARE(total.conditioningUnusable, 1);
+    QCOMPARE(total.belowStrainFloor, 1);
+    QCOMPARE(total.recoveredPoints, 1);
+    QCOMPARE(total.failuresByReason.value("no answer"), 1);
+    QCOMPARE(total.failuresByReason.size(), 2);
+    QVERIFY2(total.points.at(0).failureReason.contains("reference was updated"), qPrintable(total.points.at(0).failureReason));
 }
 
 void TestReferenceUpdate::a_point_that_was_not_measured_is_lost_rather_than_frozen()

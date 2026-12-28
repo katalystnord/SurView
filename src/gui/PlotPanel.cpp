@@ -620,7 +620,7 @@ void PlotPanel::updateNote()
         // loaded translation to do anything, and without one the literal
         // brackets reach the screen.
         setNote(total == 1
-                            ? tr("%1 over 1 frame.").arg(m_series.name)
+                            ? tr("%1 over 1 frame.").arg(m_series.name) + more
                             : tr("%1 over %2 frames.")
                                   .arg(m_series.name).arg(total) + more);
         return;
@@ -628,6 +628,14 @@ void PlotPanel::updateNote()
 
     if (measured == 0 && m_choice->currentData().value<PlotChoice>().source == int(Source::Marks)) {
         setNote(tr("Not found in any frame. The marks window says why, frame by frame."));
+        return;
+    }
+    if (measured == 0 && m_choice->currentData().value<PlotChoice>().gaugeIndex < 0) {
+        const bool asked = std::any_of(m_frames.cbegin(), m_frames.cend(), [](const CorrelationResult &f) { return f.strainRequested; });
+        const bool any = std::any_of(m_frames.cbegin(), m_frames.cend(), [](const CorrelationResult &f) { return f.converged > 0; });
+        setNote(!any ? tr("No point was found in any frame.")
+                : asked ? tr("Strain was fitted at no point of any frame.")
+                        : tr("Strain was not fitted for this run. Turn it on in the Analysis panel and run again."));
         return;
     }
     if (measured == 0) {

@@ -245,6 +245,11 @@ target_compile_definitions(surview_gui PUBLIC
 
 # --- the application ------------------------------------------------------
 add_executable(SurView main.cpp)
+# ⚑ On Windows the engine, OpenCV and HDF5 are given a file's name in the country's own letters, and a
+# folder in any others cannot be opened. This asks Windows for UTF-8, in every program made here.
+if(WIN32)
+    target_sources(surview_core INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/utf8.rc)
+endif()
 
 target_link_libraries(SurView PRIVATE surview_gui)
 # Without this Windows opens a console window beside it.

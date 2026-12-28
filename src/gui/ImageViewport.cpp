@@ -432,6 +432,9 @@ void ImageViewport::beginShapeDrawing(RegionShape::Kind kind, RegionShape::Role 
     if (role == RegionShape::Cut && !m_roiShown.isValid())
         return;
 
+    // One mode at a time: with a gauge half placed, the clicks went to the gauge under the region's bar.
+    cancelExtensometerPlacement();
+
     m_roiDrawing = true;
     m_drawKind = kind;
     m_drawRole = role;
@@ -959,6 +962,7 @@ void ImageViewport::beginExtensometerPlacement()
     m_gaugeBar->show();
     m_gaugeBar->raise();
     positionGaugeBar();
+    setFocus(Qt::OtherFocusReason);
     setCursor(Qt::CrossCursor);
     refreshGaugeGeometry();
     emit extensometerPlacingChanged(true);
@@ -1698,6 +1702,11 @@ void ImageViewport::mouseDoubleClickEvent(QMouseEvent *event)
 
 void ImageViewport::keyPressEvent(QKeyEvent *event)
 {
+    if (m_gaugePlacing && event->key() == Qt::Key_Escape) {
+        cancelExtensometerPlacement();
+        event->accept();
+        return;
+    }
     if (m_roiDrawing) {
         switch (event->key()) {
         case Qt::Key_Return:

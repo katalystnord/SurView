@@ -322,8 +322,12 @@ void CalibrationWindow::add(const QStringList &left, const QStringList &right, b
             m_photoNote->setText(note);
         }
         say(note);
-        if (onlyCheck)
+        if (onlyCheck && m_stop) {
+            m_summary->setText(tr("Stopped. Calibrate again to have the cameras back."));
+            m_summary->show();
+        } else if (onlyCheck) {
             calibrate();
+        }
     });
 }
 
@@ -543,7 +547,7 @@ void CalibrationWindow::showResult()
         text << c.note;
     text << tr("The figures after ± are one standard deviation. Neither they nor the check can see a board that is "
                "bent, or check lengths that were measured wrong.");
-    text << tr("SurView does not measure with two cameras yet. Save them for when it does.");
+    text << tr("To measure with them, save them, and open the file in the Cameras section of the Analysis panel.");
     m_summary->setText(text.join(QStringLiteral("<br>")));
     say(tr("Calibrated two cameras from %1 photographs: %2 mm apart, error %3 px.")
             .arg(c.used()).arg(c.distance(), 0, 'f', 2).arg(c.error, 0, 'f', 3));
