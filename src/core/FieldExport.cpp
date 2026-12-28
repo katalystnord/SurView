@@ -539,8 +539,11 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
         state(grid, "camera_calibration", provenance.calibrationPath);
         state(grid, "camera_calibration_sha256", provenance.calibrationSha256);
         state(grid, "two_cameras", twoCameraReport(result).join(QLatin1Char(' ')));
-        if (const CamerasMoved &now = result.twoCameras.cameras; result.twoCameras.byGround() && now.isValid()) {
-            stateInt(grid, "still_ground_places", now.used);
+        if (const CamerasMoved &now = result.twoCameras.cameras; now.isValid()) {
+            if (now.bySpeckle)
+                stateFloat(grid, "cameras_turned_strain_uncertain", result.twoCameras.stretchUncertain);
+            else
+                stateInt(grid, "still_ground_places", now.used);
             vtkNew<vtkDoubleArray> places;
             places->SetName("cameras_now");
             places->SetNumberOfComponents(6);

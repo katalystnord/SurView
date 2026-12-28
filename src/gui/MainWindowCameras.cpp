@@ -499,9 +499,16 @@ void MainWindow::updateCameras()
     for (QPushButton *button : m_cameraButtons)
         button->setEnabled(two && !m_workerThread);
     m_twoCameras->setEnabled(!m_workerThread);
+    // Hidden without two cameras, where it has nothing to act on.
+    m_camerasTurned->setVisible(two);
+    m_camerasTurned->setEnabled(!m_workerThread);
+    m_camerasTurnedNote->setVisible(two);
+    m_camerasTurnedNote->setText(camerasTurnedNote(m_camerasTurned->isChecked(), m_roi.hasGround()));
     m_camerasNote->setText(twoCamerasNote(two, plan) + (two ? QString() : QStringLiteral("\n\n") + carriedCameraNote(false, {}, {}, {})));
     m_camerasSection->setSummary(!two                     ? tr("one camera")
-                                 : plan.refusal.isEmpty() ? tr("two cameras, %1").arg(QFileInfo(m_camerasPath).fileName())
+                                 : plan.refusal.isEmpty() ? tr("two cameras, %1%2").arg(QFileInfo(m_camerasPath).fileName(),
+                                                                                              m_camerasTurned->isChecked() && !m_roi.hasGround()
+                                                                                                  ? tr(", may have turned") : QString())
                                                           : tr("two cameras, not ready"));
     updateCarriedCamera();
     m_twoCameraSettingsNote->setText(carriedCamera() ? carriedCameraSettingsNote() : twoCameraSettingsNote());

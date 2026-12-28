@@ -60,6 +60,7 @@ add_library(surview_core STATIC
     core/MarkerScale.h
     core/Marks.cpp
     core/StereoMarks.cpp
+    core/MarkStrain.cpp
     core/Marks.h
     core/Landmark.h
     core/FrameTime.h

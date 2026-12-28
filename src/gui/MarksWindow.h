@@ -2,7 +2,10 @@
 
 #include "core/ImageRecord.h"
 #include "core/Marks.h"
+#include "core/MarkStrain.h"
 #include "core/StereoMarks.h"
+
+#include <vtkSmartPointer.h>
 
 #include <QWidget>
 
@@ -11,7 +14,9 @@
 #include <memory>
 #include <optional>
 
+class ColorScale;
 class MarkView;
+class vtkLookupTable;
 class QCheckBox;
 class NoteLabel;
 class QComboBox;
@@ -67,6 +72,10 @@ public:
     // Every curve there is to draw: the lengths first, then each mark's movement.
     QVector<Series> curves() const;
     void save(const QString &path);
+    // The strain between the marks, after a run.
+    const MarkTriangles &triangles() const { return m_triangles; }
+    const QVector<QVector<MarkStrain>> &strains() const { return m_strains; }
+    void saveStrain(const QString &path);
 
 signals:
     void said(const QString &sentence);
@@ -85,6 +94,8 @@ private:
     void addLength();
     void follow();
     void dropResult();
+    void showStrain();
+    void write(const QString &path, const QString &text, const QString &what);
     void fill();            // table, lengths and buttons from what is held
     void showPhotograph();
     void updateButtons();
@@ -99,6 +110,8 @@ private:
     QVector<Mark> m_marks;
     QVector<MarkGauge> m_gauges;
     QVector<MarkFrame> m_frames;
+    MarkTriangles m_triangles;
+    QVector<QVector<MarkStrain>> m_strains;     // for each frame, of each triangle
     FrameTimes m_times;
     FrameForces m_forces;
     QThread *m_worker = nullptr;
@@ -117,5 +130,9 @@ private:
     QProgressBar *m_progress = nullptr;
     QComboBox *m_shown = nullptr;
     QCheckBox *m_right = nullptr;       // the right camera's photograph instead
+    QComboBox *m_map = nullptr;
+    QPushButton *m_saveStrain = nullptr;
+    vtkSmartPointer<vtkLookupTable> m_colors;
+    ColorScale *m_scale = nullptr;
     MarkView *m_view = nullptr;
 };

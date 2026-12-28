@@ -78,6 +78,10 @@ struct CorrelationSettings
     // target image is a moment of its own.
     int photographsPerVisit = 1;
 
+    // Two cameras that may have turned since the reference, with no still ground to tell by
+    // (findTurned(), core/CamerasMoved.h). Does nothing with one camera, or where ground is marked.
+    bool camerasTurned = false;
+
     // --- a target from a separate session -----------------------------------
     // The reference and target were photographed in separate sessions, so the
     // camera may have moved and the target may differ in size. The run aligns
@@ -182,7 +186,10 @@ struct TwoCameraRecord
     // uncertain in a movement, mm. Nothing tried where none was marked.
     CamerasMoved cameras;
     double camerasAlong = 0.0, camerasOut = 0.0;
-    bool byGround() const { return cameras.tried > 0; }
+    bool byGround() const { return cameras.tried > 0 && !cameras.bySpeckle; }
+    // Or by the speckle on the specimen; then the movement of all points as one is not known and left out.
+    bool bySpeckle() const { return cameras.tried > 0 && cameras.bySpeckle; }
+    double stretchUncertain = 0.0;
 
     // One camera carried around the specimen instead of two (core/CarriedCamera.h). The rest above
     // means the same; what follows is empty with two.

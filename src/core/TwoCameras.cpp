@@ -150,6 +150,27 @@ QString twoCamerasNote(bool on, const TwoCameraPlan &plan)
     return text.join(QLatin1Char(' '));
 }
 
+QString camerasTurnedLabel() { return QObject::tr("The cameras may have turned since the reference"); }
+
+QString camerasTurnedNote(bool on, bool ground)
+{
+    if (on && ground)
+        return QObject::tr("Not used: the still ground marked tells more, where the cameras stand as well as how they point.");
+    if (on)
+        return QObject::tr("How they point at each other is found from the speckle in every pair. They are taken to stand as far apart as "
+                           "when they were calibrated: 1 % farther reads as 1 % of stretch everywhere. What the specimen did as a "
+                           "whole cannot be told from what the cameras did, so the movement is given without it. Leave this off if they did "
+                           "not move: on a narrow specimen the turn is found less surely than cameras that stand still keep it, and "
+                           "the report says how surely.");
+    return QObject::tr("For cameras that were knocked, where no still ground is in the picture. Where there is some, mark it instead.");
+}
+
+QString togetherNotKnownNote(const CorrelationResult &result)
+{
+    return result.twoCameras.bySpeckle() ? QObject::tr("What all points did as one is not known and not in the movement: the cameras had turned.")
+                                         : QString();
+}
+
 QString twoCameraLimitation()
 {
     return QObject::tr("A match that slid along the line the cameras allow, or a camera turned sideways since "
@@ -184,7 +205,8 @@ QStringList twoCameraReport(const CorrelationResult &result)
                  .arg(two.mismatch, 0, 'f', 3)
                  .arg(two.referenceMismatch, 0, 'f', 3)
                  .arg(twoCameraLimitation())
-                 .arg(two.byGround() ? QString() : QObject::tr(", and ground marked as standing still puts it back"));
+                 .arg(two.byGround() || two.bySpeckle() ? QString()
+                      : QObject::tr(". Ground marked as standing still puts it back, or, where there is none, \"%1\"").arg(camerasTurnedLabel()));
     if (two.byGround() && two.cameras.isValid()) {
         const CamerasMoved &now = two.cameras;
         lines << QObject::tr("Where the cameras stood was found by the still ground, from %1 of its %2 places, which lie "
@@ -197,6 +219,17 @@ QStringList twoCameraReport(const CorrelationResult &result)
         if (!now.leftOut.isEmpty())
             lines << QObject::tr("%1 places on the ground did not go with the rest and were left out: they moved, or were "
                                  "covered.").arg(now.leftOut.size());
+    }
+
+    if (two.bySpeckle() && two.cameras.isValid()) {
+        const CamerasMoved &now = two.cameras;
+        lines << QObject::tr("How the cameras point at each other was found from the speckle, by %1 of %2 points, whose sights then miss "
+                             "each other by %3 px. Against the left camera the right one turned %4 degrees since the reference; that is "
+                             "taken out. It leaves strain uncertain by %5, the same everywhere, if the cameras stand as far apart as "
+                             "when they were calibrated: 1 % farther would read as 0.01 of strain. The movement is given without what "
+                             "all points did as one.")
+                     .arg(now.used).arg(now.tried).arg(now.off, 0, 'f', 3).arg(now.rightTurned, 0, 'f', 3)
+                     .arg(two.stretchUncertain, 0, 'g', 2);
     }
 
     QVector<double> along, out;

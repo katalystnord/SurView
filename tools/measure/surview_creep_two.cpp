@@ -2,7 +2,7 @@
 // weight in front of a wall that stands still, on ten days of half a year. Every photograph is drawn from
 // a formula, so the shape, movement and strain of every day are known.
 //
-// Usage: surview_creep_two OUTDIR [--keep-changed] [--no-ground] [scenario]...
+// Usage: surview_creep_two OUTDIR [--keep-changed] [--no-ground] [--turned] [scenario]...
 
 #include "core/Roi.h"
 #include "core/StereoRunner.h"
@@ -24,9 +24,11 @@ constexpr double kDays[] = {1, 3, 7, 14, 30, 60, 90, 120, 150, 180};
 constexpr int kVisits = int(std::size(kDays));
 constexpr double kHalf = 20, kHeld = 45;    // mm: half the strip's width; how far above the middle it is held
 
-struct Scenario { const char *name; bool knocked, refocused, light, focus, wear, fade, stain; };
+struct Scenario { const char *name; bool knocked, refocused, light, focus, wear, fade, stain, onlyTurned = false; };
 constexpr Scenario kScenarios[] = {
     {"nothing", false, false, false, false, false, false, false}, {"knocked", true, false, false, false, false, false, false},
+    // each where it stood, so as far apart as before
+    {"turned", false, false, false, false, false, false, false, true},
     {"refocused", false, true, false, false, false, false, false}, {"light", false, false, true, false, false, false, false},
     {"focus", false, false, false, true, false, false, false},     {"wear", false, false, false, false, true, false, false},
     {"fade", false, false, false, false, false, true, false},      {"stain", false, false, false, false, false, false, true},
@@ -87,13 +89,13 @@ Rig cameras(const Scenario &s, int visit)
     Rig rig;
     if (visit < 0)
         return rig;
-    if (s.knocked)
+    if (s.knocked || s.onlyTurned)
         for (int k = 0; k < 2; k++) {
             const auto of = [&](int which) { return any(visit, 20 + 10 * k + which); };
             cv::Matx33d by;
             cv::Rodrigues(cv::Vec3d(0.012 * of(0), 0.012 * of(1), 0.012 * of(2)), by);
             rig.turn[k] = by * rig.turn[k];
-            rig.shift[k] = by * rig.shift[k] + cv::Vec3d(2 * of(3), 2 * of(4), 2 * of(5));
+            rig.shift[k] = by * rig.shift[k] + (s.knocked ? cv::Vec3d(2 * of(3), 2 * of(4), 2 * of(5)) : cv::Vec3d());
         }
     if (s.refocused) {
         // Focused anew, a lens has a slightly different focal length.
@@ -152,9 +154,10 @@ int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
     QStringList args = app.arguments().mid(1);
-    const bool keep = args.removeAll(QStringLiteral("--keep-changed")) > 0, bare = args.removeAll(QStringLiteral("--no-ground")) > 0;
+    const bool keep = args.removeAll(QStringLiteral("--keep-changed")) > 0, bare = args.removeAll(QStringLiteral("--no-ground")) > 0,
+               turned = args.removeAll(QStringLiteral("--turned")) > 0;
     if (args.isEmpty()) {
-        std::fprintf(stderr, "usage: surview_creep_two OUTDIR [--keep-changed] [--no-ground] [scenario]...\n");
+        std::fprintf(stderr, "usage: surview_creep_two OUTDIR [--keep-changed] [--no-ground] [--turned] [scenario]...\n");
         return 2;
     }
     const cv::Mat wall = pattern(23);
@@ -177,6 +180,7 @@ int main(int argc, char *argv[])
         settings.gridStep = 12;
         settings.strainRadius = 60;
         settings.leaveOutChanged = !keep;
+        settings.camerasTurned = turned;
         RegionOfInterest region;
         const auto box = [&](int l, int t, int r, int b, RegionShape::Role role) {
             RegionShape shape;
@@ -225,6 +229,8 @@ int main(int argc, char *argv[])
                         std::sqrt(along / m), std::sqrt(out / m), middle(statedMove), outMean / m, r.twoCameras.mismatch, r.twoCameras.cameras.off);
             if (r.twoCameras.byGround() && !r.twoCameras.cameras.problem.isEmpty())
                 std::printf("      %s\n", qPrintable(r.twoCameras.cameras.problem));
+            if (r.twoCameras.bySpeckle())
+                std::printf("      even stretch stated uncertain by %.0f microstrain\n", 1e6 * r.twoCameras.stretchUncertain);
             for (const QString &line : crackReport(r))
                 std::printf("      %s\n", qPrintable(line));
             std::fflush(stdout);

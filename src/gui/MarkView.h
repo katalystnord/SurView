@@ -1,9 +1,11 @@
 #pragma once
 
-#include "core/Marks.h"
+#include "core/MarkStrain.h"
 
 #include <QImage>
 #include <QWidget>
+
+#include <functional>
 
 // A photograph with the marks on it. The wheel enlarges about the pointer and the
 // right button moves the picture.
@@ -17,6 +19,10 @@ public:
     void setPicture(const QImage &picture);     // a new size shows all of it again
     // `frame` is the photograph shown, or null for the reference itself.
     void setMarks(const QVector<Mark> &marks, const MarkFrame *frame, const QVector<MarkGauge> &gauges, const QVector<int> &chosen);
+
+    // Colors the triangles between the marks, where they are in the photograph shown; empty takes them away.
+    // One without a value is not drawn.
+    void setTriangles(const QVector<MarkTriangle> &triangles, const QVector<double> &values, std::function<QRgb(double)> colors);
 
     QPointF toWidget(QPointF pixel) const;
     QPointF toPixel(QPointF at) const;
@@ -43,6 +49,9 @@ private:
     bool m_reference = true;
     QVector<MarkGauge> m_gauges;
     QVector<int> m_chosen;
+    QVector<MarkTriangle> m_triangles;
+    QVector<double> m_values;
+    std::function<QRgb(double)> m_colors;
     double m_zoom = 1.0;
     QPointF m_middle;       // the pixel in the middle of the widget
     QPointF m_grabbed;

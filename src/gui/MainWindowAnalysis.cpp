@@ -74,6 +74,11 @@ QWidget *MainWindow::createAnalysisPanel()
         connect(m_cameraButtons.last(), &QPushButton::clicked,
                 m_cameraActions.at(m_cameraButtons.size() - 1), &QAction::trigger);
     }
+    m_camerasTurned = new QCheckBox(camerasTurnedLabel());
+    camerasColumn->addWidget(m_camerasTurned);
+    m_camerasTurnedNote = new NoteLabel;
+    camerasColumn->addWidget(m_camerasTurnedNote);
+    connect(m_camerasTurned, &QCheckBox::toggled, this, [this] { updateCameras(); });
     m_carriedCamera = new QCheckBox(carriedCameraLabel());
     camerasColumn->addWidget(m_carriedCamera);
     auto *carriedRow = new QHBoxLayout;
@@ -1017,6 +1022,7 @@ CorrelationSettings MainWindow::currentSettings() const
     settings.minValidShare = m_minValidShare->value() / 100.0;
     settings.leaveOutChanged = m_leaveOutChanged->isChecked();
     settings.photographsPerVisit = m_perVisit->value();
+    settings.camerasTurned = m_camerasTurned->isChecked();
     settings.separateSessions = m_separateSessions && m_separateSessions->isChecked();
     settings.perspective = m_perspective && m_perspective->isChecked();
     settings.tiltAutomatic = !m_tiltAutomatic || m_tiltAutomatic->isChecked();

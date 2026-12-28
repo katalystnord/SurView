@@ -423,6 +423,10 @@ an axis) and a shift (mm), which take a place in the left camera's frame, as it 
 reference, to the camera's own. Without them the cameras are taken to stand where they were
 calibrated.
 
+Where instead the cameras' turn was told from the speckle, `cameras_turned_strain_uncertain` stands in
+place of `still_ground_places`: one standard deviation of strain, the same for all points. `cameras_now`
+is then such that the points as a whole neither moved nor turned, since that part is not known.
+
 Where material that changed was looked for, the field value `changed_material` is the share of the
 voxels looked at that changed, and the point array `changed_share` the part of each point's cube
 left out for it.

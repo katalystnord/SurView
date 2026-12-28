@@ -375,7 +375,7 @@ private slots:
         QVERIFY(report.contains("Expected error of the movement"));
         QVERIFY(twoCameraReport(CorrelationResult()).isEmpty());
         QVERIFY(!report.contains("Where the cameras stood"));
-        QVERIFY(report.contains("ground marked as standing still puts it back"));
+        QVERIFY(report.contains("Ground marked as standing still puts it back") && report.contains(camerasTurnedLabel()));
     }
 
     // --- the files ----------------------------------------------------------

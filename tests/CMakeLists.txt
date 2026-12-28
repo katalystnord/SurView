@@ -67,6 +67,7 @@ set(SURVIEW_UNIT_TESTS
     test_separate_sessions
     test_code_markers
     test_marks
+    test_mark_strain
     test_stereo_marks
     test_relief
     test_photo_look
@@ -91,6 +92,7 @@ set(SURVIEW_UNIT_TESTS
     test_stereo_match
     test_stereo_measure
     test_cameras_moved
+    test_cameras_turned
     test_visits
     test_two_cameras
     test_surface_shape

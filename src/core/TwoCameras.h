@@ -49,5 +49,11 @@ QStringList twoCameraReport(const CorrelationResult &result);
 QString twoCamerasLabel();
 QString twoCamerasNote(bool on, const TwoCameraPlan &plan);
 
+// Cameras that may have turned, with no still ground in the picture.
+QString camerasTurnedLabel();
+QString camerasTurnedNote(bool on, bool ground);
+// Beside every map of such a frame; empty for any other.
+QString togetherNotKnownNote(const CorrelationResult &result);
+
 // ⚑ What no number of such a run can show.
 QString twoCameraLimitation();

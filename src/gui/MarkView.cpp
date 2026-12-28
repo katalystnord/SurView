@@ -37,6 +37,14 @@ void MarkView::setMarks(const QVector<Mark> &marks, const MarkFrame *frame, cons
     update();
 }
 
+void MarkView::setTriangles(const QVector<MarkTriangle> &triangles, const QVector<double> &values, std::function<QRgb(double)> colors)
+{
+    m_triangles = triangles;
+    m_values = values;
+    m_colors = std::move(colors);
+    update();
+}
+
 double MarkView::scale() const
 {
     if (m_picture.isNull())
@@ -96,6 +104,22 @@ void MarkView::paintEvent(QPaintEvent *)
     p.drawImage(QRectF(toWidget({-0.5, -0.5}), QSizeF(m_picture.size()) * s), m_picture);
     p.setRenderHint(QPainter::Antialiasing);
 
+    for (int t = 0; t < m_triangles.size() && t < m_values.size() && m_colors; t++) {
+        if (std::isnan(m_values.at(t)))
+            continue;
+        QPolygonF corners;
+        for (int i : m_triangles.at(t))
+            if (QPointF at; i < m_marks.size() && placeOf(i, &at))
+                corners << toWidget(at);
+        if (corners.size() != 3)
+            continue;
+        QColor color = QColor::fromRgb(m_colors(m_values.at(t)));
+        color.setAlpha(190);        // the photograph stays to be seen
+        p.setPen(QPen(QColor(0, 0, 0, 110), 1));
+        p.setBrush(color);
+        p.drawPolygon(corners);
+    }
+    p.setBrush(Qt::NoBrush);
     for (const MarkGauge &gauge : m_gauges) {
         QPointF a, b;
         if (!placeOf(gauge.a, &a) || !placeOf(gauge.b, &b))

@@ -1,5 +1,6 @@
 #include "ImageViewport.h"
 
+#include "core/TwoCameras.h"
 #include "core/Correlation.h"
 #include "core/FieldLayout.h"
 #include "core/ImageDecode.h"
@@ -625,6 +626,8 @@ void ImageViewport::updateFieldBar()
 
     if (const QString ground = groundMarksNote(m_fieldResult.alignment); !ground.isEmpty())
         note += ground + QLatin1Char(' ');
+    if (const QString together = togetherNotKnownNote(m_fieldResult); !together.isEmpty())
+        note = together + QLatin1Char(' ') + note;
     if (const QString crack = crackNote(m_fieldResult); !crack.isEmpty())
         note += crack + QLatin1Char(' ');
 

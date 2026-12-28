@@ -80,6 +80,9 @@ struct StereoMatchSettings
     // now (core/CamerasMoved.h). Without any they are taken to stand where they did.
     RegionOfInterest ground;
 
+    // The cameras may have turned since: told from the speckle at every moment (findTurned()). Not with ground.
+    bool camerasTurned = false;
+
     // Of the surface (core/StrainFit.h says what fitting it means). The radius
     // is in the left reference photograph, as in a run with one camera.
     bool strain = true;
@@ -148,6 +151,7 @@ struct StereoFrame
     // mm, at the middle point: along the specimen, and out of it. Nothing tried without ground.
     CamerasMoved cameras;
     double camerasAlong = 0.0, camerasOut = 0.0;
+    double stretchUncertain = 0.0;          // even over all, for how the cameras turned
 };
 
 // Measures a specimen with two cameras: first where it is, then how it moved.

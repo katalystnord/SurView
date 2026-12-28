@@ -715,6 +715,12 @@ void TestProject::two_cameras_put_back_by_ground_are_refused_by_an_older_surview
     QCOMPARE(version(), 14);
     project.roi.shapes.removeIf([](const RegionShape &shape) { return shape.isGround(); });
     QVERIFY(version() < 14);
+    // told by the speckle instead
+    project.settings.camerasTurned = true;
+    QCOMPARE(version(), 16);
+    QVERIFY(loadProject(path).project.settings.camerasTurned);
+    project.calibrationPath.clear();
+    QVERIFY(version() < 14);
 }
 
 void TestProject::a_project_with_still_ground_in_its_scans_is_refused_by_an_older_surview()

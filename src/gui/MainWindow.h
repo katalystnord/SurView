@@ -442,6 +442,8 @@ private:
     QTreeWidgetItem *m_rightItem = nullptr;
     CollapsibleSection *m_camerasSection = nullptr;
     QCheckBox *m_twoCameras = nullptr;
+    QCheckBox *m_camerasTurned = nullptr;
+    NoteLabel *m_camerasTurnedNote = nullptr;
     QVector<QAction *> m_cameraActions;
     QVector<QAction *> m_inputActions;      // what a run in progress was begun with
     QVector<QPushButton *> m_cameraButtons;

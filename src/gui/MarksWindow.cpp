@@ -1,9 +1,13 @@
 #include "gui/MarksWindow.h"
 
 #include "core/PhotoLook.h"
+#include "gui/FieldColours.h"
 #include "gui/MarkView.h"
 #include "gui/NoteLabel.h"
 #include "gui/PanelScrollArea.h"
+#include "gui/SliceView.h"
+
+#include <vtkLookupTable.h>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -46,7 +50,7 @@ bool MarkCameras::operator==(const MarkCameras &other) const
            && numbers(calibration) == numbers(other.calibration);
 }
 
-MarksWindow::MarksWindow(QWidget *parent) : QWidget(parent, Qt::Window)
+MarksWindow::MarksWindow(QWidget *parent) : QWidget(parent, Qt::Window), m_colors(vtkSmartPointer<vtkLookupTable>::New())
 {
     setWindowTitle(tr("Follow Separate Marks"));
     resize(1180, 780);
@@ -180,6 +184,14 @@ MarksWindow::MarksWindow(QWidget *parent) : QWidget(parent, Qt::Window)
             save(path);
     });
     buttons->addWidget(m_save);
+    m_saveStrain = new QPushButton(tr("Save Strain (.csv)…"));
+    m_saveStrain->setToolTip(tr("The strain in every triangle between three neighboring marks, in every photograph"));
+    connect(m_saveStrain, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getSaveFileName(this, tr("Save Strain"), QStringLiteral("marks_strain.csv"), tr("Tables (*.csv)"));
+        if (!path.isEmpty())
+            saveStrain(path);
+    });
+    buttons->addWidget(m_saveStrain);
     runColumn->addLayout(buttons);
     m_stage = new QLabel;
     m_progress = new QProgressBar;
@@ -217,10 +229,23 @@ MarksWindow::MarksWindow(QWidget *parent) : QWidget(parent, Qt::Window)
         showPhotograph();
     });
     top->addWidget(m_right);
+    m_map = new QComboBox;
+    m_map->setFocusPolicy(Qt::StrongFocus);
+    m_map->addItem(tr("No strain shown"), -1);
+    for (MarkStrainKind kind : {MarkStrainKind::AlongX, MarkStrainKind::AlongY, MarkStrainKind::Shear, MarkStrainKind::Largest})
+        m_map->addItem(markStrainName(kind), int(kind));
+    m_map->setToolTip(tr("Colors each triangle between three neighboring marks by the strain in it. One scale for all photographs"));
+    connect(m_map, &QComboBox::currentIndexChanged, this, [this] { showStrain(); });
+    top->addWidget(m_map);
     rightColumn->addLayout(top);
     m_view = new MarkView;
     connect(m_view, &MarkView::clicked, this, &MarksWindow::clicked);
-    rightColumn->addWidget(m_view, 1);
+    auto *picture = new QHBoxLayout;
+    picture->addWidget(m_view, 1);
+    m_scale = new ColorScale;
+    m_scale->hide();
+    picture->addWidget(m_scale);
+    rightColumn->addLayout(picture, 1);
     split->addWidget(right);
     split->setStretchFactor(1, 1);
     split->setSizes({430, 750});     // three movements side by side in the list
@@ -324,6 +349,8 @@ void MarksWindow::dropResult()
 {
     m_frames.clear();
     m_pairs.reset();
+    m_triangles = {};
+    m_strains.clear();
     m_report->clear();
 }
 
@@ -543,6 +570,12 @@ void MarksWindow::follow()
             }
             m_frames = *frames;
             QString report = m_pairs ? stereoMarksReport(m_marks, *m_pairs, m_frames) : marksReport(m_marks, m_frames);
+            const MarkPairs *pairing = m_pairs ? &*m_pairs : nullptr;
+            m_triangles = markTriangles(m_marks, pairing);
+            for (const MarkFrame &frame : m_frames)
+                m_strains.append(markStrains(m_marks, m_triangles, frame, pairing));
+            if (const QString strain = markStrainReport(m_triangles, m_strains); !strain.isEmpty())
+                report += QLatin1Char(' ') + strain;
             if (m_frames.size() < m_targets.size())
                 report += QLatin1Char(' ') + tr("Stopped after %1 of %2 photographs.").arg(m_frames.size()).arg(m_targets.size());
             m_report->setText(report + QLatin1Char(' ') + tr("The curves are in the main window's Plot panel."));
@@ -570,16 +603,50 @@ QVector<Series> MarksWindow::curves() const
     return all;
 }
 
-void MarksWindow::save(const QString &path)
+void MarksWindow::write(const QString &path, const QString &text, const QString &what)
 {
     QSaveFile file(path);
-    const QByteArray text = (m_pairs ? stereoMarksCsv(m_marks, *m_pairs, m_frames, m_times, m_forces)
-                                     : marksCsv(m_marks, m_frames, m_times, m_forces)).toUtf8();
-    if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.size() || !file.commit()) {
+    const QByteArray bytes = text.toUtf8();
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
         m_report->setText(tr("%1 could not be written: %2").arg(path, file.errorString()));
         return;
     }
-    emit said(tr("Wrote %1 marks in %2 photographs to %3.").arg(m_marks.size()).arg(m_frames.size()).arg(path));
+    emit said(what);
+}
+
+void MarksWindow::save(const QString &path)
+{
+    write(path, m_pairs ? stereoMarksCsv(m_marks, *m_pairs, m_frames, m_times, m_forces) : marksCsv(m_marks, m_frames, m_times, m_forces),
+          tr("Wrote %1 marks in %2 photographs to %3.").arg(m_marks.size()).arg(m_frames.size()).arg(path));
+}
+
+void MarksWindow::saveStrain(const QString &path)
+{
+    write(path, markStrainCsv(m_marks, m_triangles, m_frames, m_strains, m_times, m_forces, m_pairs ? &*m_pairs : nullptr),
+          tr("Wrote the strain in %1 triangles in %2 photographs to %3.").arg(m_triangles.all.size()).arg(m_frames.size()).arg(path));
+}
+
+void MarksWindow::showStrain()
+{
+    const int shown = m_shown->currentIndex() - 1, kind = m_map->currentData().toInt();
+    if (kind < 0 || shown < 0 || shown >= m_strains.size() || m_triangles.all.isEmpty()) {
+        m_scale->hide();
+        m_view->setTriangles({}, {}, {});
+        return;
+    }
+    const double most = std::max(1e-6, markStrainRange(m_strains, MarkStrainKind(kind)));
+    buildFieldColourTable(m_colors, true, false, -most, most);
+    const auto colors = [table = m_colors](double value) {
+        double c[3];
+        table->GetColor(value, c);
+        return qRgb(int(255 * c[0]), int(255 * c[1]), int(255 * c[2]));
+    };
+    QVector<double> values;
+    for (const MarkStrain &strain : m_strains.at(shown))
+        values.append(markStrainValue(strain, MarkStrainKind(kind)));
+    m_view->setTriangles(m_triangles.all, values, colors);
+    m_scale->show(-most, most, tr("strain"), false, colors);
+    m_scale->QWidget::show();
 }
 
 void MarksWindow::fill()
@@ -684,6 +751,7 @@ void MarksWindow::showPhotograph()
         frame = &there;
     }
     m_view->setMarks(m_marks, frame, m_gauges, chosen());
+    showStrain();
 }
 
 void MarksWindow::updateButtons()
@@ -710,4 +778,6 @@ void MarksWindow::updateButtons()
     m_right->setVisible(m_cameras.on);
     m_stopButton->setEnabled(busy);
     m_save->setEnabled(!m_frames.isEmpty() && !busy);
+    m_saveStrain->setEnabled(!m_triangles.all.isEmpty() && !busy);
+    m_map->setEnabled(!m_triangles.all.isEmpty());
 }

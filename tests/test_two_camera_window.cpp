@@ -346,6 +346,37 @@ private slots:
         QVERIFY(file.readAll().contains("by the still ground"));
     }
 
+    void cameras_that_may_have_turned_are_put_right_by_the_speckle()
+    {
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QCheckBox *box = nullptr;
+        for (QCheckBox *one : window.findChildren<QCheckBox *>())
+            if (one->text().remove('&') == camerasTurnedLabel())
+                box = one;
+        QVERIFY(box && box->isHidden() && !box->isChecked());
+        fill(window);
+        QVERIFY(!box->isHidden());
+        QVERIFY(showing<QLabel>(&window, "For cameras that were knocked") || !box->isVisible());
+        box->click();
+        QAction *run = action(&window, "Run Correlation");
+        run->trigger();
+        QVERIFY(QTest::qWaitFor([&] { return run->isEnabled() && window.measuredFrames() == 2; }, 60000));
+        const CorrelationResult &result = window.lastResult();
+        QVERIFY(result.twoCameras.bySpeckle() && !result.twoCameras.byGround());
+        // The plate only came nearer, 4 mm: as a whole, so none of it is given, and the screen says so.
+        for (const CorrelationPoint &point : result.points)
+            QVERIFY2(point.space.movement() < 0.3, qPrintable(QString::number(point.space.movement())));
+        QVERIFY(logText(&window).contains("was found from the speckle"));
+        QVERIFY(showing<QLabel>(&window, "What all points did as one is not known"));
+        const QString table = m_dir.filePath("turned.csv");
+        QVERIFY(window.exportFieldCsvTo(table));
+        QFile file(m_dir.filePath("turned_0002.csv"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.readAll().contains("was found from the speckle"));
+    }
+
     void photographs_of_one_visit_are_combined_with_their_partners()
     {
         MainWindow window;

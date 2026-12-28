@@ -61,7 +61,8 @@ constexpr const char *kMagic = "SurView DIC project";
 // them to stand where they were calibrated.
 // 15 since 2026-12-28, and only with several photographs of each visit: an older SurView would show
 // each as a moment of its own.
-constexpr int kVersion = 15;
+constexpr int kVersion = 16;           // two cameras that turned
+constexpr int kVersionVisits = 15;
 constexpr int kVersionMovedCameras = 14;
 constexpr int kVersionStillScans = 13;
 constexpr int kVersionLeftOut = 12;
@@ -383,7 +384,8 @@ QString saveProject(const QString &path, const Project &project)
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
     const VolumeSettings &scans = project.volumes.settings;
-    root[QStringLiteral("version")] = !project.carried && project.settings.photographsPerVisit > 1 ? kVersion
+    root[QStringLiteral("version")] = !project.carried && !oneCamera && project.settings.camerasTurned ? kVersion
+        : !project.carried && project.settings.photographsPerVisit > 1 ? kVersionVisits
         : !project.carried && !oneCamera && project.roi.hasGround() ? kVersionMovedCameras
         : !scans.ground.isEmpty() || (!project.volumes.isEmpty() && scans.leaveOutChanged) ? kVersionStillScans
         : !project.carried && !project.referencePath.isEmpty() && project.settings.leaveOutChanged

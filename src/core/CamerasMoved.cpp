@@ -231,6 +231,254 @@ CamerasMoved findCameras(const StereoCalibration &calibration, const QVector<Gro
     return found;
 }
 
+namespace {
+
+using Vector5 = Eigen::Matrix<double, 5, 1>;
+using Matrix5 = Eigen::Matrix<double, 5, 5>;
+
+// One point as the two cameras see it, along their own axes: 1 forward.
+struct Sights { Vector3d left, right; int which; };
+
+struct Pair
+{
+    Matrix3d turn;
+    Vector3d shift;
+
+    // Turned by the first three; the other camera's direction by the last two, its distance kept.
+    Eigen::Matrix<double, 3, 2> aside() const
+    {
+        const Vector3d along = shift.normalized(), any = std::abs(along.y()) < 0.9 ? Vector3d::UnitY() : Vector3d::UnitX();
+        Eigen::Matrix<double, 3, 2> two;
+        two.col(0) = along.cross(any).normalized();
+        two.col(1) = along.cross(two.col(0));
+        return two * shift.norm();
+    }
+    Pair by(const Vector5 &step) const
+    {
+        const Matrix3d more = turnedBy(step.head<3>());
+        const Vector3d moved = (shift + aside() * step.tail<2>()).normalized() * shift.norm();
+        return {more * turn, more * moved};
+    }
+    // How far the two sights are from meeting, px.
+    double off(const Sights &one, double focal) const
+    {
+        const Vector3d a = shift.cross(turn * one.left), b = turn.transpose() * one.right.cross(shift);
+        return focal * one.right.dot(a) / std::sqrt(a.head<2>().squaredNorm() + b.head<2>().squaredNorm());
+    }
+};
+
+struct TurnFit { Pair pair; Matrix5 normal; std::vector<Vector5> by; };
+
+std::optional<TurnFit> settle(TurnFit fit, const std::vector<Sights> &on, double focal)
+{
+    constexpr double kStep = 1e-6;
+    for (int round = 0; round < 15; round++) {
+        Pair more[5], less[5];
+        for (int k = 0; k < 5; k++) {
+            more[k] = fit.pair.by(kStep * Vector5::Unit(k));
+            less[k] = fit.pair.by(-kStep * Vector5::Unit(k));
+        }
+        fit.normal.setZero();
+        fit.by.clear();
+        Vector5 slope = Vector5::Zero();
+        for (const Sights &one : on) {
+            Vector5 by;
+            for (int k = 0; k < 5; k++)
+                by[k] = (more[k].off(one, focal) - less[k].off(one, focal)) / (2 * kStep);
+            fit.normal += by * by.transpose();
+            slope -= by * fit.pair.off(one, focal);
+            fit.by.push_back(by);
+        }
+        const Vector5 step = fit.normal.ldlt().solve(slope);
+        if (!step.allFinite() || step.norm() > 0.5)
+            return {};
+        fit.pair = fit.pair.by(step);
+        if (step.norm() < 1e-10)
+            break;
+    }
+    return fit;
+}
+
+double middleOff(const Pair &pair, const std::vector<Sights> &all, double focal)
+{
+    std::vector<double> off;
+    for (const Sights &one : all)
+        off.push_back(std::abs(pair.off(one, focal)));
+    std::nth_element(off.begin(), off.begin() + off.size() / 2, off.end());
+    return off[off.size() / 2];
+}
+
+} // namespace
+
+CamerasMoved findTurned(const StereoCalibration &calibration, const QVector<GroundSight> &sights, bool rough,
+                        const SharedPattern *shared)
+{
+    CamerasMoved found;
+    found.bySpeckle = true;
+    found.tried = int(sights.size());
+    found.right = rightPlace(calibration);
+    const PhotoCamera left = cameraAt(calibration.left, CameraPlace()), before = cameraAt(calibration.right, found.right);
+    const PhotoCamera own = cameraAt(calibration.right, CameraPlace());
+    const double focal = (calibration.left.fx + calibration.left.fy + calibration.right.fx + calibration.right.fy) / 4;
+    std::vector<Sights> all;
+    for (int i = 0; i < sights.size(); i++) {
+        const GroundSight &one = sights.at(i);
+        if (std::isfinite(one.left.x() + one.left.y() + one.right.x() + one.right.y()))
+            all.push_back({left.sight(one.left), own.sight(one.right), i});
+    }
+    // Of a small or flat patch little is told; how little is stated. Fewer than these are no fit at all.
+    constexpr size_t kLeast = 20;
+    if (all.size() < kLeast) {
+        found.problem = QObject::tr("Only %1 points were seen by both cameras, too few to tell from the speckle how they "
+                                    "were turned.").arg(all.size());
+        return found;
+    }
+    const QString none = QObject::tr("The sights of the two cameras do not meet however the cameras are turned: the photographs may "
+                                     "not be of one moment.");
+    const TurnFit start{{before.turn, before.shift}, Matrix5()};
+    std::optional<TurnFit> best;
+    double least = 0;
+    const auto consider = [&](const std::vector<Sights> &few) {
+        const auto fit = settle(start, few, focal);
+        const double off = fit ? middleOff(fit->pair, all, focal) : SpacePoint::kNone;
+        if (std::isfinite(off) && (!best || off < least)) {
+            best = fit;
+            least = off;
+        }
+    };
+    consider(all);
+    std::mt19937 draw(1);
+    for (int i = 0; i < kDraws; i++) {
+        std::vector<Sights> few;
+        for (int k = 0; k < 10; k++)
+            few.push_back(all[draw() % all.size()]);
+        consider(few);
+    }
+    std::vector<Sights> kept;
+    for (int round = 0; best && round < 20; round++) {
+        const double limit = std::max(kNeverTooFar, kTimesUsual * middleOff(best->pair, all, focal));
+        std::vector<Sights> now;
+        for (const Sights &one : all)
+            if (std::abs(best->pair.off(one, focal)) <= limit)
+                now.push_back(one);
+        const bool same = now.size() == kept.size();
+        kept = now;
+        if (kept.size() < kLeast)
+            best.reset();
+        else
+            best = settle(*best, kept, focal);
+        if (same)
+            break;
+    }
+    if (!best) {
+        found.problem = none;
+        return found;
+    }
+    double squares = 0;
+    for (const Sights &one : kept)
+        squares += std::pow(best->pair.off(one, focal), 2);
+    found.off = std::sqrt(squares / double(kept.size()));
+    found.used = int(kept.size());
+    if (found.off > (rough ? kMostOffRough : kMostOff)) {
+        found.problem = none;
+        return found;
+    }
+    const PhotoCamera now{calibration.right, best->pair.turn, best->pair.shift};
+    found.right = placeOf(now);
+    found.rightBy = (now.stands() - before.stands()).norm();
+    found.rightTurned = Eigen::AngleAxisd(now.turn * before.turn.transpose()).angle() * 180 / M_PI;
+    Eigen::Matrix<double, 6, 5> as = Eigen::Matrix<double, 6, 5>::Zero();
+    as.topLeftCorner<3, 3>().setIdentity();
+    as.bottomRightCorner<3, 2>() = best->pair.aside();
+    // Whose subsets share pattern err together.
+    Matrix5 together = best->normal;
+    if (shared) {
+        together.setZero();
+        for (size_t i = 0; i < kept.size(); i++) {
+            const QPointF a = sights.at(kept[i].which).left;
+            for (size_t j = 0; j < kept.size(); j++) {
+                const QPointF b = sights.at(kept[j].which).left;
+                if (const double alike = (*shared)(int(std::lround(a.x() - b.x())), int(std::lround(a.y() - b.y()))); alike > 0)
+                    together += alike * best->by[i] * best->by[j].transpose();
+            }
+        }
+    }
+    const Matrix5 inverse = best->normal.inverse();
+    Eigen::Map<Matrix6>(found.rightSpread.data()) = squares / double(kept.size() - 5) * as * inverse * together * inverse * as.transpose();
+    return found;
+}
+
+void heldStill(const StereoCalibration &calibration, CamerasMoved &cameras, const QVector<SpacePoint> &before, const QVector<SpacePoint> &now)
+{
+    Eigen::Matrix3Xd was(3, before.size()), is(3, before.size());
+    int n = 0;
+    for (int i = 0; i < before.size(); i++) {
+        const SpacePoint &a = before.at(i), &b = now.at(i);
+        if (!a.isMeasured() || !b.isMeasured())
+            continue;
+        was.col(n) = Vector3d(a.x, a.y, a.z);
+        is.col(n++) = Vector3d(b.x, b.y, b.z);
+    }
+    if (n < 3)
+        return;
+    const Eigen::Matrix4d back = Eigen::umeyama(is.leftCols(n), was.leftCols(n), false);
+    // A place seen as it is now, p, lies at back * p: the cameras stand to that as they stood to p.
+    const Matrix3d turn = back.topLeftCorner<3, 3>().transpose();
+    const Vector3d shift = -(turn * back.topRightCorner<3, 1>());
+    for (CameraPlace *place : {&cameras.left, &cameras.right}) {
+        const PhotoCamera one = cameraAt(calibration.left, *place);
+        *place = placeOf({one.n, one.turn * turn, one.turn * shift + one.shift});
+    }
+}
+
+TurnUncertain turnUncertain(const StereoCalibration &calibration, const CamerasMoved &cameras, const QVector<GroundSight> &sights)
+{
+    TurnUncertain left;
+    left.places.assign(size_t(sights.size()), {});
+    const Eigen::SelfAdjointEigenSolver<Matrix6> spread(Eigen::Map<const Matrix6>(cameras.rightSpread.data()));
+    const PhotoCamera right = cameraAt(calibration.right, cameras.right);
+    const auto placed = [&](const PhotoCamera &by) {
+        const StereoSurface surface(calibration, cameras.left, placeOf(by));
+        Eigen::Matrix3Xd at(3, sights.size());
+        for (int i = 0; i < sights.size(); i++) {
+            const SpacePoint p = surface.locate(sights.at(i).left, sights.at(i).right);
+            at.col(i) = Vector3d(p.x, p.y, p.z);
+        }
+        return at;
+    };
+    const Eigen::Matrix3Xd is = placed(right);
+    if (is.cols() < 3 || !is.allFinite())
+        return left;
+    const Vector3d middle = is.rowwise().mean();
+    const Eigen::Matrix3Xd about = is.colwise() - middle;
+    const Eigen::SelfAdjointEigenSolver<Matrix3d> shape(about * about.transpose());
+    double squares[2] = {0, 0};
+    for (int k = 0; k < 6; k++) {
+        if (!(spread.eigenvalues()[k] > 0))
+            continue;
+        const Vector6 step = std::sqrt(spread.eigenvalues()[k]) * spread.eigenvectors().col(k);
+        const Matrix3d turn = turnedBy(step.head<3>());
+        const Eigen::Matrix3Xd other = placed({right.n, turn * right.turn, turn * right.shift + step.tail<3>()});
+        if (!other.allFinite())
+            return left;
+        const Eigen::Matrix4d back = Eigen::umeyama(other, is, false);
+        const Eigen::Matrix3Xd off = ((back.topLeftCorner<3, 3>() * other).colwise() + back.topRightCorner<3, 1>()) - is;
+        for (int i = 0; i < off.cols(); i++) {
+            const Vector3d e = off.col(i);
+            const double add[6] = {e.x() * e.x(), e.x() * e.y(), e.x() * e.z(), e.y() * e.y(), e.y() * e.z(), e.z() * e.z()};
+            for (int a = 0; a < 6; a++)
+                left.places[size_t(i)][size_t(a)] += add[a];
+        }
+        // how the two long directions of the points stretch
+        for (int d = 0; d < 2; d++) {
+            const Vector3d way = shape.eigenvectors().col(2 - d);
+            squares[d] += std::pow(way.dot(off * about.transpose() * way) / shape.eigenvalues()[2 - d], 2);
+        }
+    }
+    left.stretch = std::sqrt(std::max(squares[0], squares[1]));
+    return left;
+}
+
 std::array<double, 6> spreadFrom(const StereoCalibration &calibration, const CamerasMoved &cameras, const SpacePoint &place)
 {
     const Vector3d at(place.x, place.y, place.z);

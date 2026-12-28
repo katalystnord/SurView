@@ -98,6 +98,22 @@ struct StereoMeasurer::Private : PatternSearch
         return cameras;
     }
 
+    // How the cameras point at each other now, near enough to look from.
+    CamerasMoved roughlyTurned(const SiftFeatures2D &leftNow, const SiftFeatures2D &rightNow) const
+    {
+        SIFT2D sift;
+        matchFeatures(leftNow, rightNow, sift);
+        QVector<GroundSight> seen;
+        for (size_t i = 0; i < sift.ref_matched_kp.size(); i++) {
+            const Point2D &l = sift.ref_matched_kp[i], &r = sift.tar_matched_kp[i];
+            seen.append({SpacePoint(), QPointF(l.x, l.y), QPointF(r.x, r.y)});
+        }
+        CamerasMoved cameras = findTurned(calibration, seen, true);
+        if (!cameras.isValid())
+            cameras.right = rightPlace(calibration);
+        return cameras;
+    }
+
     // The points in the right photograph of a moment, given where the left one
     // of that moment has them. `leftNow` null means the reference itself.
     int inRight(Image2D &right, const std::vector<Known> &known, const std::vector<Sighting> *leftNow,
@@ -169,9 +185,8 @@ struct StereoMeasurer::Private : PatternSearch
     }
 
     // What the cameras' places leave uncertain, added to both figures of a movement.
-    void addCameras(StereoMovement &point, const CamerasMoved &cameras, std::vector<double> &along, std::vector<double> &out) const
+    void addCameras(StereoMovement &point, const std::array<double, 6> &c, std::vector<double> &along, std::vector<double> &out) const
     {
-        const auto c = spreadFrom(calibration, cameras, point.place);
         Eigen::Matrix3d spread;
         spread << c[0], c[1], c[2], c[1], c[3], c[4], c[2], c[4], c[5];
         const Eigen::Matrix3d turned = alongAxes() * spread * alongAxes().transpose();
@@ -345,7 +360,10 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
         const bool byGround = d->settings.ground.hasGround();
         if (byGround)
             frame.cameras = d->roughly(leftFeatures, rightFeatures);
-        StereoSurface surface = byGround ? StereoSurface(d->calibration, frame.cameras.left, frame.cameras.right)
+        const bool bySpeckle = !byGround && d->settings.camerasTurned;
+        if (bySpeckle)
+            frame.cameras = d->roughlyTurned(leftFeatures, rightFeatures);
+        StereoSurface surface = byGround || bySpeckle ? StereoSurface(d->calibration, frame.cameras.left, frame.cameras.right)
                                          : StereoSurface(d->calibration);
         const std::vector<Known> known = d->depths(leftFeatures, rightFeatures, surface);
         std::vector<Sighting> inRight(inLeft.size());
@@ -374,8 +392,27 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
                 throw frame.cameras.problem;
             surface = StereoSurface(d->calibration, frame.cameras.left, frame.cameras.right);
         }
+        if (bySpeckle) {
+            QVector<GroundSight> sights;
+            QVector<SpacePoint> before, now;
+            for (size_t i = 0; i < inRight.size(); i++) {
+                if (!inRight[i].found)
+                    continue;
+                sights.append({SpacePoint(), seenAt(inLeft[i].poi), seenAt(inRight[i].poi)});
+                before.append(d->reference.points.at(qsizetype(i)).place);
+            }
+            const SharedPattern shared(d->settings.subsetRadius, 2);
+            frame.cameras = findTurned(d->calibration, sights, false, &shared);
+            if (!frame.cameras.problem.isEmpty())
+                throw frame.cameras.problem;
+            surface = StereoSurface(d->calibration, frame.cameras.left, frame.cameras.right);
+            for (const GroundSight &one : sights)
+                now.append(surface.locate(one.left, one.right));
+            heldStill(d->calibration, frame.cameras, before, now);
+            surface = StereoSurface(d->calibration, frame.cameras.left, frame.cameras.right);
+        }
         // by where the cameras stand, and those found only without what changed
-        if (byGround || d->settings.leaveOutChanged)
+        if (byGround || bySpeckle || d->settings.leaveOutChanged)
             d->locateAll(surface, &inLeft, inRight, places, frame.mismatch);
         frame.changedPattern = std::max(leftRest.share, rightRest.share);
         const std::vector<POI2D> leftJudged = d->judged(*left, inLeft, &leftRest),
@@ -420,12 +457,24 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
                 d->movementErrors(point, d->reference.points.at(qsizetype(i)).place, d->rightPulls[i], leftPulls[i],
                                   rightPulls[i], surface);
                 if (byGround)
-                    d->addCameras(point, frame.cameras, camerasAlong, camerasOut);
+                    d->addCameras(point, spreadFrom(d->calibration, frame.cameras, point.place), camerasAlong, camerasOut);
                 frame.measured++;
             }
             frame.points.append(point);
         }
-        if (byGround && frame.measured > 0) {
+        if (bySpeckle) {
+            QVector<GroundSight> sights;
+            for (const StereoMovement &point : frame.points)
+                if (point.isMeasured())
+                    sights.append({SpacePoint(), point.left, point.right});
+            const TurnUncertain uncertain = turnUncertain(d->calibration, frame.cameras, sights);
+            frame.stretchUncertain = uncertain.stretch;
+            size_t next = 0;
+            for (StereoMovement &point : frame.points)
+                if (point.isMeasured())
+                    d->addCameras(point, uncertain.places[next++], camerasAlong, camerasOut);
+        }
+        if ((byGround || bySpeckle) && frame.measured > 0) {
             frame.camerasAlong = middle(camerasAlong);
             frame.camerasOut = middle(camerasOut);
         }
@@ -444,6 +493,10 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
                 least.push_back(std::min({first.zncc, frame.points.at(i).leftZncc, frame.points.at(i).rightZncc}));
             }
             d->strain(frame, from, least);
+            // An even stretch is in every strain alike.
+            for (StereoMovement &point : frame.points)
+                if (bySpeckle && point.strainError >= 0)
+                    point.strainError = float(std::hypot(double(point.strainError), frame.stretchUncertain));
         }
         part(goOn, 0.95, 1.0)(1.0);
     });

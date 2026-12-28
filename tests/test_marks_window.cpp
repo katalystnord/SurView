@@ -109,6 +109,66 @@ private slots:
         }
     }
 
+    // Four marks on a sheet that is stretched, 2 per cent more along y in each photograph.
+    void the_strain_between_the_marks_is_shown_on_the_photograph()
+    {
+        QStringList files;
+        for (int f = 0; f < 3; f++) {
+            MarkScene scene;
+            for (cv::Point2d at : {cv::Point2d(80, 60), {330, 75}, {95, 250}, {310, 235}, {200, 150}}) {
+                DrawnMark m;
+                m.at = at;
+                m.moved = {-0.005 * f * (at.x - 200), 0.02 * f * (at.y - 150)};
+                scene.marks.push_back(m);
+            }
+            scene.seed = unsigned(40 + f);
+            files << saveScene(scene, m_dir.filePath(QStringLiteral("s%1.png").arg(f)));
+        }
+        MarksWindow w;
+        w.setPhotographs(record(files.first()), files.mid(1));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        press(w, QStringLiteral("Find"));
+        QCOMPARE(w.marks().size(), 5);
+        QComboBox *map = nullptr;
+        for (auto *box : w.findChildren<QComboBox *>())
+            if (box->findText(QStringLiteral("Strain along y")) >= 0)
+                map = box;
+        QVERIFY(map && !map->isEnabled() && !button(w, QStringLiteral("Save Strain"))->isEnabled());
+        press(w, QStringLiteral("Follow"));
+        QVERIFY(map->isEnabled());
+        QVERIFY(says(w, QStringLiteral("Strain between the marks, in 4 of 4 triangles")));
+        for (const MarkStrain &strain : w.strains().last())
+            QVERIFY2(std::abs(strain.eyy - 0.04) < 0.001 && std::abs(strain.exx + 0.01) < 0.001, qPrintable(QString::number(strain.eyy)));
+
+        auto *view = w.findChild<MarkView *>();
+        const auto pixel = [&](QPointF at) { return QColor(view->grab().toImage().pixel(view->toWidget(at).toPoint())); };
+        const QColor bare = pixel({200, 105});
+        map->setCurrentIndex(map->findText(QStringLiteral("Strain along y")));
+        const QColor most = pixel({200, 105});
+        map->setCurrentIndex(map->findText(QStringLiteral("Strain along x")));
+        const QColor least = pixel({200, 105});
+        QVERIFY(std::abs(bare.red() - bare.blue()) < 12);
+        QVERIFY2(most.red() > most.blue() + 60, qPrintable(most.name()));
+        QVERIFY2(least.blue() > least.red() + 60, qPrintable(least.name()));
+        const QColor outside = pixel({30, 150});
+        QVERIFY(std::abs(outside.red() - outside.blue()) < 12);
+        // on the reference there is none
+        for (auto *box : w.findChildren<QComboBox *>())
+            if (box != map)
+                box->setCurrentIndex(0);
+        const QColor none = pixel({200, 105});
+        QVERIFY(std::abs(none.red() - none.blue()) < 12);
+
+        const QString table = m_dir.filePath(QStringLiteral("strain.csv"));
+        w.saveStrain(table);
+        QFile file(table);
+        QVERIFY(file.open(QIODevice::ReadOnly) && file.readAll().count('\n') == 4 + 2 * 4);
+        // and a change to the marks takes it off
+        w.setMarks(w.marks().mid(0, 4), {});
+        QVERIFY(!map->isEnabled() && w.strains().isEmpty());
+    }
+
     void without_photographs_it_says_where_they_come_from()
     {
         MarksWindow w;

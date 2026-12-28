@@ -636,7 +636,10 @@ shape, and no other picture may have them.
 - **Still ground puts moved cameras back** (`core/CamerasMoved.h`, 2026-12-28): places on it, known in mm
   from the reference, tell where each camera stands now. ⚑ Only where it stands, never its lens. Knocked
   3 mm and a degree: 0.014 mm off out of the specimen, 0.007 untouched. What it leaves uncertain is in
-  both figures. ⚑ `groundOf()` gives ground as an ordinary region; hand on the region itself.
+  both figures. ⚑ Without ground, the speckle tells how they point at each other (`findTurned()`, a run setting,
+  off): only if they stand as far apart as before, 1 per cent more reading as 1 per cent of stretch, and what
+  the specimen did as a whole is not given. ⚑ Matches of overlapping subsets err together, or it looks 1.6
+  times as sure. ⚑ `groundOf()` gives ground as an ordinary region; hand on the region itself.
 - **Strain is of the surface where the point lies**, x being the specimen's x
   laid down on it, and there is none through the surface. Movements are along
   the specimen's own axes; places are in the left camera's frame.
@@ -752,6 +755,8 @@ forces. Marks and lengths are saved with the project. Manual chapter 21.
   against its own reference, and only the references are matched. ⚑ Plain dots alone fit
   one place along just as well, at another distance: code markers and patches settle it, a tie is
   refused, and the report states the distance for the user to check. Three still marks, not in a line.
+- **Strain between them is in triangles** (`core/MarkStrain.h`, 2026-12-28), without smoothing or turning. ⚑ One
+  across a crack reads the opening as strain.
 - ⚑ **A change to the marks takes the result off**, and a run of photographs or
   marks that have since changed is dropped (`m_generation`).
 

@@ -1,3 +1,4 @@
+#include "core/TwoCameras.h"
 #include "core/Defaults.h"
 
 #include "core/Masking.h"
@@ -139,6 +140,7 @@ QVector<SettingLine> settingLines(const RunDefaults &defaults)
     // The labels are the Analysis panel's own, so a line here names the control
     // a reader would change; the walkthrough holds the two to each other.
     return {
+        {QObject::tr("Cameras"), camerasTurnedLabel(), onOff(s.camerasTurned), onOff(o.camerasTurned)},
         {correlation, QObject::tr("Solver"), solverDisplayName(s.solver),
          solverDisplayName(o.solver)},
         {correlation, QObject::tr("Shape function"), shapeOrderName(s.shapeOrder),
@@ -206,6 +208,7 @@ QJsonObject correlationSettingsToJson(const CorrelationSettings &s)
     settings[QStringLiteral("minValidShare")] = s.minValidShare;
     settings[QStringLiteral("leaveOutChanged")] = s.leaveOutChanged;
     settings[QStringLiteral("photographsPerVisit")] = s.photographsPerVisit;
+    settings[QStringLiteral("camerasTurned")] = s.camerasTurned;
     settings[QStringLiteral("separateSessions")] = s.separateSessions;
     settings[QStringLiteral("perspective")] = s.perspective;
     settings[QStringLiteral("tiltAutomatic")] = s.tiltAutomatic;
@@ -234,6 +237,7 @@ CorrelationSettings correlationSettingsFromJson(const QJsonObject &settings)
     s.maskAtCuts = settings[QStringLiteral("maskAtCuts")].toBool(s.maskAtCuts);
     s.minValidShare = settings[QStringLiteral("minValidShare")].toDouble(s.minValidShare);
     s.leaveOutChanged = settings[QStringLiteral("leaveOutChanged")].toBool(s.leaveOutChanged);
+    s.camerasTurned = settings[QStringLiteral("camerasTurned")].toBool(s.camerasTurned);
     s.photographsPerVisit = std::max(1, settings[QStringLiteral("photographsPerVisit")].toInt(s.photographsPerVisit));
     s.separateSessions =
         settings[QStringLiteral("separateSessions")].toBool(s.separateSessions);

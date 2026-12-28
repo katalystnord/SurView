@@ -127,8 +127,11 @@ times. Turned by more than about ten degrees a subset gains less.
 2. **Stationary ground inside a CT scan: done, 2026-12-28.**
 3. **A pair of cameras that was knocked: done, 2026-12-28**, by ground that stood still. Both moved about
    3 mm and a degree: 0.005 mm off along the specimen, 0.014 out of it; untouched 0.003 and 0.007. Over six ways of
-   being knocked the error was 1.0 and 1.5 times what is stated. Open: without
-   any ground, from the speckle alone.
+   being knocked the error was 1.0 and 1.5 times what is stated. **Without
+   any ground, from the speckle alone: done, 2026-12-28**, for cameras that stand as far apart as before. Turned up to a
+   degree, the average strain was 100 to 300 microstrain off on a plate that filled the picture, and about 900 on a
+   strip 165 px wide (stated: 800). Knocked 2 mm as well, so that the distance changed: up to 2 per cent off, which nothing shows. Open:
+   a length on the specimen or beside it that did not change, to give the scale back.
 4. **Several photographs from each visit combined: done, 2026-12-28.** Four of each visit: 0.0243 px of noise
    became 0.0118. How far they differ is a map too.
 5. **The strain radius chosen point by point: tried on a worked-out hole, 2026-12-28, and not worth it.** Growing
@@ -1563,9 +1566,8 @@ as a backlog with everything in it.
   PONTOS and ARAMIS, a Correlated Solutions module). What theirs do and ours does
   not yet:
 
-  - A strain FIELD fitted through many marks. The engine's `Strain` finds
-    neighbors by position and not on a lattice, so it would take them as they are;
-    SurView's result model (`gridIndex`, `layoutField()`, the quad mesh) would not.
+  - ~~A strain FIELD fitted through many marks.~~ DONE 2026-12-28 (`core/MarkStrain.h`), as triangles
+    between neighbors instead of a fit: no radius to choose, and each states its noise.
   - Shown over the dense field in one picture.
   - Tried on photographs of a real specimen: everything so far is simulated.
 
