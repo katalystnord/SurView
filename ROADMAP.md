@@ -1573,6 +1573,17 @@ as a backlog with everything in it.
 
 ## Later
 
+- **Strain between two CT states from two radiographs of the later one: worked out 2026-12-28, not built.**
+  With the first state scanned, radiographs of a later one are matched by moving the scan
+  (`tools/measure/radiograph_strain.py`, simulated, 0.5 per cent noise, one even strain for the whole specimen). Two
+  at right angles gave every strain to about 0.0001; along the specimen's axis, 0.00001 to 0.00003. That is two
+  exposures at a visit instead of a scan. One is not enough.
+  - The rays must be taken as they spread (0.006 off if taken as parallel); their distance 1 per cent wrong did not matter.
+  - The angle between the two half a degree wrong gave 0.0046 of shear and nothing else.
+  - A source 2 per cent brighter gave 0.007 across the axis; with brightness and level fitted as well, below 0.0002
+    across, and 0.0005 still off along the axis, not explained yet.
+  - Open: a strain that differs from place to place, and real data. Needs from David: which scanner's radiographs and
+    geometry file to read first.
 - **GPU acceleration** through WebGPU, cross-vendor. The prototype exists
   (2026-12-23, `webgpu/` on the fork's branch `webgpu-spike`): one shader for
   ICGN2D1 and both reliability figures, which together are over 90 per cent of a
