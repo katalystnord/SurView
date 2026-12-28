@@ -627,6 +627,12 @@ that was never measured is blank here, not zero: drawn as a zero it would take
 the same colour as a point the first solve got right, so every hole in the field
 would fill in with the most reassuring reading available.
 
+### The main window is one class in nine files (2026-12-28)
+
+`gui/MainWindow.cpp` holds the window, its menus and its docks; each subject has a file of its own:
+`MainWindowProject`, `Analysis`, `Frames`, `Cameras`, `Region`, `Images`, `Run` and `Export`. What they share
+about the rows of the project list is in `MainWindowRows.h`.
+
 ### Folding the panels, and the rule that makes it safe (2026-09-08)
 
 The Analysis panel had grown to five groups and a reader looking for one control

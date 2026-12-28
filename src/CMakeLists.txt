@@ -177,6 +177,15 @@ add_library(surview_gui STATIC
     # resource rather than a file found beside the binary.
     surview.qrc
     gui/MainWindow.cpp
+    gui/MainWindowProject.cpp
+    gui/MainWindowAnalysis.cpp
+    gui/MainWindowFrames.cpp
+    gui/MainWindowCameras.cpp
+    gui/MainWindowRegion.cpp
+    gui/MainWindowImages.cpp
+    gui/MainWindowRun.cpp
+    gui/MainWindowExport.cpp
+    gui/MainWindowRows.h
     gui/MainWindow.h
     gui/CalibrationWindow.cpp
     gui/CalibrationWindow.h
