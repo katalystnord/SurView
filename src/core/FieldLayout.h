@@ -61,6 +61,10 @@ enum class FieldChannel
     // Of the strain, with one camera or two (core/StrainError.h).
     StrainExpectedError,
     StrainFlattened,
+
+    // How far photographs of one visit differ (core/Visits.h), px, and with two cameras mm.
+    RepeatScatter,
+    MovementRepeatScatter,
 };
 
 // One channel the viewport offers, as its selector shows it.
@@ -112,6 +116,9 @@ bool fieldChannelIsStrain(FieldChannel channel);
 
 // Whether only a run that fitted strain has it: the strains and their expected error.
 bool fieldChannelNeedsStrain(FieldChannel channel);
+// Whether this run has anything to show on it. Offered and disabled where not, since an empty
+// map, or one all of one color, cannot be told from a fault.
+bool fieldChannelHasValues(FieldChannel channel, const CorrelationResult &result);
 
 // True where the channel takes two values and no others, so every rule written
 // for a continuous quantity is wrong for it.

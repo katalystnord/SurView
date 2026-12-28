@@ -1349,7 +1349,7 @@ frame is the later photographs' average less the reference visit's.
   alone gain a quarter, ten of both two thirds. Four of each: 0.0243 px became 0.0118.
 - ⚑ **Only noise averages**; what else may be off is stated unreduced.
 - Images belong to visits by their place among those imported, so one that is skipped moves no other.
-- How far photographs of one moment differ is seen, not calculated, and is said when noise does not explain it.
+- How far photographs of one moment differ is seen, not calculated, and is said when noise does not explain it; a map shows where.
 
 ### The field leaving the application (2026-08-19)
 

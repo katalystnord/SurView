@@ -44,6 +44,9 @@ float valueAt(const CorrelationPoint &point, FieldChannel channel)
         return point.expectedError >= 0.f ? point.expectedError : nothing;
     case FieldChannel::StrainExpectedError:
         return point.strainFitted && point.strainError >= 0.f ? point.strainError : nothing;
+    case FieldChannel::RepeatScatter:
+    case FieldChannel::MovementRepeatScatter:
+        return point.repeatScatter >= 0.f ? point.repeatScatter : nothing;
     case FieldChannel::StrainFlattened:
         return point.strainFitted && point.strainFlattened >= 0.f ? point.strainFlattened : nothing;
     case FieldChannel::MatchConditioning:
@@ -105,6 +108,7 @@ bool fieldChannelApplies(FieldChannel channel, bool twoCameras)
     case FieldChannel::DisplacementX:
     case FieldChannel::DisplacementY:
     case FieldChannel::ExpectedError:
+    case FieldChannel::RepeatScatter:
         // The movement in the left photograph says little beside the movement
         // itself, and two displacements in one list invite reading the wrong one.
         return !twoCameras;
@@ -116,6 +120,7 @@ bool fieldChannelApplies(FieldChannel channel, bool twoCameras)
     case FieldChannel::MovementNoiseFloor:
     case FieldChannel::MovementExpectedError:
     case FieldChannel::CameraMismatch:
+    case FieldChannel::MovementRepeatScatter:
         return twoCameras;
     default:
         return true;
@@ -148,6 +153,8 @@ QVector<FieldChannelInfo> offeredFieldChannels(bool twoCameras)
                                  FieldChannel::StrainExpectedError,
                                  FieldChannel::StrainFlattened,
                                  FieldChannel::NoiseFloor,
+                                 FieldChannel::RepeatScatter,
+                                 FieldChannel::MovementRepeatScatter,
                                  FieldChannel::MatchConditioning,
                                  FieldChannel::ClippedShare,
                                  FieldChannel::RecoveredOnSecondPass}) {
@@ -192,6 +199,9 @@ QString fieldChannelName(FieldChannel channel)
         return QObject::tr("Expected error");
     case FieldChannel::StrainExpectedError:
         return QObject::tr("Expected error of strain");
+    case FieldChannel::RepeatScatter:
+    case FieldChannel::MovementRepeatScatter:
+        return QObject::tr("Scatter between photographs");
     case FieldChannel::StrainFlattened:
         return QObject::tr("Strain lost in the fit");
     case FieldChannel::MatchConditioning:
@@ -230,6 +240,7 @@ bool fieldChannelIsInMillimeters(FieldChannel channel)
     case FieldChannel::Height:
     case FieldChannel::MovementNoiseFloor:
     case FieldChannel::MovementExpectedError:
+    case FieldChannel::MovementRepeatScatter:
         return true;
     default:
         return false;
@@ -282,6 +293,8 @@ bool fieldChannelIsReliability(FieldChannel channel)
            || channel == FieldChannel::MovementExpectedError
            || channel == FieldChannel::StrainExpectedError
            || channel == FieldChannel::StrainFlattened
+           || channel == FieldChannel::RepeatScatter
+           || channel == FieldChannel::MovementRepeatScatter
            || channel == FieldChannel::CameraMismatch;
 }
 
@@ -327,6 +340,14 @@ QString fieldChannelNote(FieldChannel channel)
             "fitted to. A wider strain radius lowers it. It does not see strain "
             "that changes within that radius, which the fit flattens. Larger is "
             "worse.");
+    case FieldChannel::RepeatScatter:
+    case FieldChannel::MovementRepeatScatter:
+        return QObject::tr(
+            "How far photographs of the same visit differ here, one standard "
+            "deviation of a single one: seen, not calculated. Rough at a single "
+            "point where there are only a few photographs, so look for areas. "
+            "Where an area stands out, something moved between the photographs: "
+            "warm air, a loose edge, the camera. Larger is worse.");
     case FieldChannel::StrainFlattened:
         return QObject::tr(
             "About how much of the strain the fit flattened away at least, of "
@@ -398,6 +419,25 @@ QString fieldChannelNote(FieldChannel channel)
 bool fieldChannelNeedsStrain(FieldChannel channel)
 {
     return fieldChannelIsStrain(channel) || channel == FieldChannel::StrainExpectedError || channel == FieldChannel::StrainFlattened;
+}
+
+bool fieldChannelHasValues(FieldChannel channel, const CorrelationResult &result)
+{
+    if (fieldChannelNeedsStrain(channel) && !result.hasStrain())
+        return false;
+    switch (channel) {
+    case FieldChannel::RecoveredOnSecondPass:
+        // A run that never made the second pass would be one color all over,
+        // true and not to be told from a fault.
+        return result.recoveryRequested;
+    case FieldChannel::StrainFlattened:
+    case FieldChannel::RepeatScatter:
+    case FieldChannel::MovementRepeatScatter:
+        return std::any_of(result.points.begin(), result.points.end(),
+                           [channel](const CorrelationPoint &point) { return !std::isnan(valueAt(point, channel)); });
+    default:
+        return true;
+    }
 }
 
 bool fieldChannelIsStrain(FieldChannel channel)

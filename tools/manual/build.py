@@ -1116,7 +1116,9 @@ part2_body = """
   <p>
     The report also says how far photographs of one moment differed. If that is
     much more than image noise explains, something else moves: the camera on its
-    tripod, or warm air in front of it. What all photographs share, such as
+    tripod, or warm air in front of it. The map <strong>Scatter between
+    photographs</strong> shows where. At a single point it is rough when there are
+    only a few photographs, so look for areas that stand out. What all photographs share, such as
     paint that came off or a camera that stood elsewhere, does not average out.
   </p>
 

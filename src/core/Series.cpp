@@ -55,6 +55,9 @@ double channelValue(const CorrelationPoint &point, FieldChannel channel)
         return double(point.strainError);
     case FieldChannel::StrainFlattened:
         return double(point.strainFlattened);
+    case FieldChannel::RepeatScatter:
+    case FieldChannel::MovementRepeatScatter:
+        return double(point.repeatScatter);
     case FieldChannel::MatchConditioning:
         return double(point.conditioning);
     case FieldChannel::ClippedShare:
@@ -96,6 +99,8 @@ bool pointHasChannel(const CorrelationPoint &point, FieldChannel channel)
         return point.expectedError >= 0.f;
     if (channel == FieldChannel::StrainExpectedError)
         return point.strainFitted && point.strainError >= 0.f;
+    if (channel == FieldChannel::RepeatScatter || channel == FieldChannel::MovementRepeatScatter)
+        return point.repeatScatter >= 0.f;
     if (channel == FieldChannel::StrainFlattened)
         return point.strainFitted && point.strainFlattened >= 0.f;
     if (channel == FieldChannel::MovementExpectedError)

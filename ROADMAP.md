@@ -126,7 +126,7 @@ times. Turned by more than about ten degrees a subset gains less.
    being knocked the error was 1.0 and 1.5 times what is stated. Open: without
    any ground, from the speckle alone.
 4. **Several photographs from each visit combined: done, 2026-12-28.** Four of each visit: 0.0243 px of noise
-   became 0.0118. Open: the scatter as a map.
+   became 0.0118. How far they differ is a map too.
 5. **The strain radius chosen point by point: tried on a worked-out hole, 2026-12-28, and not worth it.** Growing
    it while the answer agrees with the smaller ones (Lepski's rule, 1.5 errors) took a third to a half of the noise
    away far from the hole at 0.005 px and above, but beside it was no better than 25 px from 0.005 px, and worse from 0.01.

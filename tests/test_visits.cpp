@@ -4,9 +4,11 @@
 // NEGATIVE CHECKS (2026-12-28), each turned a case here red: the reference visit not taken off, or its
 // own zero forgotten; the noise as of one photograph; everything that may be off averaged, or
 // nothing; a point or a strain found in the lesser part of them kept; an unfitted strain averaged
-// in; the reference left out of the scatter; mm not combined; trembling not said.
+// in; the reference left out of the scatter; mm not combined; trembling not said; on the map, a scatter
+// that is not known drawn as zero, an empty map offered, or the one in mm offered with one camera.
 
 #include "core/Correlation.h"
+#include "core/FieldLayout.h"
 #include "core/Visits.h"
 
 #include <QtTest>
@@ -146,6 +148,44 @@ private slots:
         const CorrelationResult single = combineVisit(answers(1, true), {});
         QCOMPARE(single.visit.scatter, -1.0);
         QVERIFY(!visitReport(single).join(' ').contains("differ"));
+    }
+
+    // One corner of the field trembles and the rest does not: that is where, which the middle point's figure hides.
+    void a_map_shows_where_they_differ()
+    {
+        QVector<CorrelationResult> later = answers(6, true);
+        std::normal_distribution<double> tremble(0, 0.1);
+        for (CorrelationResult &photo : later) {
+            const float by = float(tremble(m_any));
+            for (int i = 0; i < 100; i++)
+                photo.points[i].v += by;
+        }
+        const CorrelationResult one = combineVisit(later, answers(5, false));
+        QVERIFY(fieldChannelHasValues(FieldChannel::RepeatScatter, one));
+        const QVector<float> map = layoutField(one, FieldChannel::RepeatScatter);
+        for (int i = 0; i < 100; i++)
+            QVERIFY(map.at(i) > 0.025f);
+        double rest = 0;
+        for (int i = 100; i < kPoints; i++)
+            rest += map.at(i) / (kPoints - 100);
+        QVERIFY(std::fabs(rest / kNoise - 1) < 0.1);
+        QVERIFY(one.visit.scatter < 0.012);
+        QCOMPARE(fieldChannelUnit(FieldChannel::RepeatScatter), QString("px"));
+        QCOMPARE(fieldChannelUnit(FieldChannel::MovementRepeatScatter), QString("mm"));
+        QVERIFY(fieldChannelApplies(FieldChannel::RepeatScatter, false) && !fieldChannelApplies(FieldChannel::RepeatScatter, true));
+        QVERIFY(!fieldChannelApplies(FieldChannel::MovementRepeatScatter, false) && fieldChannelApplies(FieldChannel::MovementRepeatScatter, true));
+
+        // Nothing to show: single photographs, one of each visit, and strain lost in a fit, which an average is not asked for.
+        QVERIFY(!fieldChannelHasValues(FieldChannel::RepeatScatter, answer(true)));
+        QVERIFY(!fieldChannelHasValues(FieldChannel::RepeatScatter, combineVisit(answers(1, true), {})));
+        QVERIFY(!fieldChannelHasValues(FieldChannel::StrainFlattened, one));
+        CorrelationResult looked = answer(true);
+        looked.strainFitted = kPoints;
+        looked.points[4].strainFlattened = 0.f;
+        QVERIFY(fieldChannelHasValues(FieldChannel::StrainFlattened, looked));
+        QVERIFY(fieldChannelHasValues(FieldChannel::StrainXX, looked) && !fieldChannelHasValues(FieldChannel::RecoveredOnSecondPass, looked));
+        looked.strainFitted = 0;
+        QVERIFY(!fieldChannelHasValues(FieldChannel::StrainXX, looked) && fieldChannelHasValues(FieldChannel::NoiseFloor, looked));
     }
 
     void a_point_found_in_the_lesser_part_of_them_is_not_measured()

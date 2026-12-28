@@ -9,6 +9,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QFile>
 #include <QLabel>
 #include <QMessageBox>
@@ -145,6 +146,27 @@ private slots:
         QCOMPARE(rows(&window).filter(QRegularExpression("^Frame \\d")).size(), 2);
         QVERIFY(!rows(&window).filter("Frame 2: visit2_0.png").isEmpty());
         QVERIFY(logText(&window).contains("Combined from 4 photographs of this visit and 4 of the reference visit"));
+
+        // the map of how far they differ, which a run of single photographs has nothing for
+        QComboBox *maps = nullptr;
+        for (QComboBox *box : window.findChildren<QComboBox *>())
+            if (box->findText("Scatter between photographs") >= 0 && box->findText("Noise floor, sigma") >= 0)
+                maps = box;
+        QVERIFY(maps);
+        const auto offered = [&] {
+            return bool(maps->model()->flags(maps->model()->index(maps->findText("Scatter between photographs"), 0)) & Qt::ItemIsEnabled);
+        };
+        QVERIFY(offered());
+        maps->setCurrentIndex(maps->findText("Scatter between photographs"));
+        QTest::qWait(50);
+        const auto says = [&](const QString &what) {
+            for (const QLabel *label : window.findChildren<QLabel *>())
+                if (label->isVisible() && label->text().contains(what))
+                    return true;
+            return false;
+        };
+        QVERIFY(says("photographs of the same visit differ here"));
+        window.grab().save(m_dir.filePath("map.png"));
 
         const QString table = m_dir.filePath("out.csv");
         QVERIFY(window.exportFieldCsvTo(table));

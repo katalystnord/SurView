@@ -275,7 +275,11 @@ private slots:
         for (const FieldChannelInfo &info : offeredFieldChannels(true)) {
             QVERIFY(info.channel != FieldChannel::DisplacementX);
             double low = 0, high = 0;
-            QVERIFY2(fieldValueRange(m_frames.first(), info.channel, low, high), qPrintable(info.name));
+            // all but the one that needs several photographs of a visit, and that one is not to be picked
+            const bool holds = info.channel != FieldChannel::MovementRepeatScatter;
+            QVERIFY2(fieldValueRange(m_frames.first(), info.channel, low, high) == holds, qPrintable(info.name));
+            QVERIFY2(fieldChannelHasValues(info.channel, m_frames.first()) == holds
+                     || info.channel == FieldChannel::RecoveredOnSecondPass, qPrintable(info.name));
             QVERIFY(!info.note.isEmpty());
             height |= info.channel == FieldChannel::Height;
         }

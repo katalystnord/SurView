@@ -1814,7 +1814,7 @@ void ImageViewport::showField(const CorrelationResult &result)
     // channel, which would be an empty overlay with no explanation of itself.
     const bool twoCameras = m_fieldResult.twoCameras.used;
     if (!fieldChannelApplies(m_fieldChannel, twoCameras)
-        || (fieldChannelNeedsStrain(m_fieldChannel) && !m_fieldResult.hasStrain()))
+        || (m_fieldChannel != FieldChannel::RecoveredOnSecondPass && !fieldChannelHasValues(m_fieldChannel, m_fieldResult)))
         m_fieldChannel = firstFieldChannel(twoCameras);
     // The bar is built with the first field, and fills itself then.
     if (m_fieldChoice)
@@ -2094,20 +2094,12 @@ void ImageViewport::updateFieldBar()
         buildFieldBar();
 
     const bool strainAvailable = m_fieldResult.hasStrain();
-    // A recovery map over a run that never ran the pass would be a field of
-    // solid "first solve" -- true, and indistinguishable from a bug. Offered
-    // and disabled, with the reason said, exactly as the strain entries are.
-    const bool recoveryAvailable = m_fieldResult.recoveryRequested;
 
     QSignalBlocker blocked(m_fieldChoice);
     for (int i = 0; i < m_fieldChoice->count(); i++) {
         const auto channel = FieldChannel(m_fieldChoice->itemData(i).toInt());
-        const bool usable =
-            fieldChannelNeedsStrain(channel)
-                ? strainAvailable
-                : (channel == FieldChannel::RecoveredOnSecondPass
-                       ? recoveryAvailable
-                       : true);
+        // Offered and disabled where it would show nothing.
+        const bool usable = fieldChannelHasValues(channel, m_fieldResult);
         auto *model = qobject_cast<QStandardItemModel *>(m_fieldChoice->model());
         if (model && model->item(i))
             model->item(i)->setEnabled(usable);
@@ -2220,7 +2212,7 @@ void ImageViewport::updateFieldBar()
     // Why the recovery map is unselectable, when it is. A disabled entry with
     // no stated reason is a dead end: the reader cannot tell whether it is
     // broken, not yet reached, or not applicable.
-    if (!recoveryAvailable) {
+    if (!m_fieldResult.recoveryRequested) {
         note += QLatin1Char(' ')
                 + tr("The second pass at poorly correlated points did not run, "
                      "so there is no repair map. Turn it on in the Analysis "
