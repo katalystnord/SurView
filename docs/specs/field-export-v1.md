@@ -408,6 +408,12 @@ report), `specimen_rule` = `gray_values` or `file`, and `specimen_gray_values` (
 `specimen_mark` where only one of its values is the specimen; and the point arrays `in_specimen` (0: outside it, so never tried) and `cube_share`, the part of the point's cube
 that was used.
 
+Where still ground was marked, the scanner's own change is not in the movements and strains,
+and the file says what it was: `scanner_drift` (the sentence of the report), `scanner_scale`
+with `scanner_scale_error`, `scanner_movement` (three rows of four, x' = A x + b, in voxels
+of the reference) and `still_ground_voxels`, six numbers for each box: from x, y, z, to x, y, z.
+Without them nothing was taken out.
+
 One scan of a series also has `scan_number` (from 1), the point array `scans_between` (how
 many other scans a point was followed through; 0 is measured against the reference itself),
 and, where the user gave them, `frame_time_s`, `frame_force_N` and `reference_force_N` with

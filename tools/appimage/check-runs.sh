@@ -26,9 +26,10 @@ openbox >/dev/null 2>&1 &
 for i in $(seq 40); do xdotool search --name "SurView DIC" >/dev/null 2>&1 && break; sleep 0.5; done
 sleep 4
 import -window root /tmp/start.png
-xdotool key alt+f; sleep 1
-xdotool mousemove 198 267 click 1; sleep 1
-xdotool mousemove 462 467 click 1; sleep 5
+# By the link in the middle of the empty window and by keys, not by places in the File menu: a
+# row added there sent the click to the wrong one (0.7.1). From the end of the list, "Tension".
+xdotool mousemove 688 495 click 1; sleep 1
+xdotool key Up Up; sleep 0.5; xdotool key Return; sleep 5
 xdotool mousemove 1030 115 click 1; sleep 14
 import -window root /tmp/measured.png
 # The middle of the window: nothing but dark before, and the colors of a map after.

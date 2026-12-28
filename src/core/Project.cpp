@@ -55,7 +55,10 @@ constexpr const char *kMagic = "SurView DIC project";
 // 11 since 2026-12-27, and only where one mark of several is the specimen: version 10 would take all of them.
 // 12 since 2026-12-28, and only for one camera that leaves out where the pattern changed: an older
 // SurView would measure worn places as they are.
-constexpr int kVersion = 12;
+// 13 since 2026-12-28, and only where still ground is marked in scans: an older SurView would leave the
+// scanner's own change in the strain.
+constexpr int kVersion = 13;
+constexpr int kVersionLeftOut = 12;
 constexpr int kVersionMark = 11;
 constexpr int kVersionSides = 10;
 constexpr int kVersionCarried = 9;
@@ -373,8 +376,9 @@ QString saveProject(const QString &path, const Project &project)
     QJsonObject root;
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
-    root[QStringLiteral("version")] = !project.carried && !project.referencePath.isEmpty() && project.settings.leaveOutChanged
-            ? kVersion
+    root[QStringLiteral("version")] = !project.volumes.settings.ground.isEmpty() ? kVersion
+        : !project.carried && !project.referencePath.isEmpty() && project.settings.leaveOutChanged
+            ? kVersionLeftOut
         : project.volumes.settings.material.rule == VolumeMaterial::Rule::File
                                                  && project.volumes.settings.material.mark != 0 ? kVersionMark
         : project.carried && !project.otherSides.isEmpty() ? kVersionSides
@@ -523,6 +527,11 @@ QString saveProject(const QString &path, const Project &project)
             volumes[QStringLiteral("box")] = QJsonArray{s.box.from[0], s.box.from[1], s.box.from[2],
                                                         s.box.to[0], s.box.to[1], s.box.to[2]};
         }
+        QJsonArray ground;
+        for (const VolumeBox &b : s.ground)
+            ground.append(QJsonArray{b.from[0], b.from[1], b.from[2], b.to[0], b.to[1], b.to[2]});
+        if (!ground.isEmpty())
+            volumes[QStringLiteral("stillGround")] = ground;
         if (const VolumeMaterial &m = s.material; m.isChosen()) {
             QJsonObject material{{QStringLiteral("grayValues"), QJsonArray{m.least, m.most}}, {QStringLiteral("gaps"), m.pores}};
             if (m.rule == VolumeMaterial::Rule::File) {
@@ -724,12 +733,17 @@ ProjectLoad loadProject(const QString &path)
         s.strainRadius = volumes[QStringLiteral("strainRadius")].toDouble(s.strainRadius);
         s.strainMeasure = volumes[QStringLiteral("strainMeasure")].toString() == QLatin1String("cauchy")
                               ? StrainMeasure::Cauchy : StrainMeasure::GreenLagrange;
-        if (const QJsonArray box = volumes[QStringLiteral("box")].toArray(); box.size() == 6) {
-            for (int d = 0; d < 3; d++) {
-                s.box.from[size_t(d)] = box.at(d).toInt();
-                s.box.to[size_t(d)] = box.at(d + 3).toInt();
+        const auto boxOf = [](const QJsonArray &six) {
+            VolumeBox box;
+            for (int d = 0; d < 3 && six.size() == 6; d++) {
+                box.from[size_t(d)] = six.at(d).toInt();
+                box.to[size_t(d)] = six.at(d + 3).toInt();
             }
-        }
+            return box;
+        };
+        s.box = boxOf(volumes[QStringLiteral("box")].toArray());
+        for (const QJsonValue &box : volumes[QStringLiteral("stillGround")].toArray())
+            s.ground << boxOf(box.toArray());
         if (const QJsonObject material = volumes[QStringLiteral("specimen")].toObject(); !material.isEmpty()) {
             VolumeMaterial &m = s.material;
             const QJsonArray gray = material[QStringLiteral("grayValues")].toArray();

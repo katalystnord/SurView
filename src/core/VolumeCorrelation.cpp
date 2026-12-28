@@ -20,6 +20,7 @@ namespace {
 
 constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
 constexpr int kStrainPoints = 10;
+constexpr int kPointsOnGround = 120;     // of each piece of it, at least where they fit
 // How many times the noise floor the expected error may be before it is remarked on: under
 // noise of single voxels it is 1.3 to 1.5 times on simulated scans.
 constexpr float kNotNoiseAbove = 3.f;
@@ -63,6 +64,64 @@ VolumeGrid volumeGrid(int x, int y, int z, const VolumeSettings &settings)
                            .arg(QLocale().toString(grid.points()));
     }
     return grid;
+}
+
+QString groundRefusal(const VolumeBox &box, const VolumeRecord &size, const VolumeSettings &settings)
+{
+    const int sides[3] = {size.x, size.y, size.z}, cube = 2 * settings.subsetRadius + 1;
+    for (size_t d = 0; d < 3; d++) {
+        const int from = std::max(box.from[d], kGridMarginBefore), to = std::min(box.to[d], sides[d] - 1 - kGridMarginAfter);
+        if (to - from + 1 < cube) {
+            return QObject::tr("The still ground is %1 voxels along %2, and a subset must lie wholly on it: that takes %3. "
+                               "Mark more of it, or choose a smaller subset.")
+                .arg(std::max(0, to - from + 1)).arg(QLatin1Char("xyz"[d])).arg(cube);
+        }
+    }
+    return {};
+}
+
+ScannerDrift measureGround(const Volume &reference, const Volume &target, const VolumeSettings &settings,
+                           const VolumeProgress &progress, const std::atomic<bool> *stop)
+{
+    std::vector<POI3D> points;
+    double overlap = 1;
+    for (const VolumeBox &box : settings.ground) {
+        const QString refusal = groundRefusal(box, reference.record(), settings);
+        if (!refusal.isEmpty())
+            throw refusal.toStdString();
+        VolumeSettings on = settings;
+        on.material = {};
+        for (size_t d = 0; d < 3; d++) {
+            on.box.from[d] = box.from[d] + settings.subsetRadius;
+            on.box.to[d] = box.to[d] - settings.subsetRadius;
+        }
+        // Closer than on the specimen where the ground is small, or it would be told by a few.
+        const auto gridOf = [&] { return volumeGrid(reference.record().x, reference.record().y, reference.record().z, on); };
+        while (on.step > 2 && gridOf().points() < kPointsOnGround)
+            on.step--;
+        while (gridOf().points() > 8 * kPointsOnGround)
+            on.step++;
+        const VolumeGrid grid = gridOf();
+        const VolumePairResult found = solvePair(reference, target, onGrid(grid), grid, on,
+                                                 [&](qint64 done, qint64 total, const QString &) {
+                                                     if (progress)
+                                                         progress(done, total, QObject::tr("finding the still ground"));
+                                                 }, stop);
+        for (size_t i = 0; i < found.pois.size(); i++) {
+            points.push_back(found.pois[i]);
+            if (found.contradicted[i] || !measured(found.pois[i], settings.leastCorrelation))
+                points.back().result.zncc = -1.f;
+        }
+        double shared = 1;
+        for (size_t d = 0; d < 3; d++)
+            shared *= std::clamp((2.0 * settings.subsetRadius + 1) / on.step, 1.0, double(grid.count[d]));
+        overlap = std::max(overlap, shared);
+    }
+    const auto &shape = reference.record().voxelShape;
+    const ScannerDrift drift = findDrift(points, {shape[0], shape[1], shape[2]}, overlap);
+    if (!drift.isValid() && !(stop && stop->load()))
+        throw drift.trouble.toStdString();
+    return drift;
 }
 
 qint64 volumeMemory(const VolumeRecord &reference, const VolumeRecord &target, const VolumeSettings &settings)
@@ -167,10 +226,15 @@ void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResul
     const int threads = settings.threads > 0 ? settings.threads : omp_get_max_threads();
     const int radius = settings.subsetRadius;
     const auto stopped = [&] { return stop && stop->load(); };
-    std::vector<POI3D> &pois = found.pois;
+    std::vector<POI3D> pois = found.pois;      // a series goes on from what the scans show
     result.shift = found.shift;
 
     const auto kept = [&](size_t i) { return !found.contradicted[i] && measured(pois[i], settings.leastCorrelation); };
+    if (result.drift.isValid()) {
+        for (size_t i = 0; i < pois.size(); i++)
+            if (kept(i))
+                result.drift.takeOut(pois[i]);
+    }
 
     if (settings.strain && !stopped()) {
         // ⚑ Only measured points, and not a number until the engine writes one:
@@ -311,6 +375,8 @@ VolumeResult measureVolume(const Volume &reference, const Volume &target, const 
         if (!result.failure.isEmpty())
             return result;
         result.materialShare = material.isValid() ? material.share() : 1.0;
+        if (!settings.ground.isEmpty())
+            result.drift = measureGround(reference, target, settings, progress, stop);
         VolumePairResult found = solvePair(reference, target, pair, result.grid, settings, progress, stop);
         result.inBlocks = found.inBlocks;
         if (progress && settings.strain && !(stop && stop->load()))
@@ -385,6 +451,8 @@ QString volumeReport(const VolumeResult &result)
         said << QObject::tr("The specimen is turned by about %1 degrees against the first scan, so it was found by looking for "
                             "a few cubes turned every way, and followed from there.").arg(result.turnDegrees, 0, 'f', 1);
     }
+    if (result.drift.isValid())
+        said << result.drift.describe();
     if (result.solved == 0) {
         said << QObject::tr("No part of the first volume was found again in the second. Check that both show the "
                             "same specimen the same way round, turned by no more than %1 degrees, and that a subset holds "
@@ -427,14 +495,17 @@ QString volumeReport(const VolumeResult &result)
                                 "the voxel's side along x.");
         }
         const double one = result.reference.voxelMm, other = result.target.voxelMm;
-        if (one > 0 && other > 0 && std::abs(other / one - 1) > 1e-4) {
+        if (!result.drift.isValid() && one > 0 && other > 0 && std::abs(other / one - 1) > 1e-4) {
             said << QObject::tr("The two files give voxels of other sizes, %1 and %2 mm. That is not taken out: a strain of "
                                 "about %3 in every direction comes from it alone.")
                         .arg(one, 0, 'g', 6).arg(other, 0, 'g', 6).arg(one / other - 1, 0, 'g', 2);
         }
         // A scanner's magnification is never quite the same twice.
-        said << QObject::tr("A scanner that magnified a little more the second time reads as the same strain in "
-                            "every direction; two scans of the unloaded specimen show how much.");
+        if (!result.drift.isValid()) {
+            said << QObject::tr("A scanner that magnified a little more the second time reads as the same strain in "
+                                "every direction; something in the scan that stood still, marked as still ground, or two scans "
+                                "of the unloaded specimen show how much.");
+        }
     }
     return said.join(QLatin1Char(' '));
 }

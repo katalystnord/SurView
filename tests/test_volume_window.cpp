@@ -14,6 +14,7 @@
 // through; what was chosen kept for another volume, lost with a session or not given to a run;
 // points outside it called lost, or counted; no line in the slices, or another slice's; air
 // between the specimen and the end of the scan taken for a gap.
+// Still ground (2026-12-28), red before the fix: a box drawn while a later scan is shown, where none is seen.
 
 #include "gui/NoteLabel.h"
 #include "gui/SliceView.h"
@@ -297,6 +298,7 @@ private slots:
         openBoth(w);
         button(w, "Draw the Box")->click();
         QVERIFY(says(w, "Drag over a slice"));
+        QCOMPARE(labelled<QComboBox>(w, "Show") ? labelled<QComboBox>(w, "Show")->currentIndex() : -1, 0);
         const auto drag = [](SliceView *view, QPointF from, QPointF to) {
             QTest::mousePress(view, Qt::LeftButton, {}, from.toPoint());
             QMouseEvent move(QEvent::MouseMove, to, view->mapToGlobal(to), Qt::NoButton, Qt::LeftButton, {});
@@ -316,6 +318,51 @@ private slots:
             QVERIFY(p.x >= 20 && p.x <= 50 && p.y >= 16 && p.y <= 44 && p.z >= 12 && p.z <= 41);
         button(w, "Whole Volume")->click();
         QCOMPARE(w.settings().box, (VolumeBox{{0, 0, 0}, {71, 59, 53}}));
+    }
+
+    void a_box_kept_as_still_ground_takes_the_scanners_change_out()
+    {
+        VolumeWindow w;
+        openBoth(w);
+        QVERIFY(says(w, "press Box Is Still Ground"));
+        QVERIFY(!button(w, "Box Is Still Ground")->isEnabled());     // the whole scan is no ground
+        QVERIFY(!button(w, "No Still Ground")->isEnabled());
+        labelled<QSpinBox>(w, "Box, z from")->setValue(40);          // 14 deep, and a cube is 17
+        QVERIFY(!button(w, "Box Is Still Ground")->isEnabled());
+        labelled<QSpinBox>(w, "Box, z from")->setValue(26);
+        button(w, "Box Is Still Ground")->click();
+        const VolumeBox ground{{0, 0, 26}, {71, 59, 53}};
+        QCOMPARE(w.settings().ground, QVector<VolumeBox>{ground});
+        QCOMPARE(w.settings().box, (VolumeBox{{0, 0, 0}, {71, 59, 53}}));
+        QVERIFY(says(w, "drawn in blue"));
+        SliceView *side = slice(w, "x to the right, z down");
+        if (!side)
+            side = slice(w, "z to the right, y down");
+        const QImage seen = side->grab().toImage();
+        int blue = 0;
+        for (int y = 0; y < seen.height(); y++)
+            for (int x = 0; x < seen.width(); x++)
+                blue += seen.pixelColor(x, y) == QColor(0x4d, 0xd0, 0xe1);
+        QVERIFY2(blue > 100, qPrintable(QString::number(blue)));
+
+        labelled<QSpinBox>(w, "Subset radius")->setValue(14);        // too large for it now
+        QVERIFY(says(w, "The still ground is"));
+        QVERIFY(!button(w, "Measure")->isEnabled());
+        labelled<QSpinBox>(w, "Subset radius")->setValue(8);
+        button(w, "Measure")->click();
+        QVERIFY(idle(w));
+        QVERIFY2(w.result().drift.isValid(), qPrintable(w.result().failure));
+        QVERIFY(says(w, "The scanner's own change was taken out"));
+        QCOMPARE(w.session().settings.ground, QVector<VolumeBox>{ground});
+
+        button(w, "No Still Ground")->click();
+        QVERIFY(w.settings().ground.isEmpty());
+        // another volume, and a box on the last one means nothing there
+        labelled<QSpinBox>(w, "Box, z from")->setValue(26);
+        button(w, "Box Is Still Ground")->click();
+        w.openReference(m_after);
+        QVERIFY(idle(w));
+        QVERIFY(w.settings().ground.isEmpty());
     }
 
     void a_series_is_listed_measured_and_looked_at_scan_by_scan()

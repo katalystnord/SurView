@@ -1363,6 +1363,9 @@ as a backlog with everything in it.
   the points are 0.11 to 0.17 off a plain movement: the scanner's own geometry, which no
   error of ours sees (0.037 stated).
 
+  Still ground in the scan takes out the scanner's shift, turn and scale (done 2026-12-28). Simulated,
+  0.4 per cent more magnification: false strain 0.0040 without, under 0.00002 with. Its bends stay.
+
   Data: Z. Tong, Y. Zhang, A. K. Landauer, J. Yang, *DVC Challenge 2.0 - Benchmark volumetric
   image datasets and analysis tools for Digital Volume Correlation (DVC)*, National Institute of
   Standards and Technology, 2026, doi 10.18434/mds2-4129. Noise added and boxes cut out by us,

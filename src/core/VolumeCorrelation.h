@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/ScannerDrift.h"
 #include "core/StrainFit.h"
 #include "core/Volume.h"
 #include "core/VolumeMaterial.h"
@@ -35,6 +36,9 @@ struct VolumeSettings
     int step = 8;
     VolumeBox box;
     VolumeMaterial material;     // within the box
+    // Where something stood still and did not deform, outside the specimen (ScannerDrift.h).
+    // Empty: the scanner's own change stays in every answer.
+    QVector<VolumeBox> ground;
 
     // A cube of plain noise, or of the air around a specimen, still converges on
     // something. Below this it is taken for not measured.
@@ -92,6 +96,10 @@ struct VolumeGrid
 
 VolumeGrid volumeGrid(int x, int y, int z, const VolumeSettings &settings);
 
+// Why this box cannot serve as still ground, or empty. ⚑ Every cube must lie wholly on it, or
+// what moved beside it would pull at what stood still.
+QString groundRefusal(const VolumeBox &box, const VolumeRecord &size, const VolumeSettings &settings);
+
 struct VolumeResult
 {
     QString failure;            // in words; empty for a run that was made
@@ -102,6 +110,9 @@ struct VolumeResult
     VolumeGrid grid;
     QVector<VolumePoint> points;    // every place in the grid, x fastest, then y
 
+    // What the scanner did between the two, where there is still ground; taken out of every
+    // movement and strain below.
+    ScannerDrift drift;
     // How far the whole specimen had moved, found first on both volumes made smaller.
     std::array<int, 3> shift{};
     int solved = 0, recovered = 0, strainFitted = 0, stepped = 0, outside = 0;

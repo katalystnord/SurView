@@ -69,6 +69,10 @@ MaterialMask carriedMaterial(const VolumeRecord &size, const MaterialMask &mater
                              const std::vector<opencorr::POI3D> &places, const std::vector<opencorr::POI3D> &pois,
                              const std::vector<char> &found, const VolumeSettings &settings);
 
+// What the scanner did, from settings.ground. Throws a QString where the ground does not say.
+ScannerDrift measureGround(const Volume &reference, const Volume &target, const VolumeSettings &settings,
+                           const VolumeProgress &progress, const std::atomic<bool> *stop);
+
 // What a run states, from what was found for each point of the grid: strain is fitted
 // here, on the movements given, at the places they are given for. `steps` and `noise`
 // may be empty: then every point was measured directly, and the noise is worked out.

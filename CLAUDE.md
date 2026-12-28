@@ -1286,6 +1286,10 @@ workspace has a third direction. Manual chapter 20.
 - **A scan is kept in its file's own bits, and a pair too large for memory goes block by block**
   (`core/VolumeBlocks.h`, 2026-12-26), each block with all its cubes can reach. ⚑ Ask a `Volume`
   for `floats()` of a part, never of the whole: that is what does not fit.
+- **Still ground** (`core/ScannerDrift.h`, 2026-12-28): what a scanner changed between two scans, told by
+  something that did not deform and taken out as one shift, turn and scale. ⚑ No more than those: what
+  else is fitted would take the specimen's strain. ⚑ Cubes lie wholly on it. Ground that did not move as
+  one ends the run.
 - **Voxels that are not cubes**: places and movements are put on one scale, the side
   along x, before strain is fitted. Counted in voxels, a turn alone reads as strain.
 

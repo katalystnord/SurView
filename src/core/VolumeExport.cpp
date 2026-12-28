@@ -30,14 +30,19 @@ void state(vtkUnstructuredGrid *grid, const char *name, const QString &value)
     grid->GetFieldData()->AddArray(array);
 }
 
-template <typename Array, typename Value>
-void number(vtkUnstructuredGrid *grid, const char *name, std::initializer_list<Value> values)
+template <typename Array, typename Values>
+void numbers(vtkUnstructuredGrid *grid, const char *name, const Values &values)
 {
     vtkNew<Array> array;
     array->SetName(name);
-    for (Value value : values)
+    for (auto value : values)
         array->InsertNextValue(value);
     grid->GetFieldData()->AddArray(array);
+}
+template <typename Array, typename Value>
+void number(vtkUnstructuredGrid *grid, const char *name, std::initializer_list<Value> values)
+{
+    numbers<Array>(grid, name, values);
 }
 
 } // namespace
@@ -154,6 +159,19 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
         if (s.material.mark != 0)
             number<vtkIntArray>(grid, "specimen_mark", {s.material.mark});
         break;
+    }
+    if (const ScannerDrift &drift = result.drift; drift.isValid()) {
+        state(grid, "scanner_drift", drift.describe());
+        std::vector<int> boxes;
+        for (const VolumeBox &b : s.ground)
+            boxes.insert(boxes.end(), {b.from[0], b.from[1], b.from[2], b.to[0], b.to[1], b.to[2]});
+        numbers<vtkIntArray>(grid, "still_ground_voxels", boxes);
+        number<vtkDoubleArray>(grid, "scanner_scale", {drift.scale});
+        number<vtkDoubleArray>(grid, "scanner_scale_error", {drift.scaleError});
+        std::vector<double> map;
+        for (size_t a = 0; a < 3; a++)
+            map.insert(map.end(), {drift.by[a][0], drift.by[a][1], drift.by[a][2], drift.shift[a]});
+        numbers<vtkDoubleArray>(grid, "scanner_movement", map);
     }
     state(grid, "reliability",
           QObject::tr("displacement_noise_floor is the spread to expect from noise alone, in voxels. "

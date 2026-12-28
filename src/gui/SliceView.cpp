@@ -49,6 +49,12 @@ void SliceView::setBox(const VolumeBox &box)
     update();
 }
 
+void SliceView::setGround(const QVector<VolumeBox> &ground)
+{
+    m_ground = ground;
+    update();
+}
+
 void SliceView::setMap(const VolumeResult *result, VolumeChannel channel, std::array<double, 3> movement, Colors colors)
 {
     m_result = result;
@@ -248,13 +254,24 @@ void SliceView::paintEvent(QPaintEvent *)
         }
         box.from[size_t(through())] = box.to[size_t(through())] = m_place[size_t(through())];
     }
-    if (box.isValid()) {
+    const auto outline = [&](const VolumeBox &one, QColor color) {
         const size_t t = size_t(through());
-        const bool cut = m_place[t] >= box.from[t] && m_place[t] <= box.to[t];
-        // dashed where this slice passes beside the box
-        painter.setPen(QPen(QColor(0xff, 0xd6, 0x3d), 2, cut ? Qt::SolidLine : Qt::DashLine));
-        painter.drawRect(QRectF(toWidget(box.from[r] - 0.5, box.from[d] - 0.5), toWidget(box.to[r] + 0.5, box.to[d] + 0.5)));
+        const bool cut = m_place[t] >= one.from[t] && m_place[t] <= one.to[t];
+        // dashed where this slice passes beside it
+        painter.setPen(QPen(color, 2, cut ? Qt::SolidLine : Qt::DashLine));
+        const QRectF square(toWidget(one.from[r] - 0.5, one.from[d] - 0.5), toWidget(one.to[r] + 0.5, one.to[d] + 0.5));
+        painter.drawRect(square);
+        return square;
+    };
+    for (const VolumeBox &one : m_ground)
+    {
+        const QRectF room = outline(one, QColor(0x4d, 0xd0, 0xe1)).adjusted(4, 2, -4, -2);
+        const QRectF text = painter.boundingRect(room, Qt::AlignLeft | Qt::AlignTop, tr("still ground"));
+        painter.fillRect(text.adjusted(-2, 0, 2, 0), QColor(0, 0, 0, 150));
+        painter.drawText(text, Qt::AlignLeft | Qt::AlignTop, tr("still ground"));
     }
+    if (box.isValid())
+        outline(box, QColor(0xff, 0xd6, 0x3d));
 }
 
 void SliceView::mousePressEvent(QMouseEvent *event)

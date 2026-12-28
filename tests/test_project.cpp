@@ -239,6 +239,7 @@ class TestProject : public QObject
     Q_OBJECT
 
 private slots:
+    void a_project_with_still_ground_in_its_scans_is_refused_by_an_older_surview();
     void everything_a_session_was_comes_back_when_it_is_opened();
     void the_file_says_what_wrote_it();
     void images_beside_the_project_are_stored_relative_to_it();
@@ -694,6 +695,21 @@ void TestProject::a_tilted_camera_is_kept_from_a_surview_that_would_fit_a_simila
     const QJsonObject root = QJsonDocument::fromJson(written.readAll()).object();
     QVERIFY2(root[QStringLiteral("version")].toInt() >= 5,
              "a SurView that fits only a similarity would open this file");
+}
+
+void TestProject::a_project_with_still_ground_in_its_scans_is_refused_by_an_older_surview()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("scans.svproj"));
+    Project project = sampleProject(dir.path());
+    project.volumes.settings.ground = {{{1, 2, 3}, {41, 42, 43}}, {{5, 6, 7}, {55, 56, 57}}};
+    QVERIFY(saveProject(path, project).isEmpty());
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(QJsonDocument::fromJson(file.readAll()).object()[QStringLiteral("version")].toInt(), 13);
+    const VolumeSettings back = loadProject(path).project.volumes.settings;
+    QCOMPARE(back.ground, project.volumes.settings.ground);
+    QVERIFY(back.box == project.volumes.settings.box);
 }
 
 void TestProject::a_project_from_before_changed_patterns_were_left_out_measures_as_it_did()

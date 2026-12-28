@@ -28,6 +28,7 @@ public:
     void setVolume(const Volume &volume);       // an empty one: nothing to show
     void setPlace(std::array<int, 3> place);
     void setBox(const VolumeBox &box);          // not valid: none drawn
+    void setGround(const QVector<VolumeBox> &ground);
     // `result` has to outlive its being shown; none: no map.
     void setMap(const VolumeResult *result, VolumeChannel channel, std::array<double, 3> movement, Colors colors);
     void setDrawingBox(bool drawing);
@@ -65,6 +66,7 @@ private:
     std::array<int, 3> m_size{};
     std::array<int, 3> m_place{};
     VolumeBox m_box;
+    QVector<VolumeBox> m_ground;
     const VolumeResult *m_result = nullptr;
     VolumeChannel m_channel = VolumeChannel::Movement;
     std::array<double, 3> m_movement{};

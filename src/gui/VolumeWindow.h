@@ -99,6 +99,7 @@ private:
     void materialChanged();     // shows what is chosen, and finds it a moment later
     void findTheMaterial();
     void setMaterial(const VolumeMaterial &material);
+    void setGround(const QVector<VolumeBox> &ground);
     VolumeMaterial material() const;
     void showVolumes();
     void showMap();
@@ -137,7 +138,9 @@ private:
     QSpinBox *m_strainRadius = nullptr;
     QComboBox *m_strainForm = nullptr;
     std::array<QSpinBox *, 3> m_from{}, m_to{};
-    QPushButton *m_drawBox = nullptr, *m_whole = nullptr;
+    QPushButton *m_drawBox = nullptr, *m_whole = nullptr, *m_addGround = nullptr, *m_noGround = nullptr;
+    NoteLabel *m_groundNote = nullptr;
+    QVector<VolumeBox> m_ground;
     QComboBox *m_rule = nullptr;
     QWidget *m_grayRow = nullptr;
     QDoubleSpinBox *m_grayFrom = nullptr, *m_grayTo = nullptr;

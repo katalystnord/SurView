@@ -82,6 +82,7 @@ set(SURVIEW_UNIT_TESTS
     test_carried_camera
     test_volume
     test_volume_series
+    test_scanner_drift
     test_scan_files
     test_volume_blocks
     test_volume_material

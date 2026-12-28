@@ -187,12 +187,15 @@ VolumeWindow::VolumeWindow(QWidget *parent)
         row->addWidget(new QLabel(tr("to")));
         row->addWidget(m_to[d], 1);
         form->addRow(tr("Box, %1 from").arg(QLatin1String(kAxis[d])), row);
+        qobject_cast<QLabel *>(form->labelForField(row))->setBuddy(m_from[d]);
     }
     auto *boxes = new QHBoxLayout;
     m_drawBox = new QPushButton(tr("Draw the Box"));
     m_drawBox->setCheckable(true);
     m_drawBox->setToolTip(tr("Drag over a slice. It sets the two directions of that slice; drag over another for the third."));
     connect(m_drawBox, &QPushButton::toggled, this, [this](bool on) {
+        if (on)
+            m_shown->setCurrentIndex(0);    // boxes are the reference's, and seen only on it
         for (SliceView *view : m_views)
             view->setDrawingBox(on);
         describe();
@@ -203,6 +206,22 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     boxes->addWidget(m_whole);
     boxes->addStretch(1);
     form->addRow(boxes);
+    auto *still = new QHBoxLayout;
+    m_addGround = new QPushButton(tr("Box Is Still Ground"));
+    m_addGround->setToolTip(tr("Something in the scan that did not deform and did not move against the scanner's table, such as "
+                               "a platen or a glass ball. Draw the box on it first."));
+    connect(m_addGround, &QPushButton::clicked, this, [this] {
+        m_shown->setCurrentIndex(0);
+        setGround(m_ground + QVector<VolumeBox>{settings().box});
+        setBox({});
+    });
+    m_noGround = new QPushButton(tr("No Still Ground"));
+    connect(m_noGround, &QPushButton::clicked, this, [this] { setGround({}); });
+    still->addWidget(m_addGround);
+    still->addWidget(m_noGround);
+    still->addStretch(1);
+    form->addRow(still);
+    m_groundNote = new NoteLabel;
     m_rule = new QComboBox;
     m_rule->addItem(tr("Everything in the box"), int(VolumeMaterial::Rule::Everything));
     m_rule->addItem(tr("What has its gray values"), int(VolumeMaterial::Rule::GrayValues));
@@ -248,6 +267,7 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     m_materialNote = new NoteLabel;
     setupColumn->addWidget(m_choices);
     setupColumn->addWidget(m_materialNote);
+    setupColumn->addWidget(m_groundNote);
     m_plan = new NoteLabel;
     setupColumn->addWidget(m_plan);
     column->addWidget(setup);
@@ -305,8 +325,10 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     auto *pictures = new QWidget;
     auto *pictureColumn = new QVBoxLayout(pictures);
     auto *top = new QHBoxLayout;
-    top->addWidget(new QLabel(tr("Show")));
     m_shown = new QComboBox;
+    auto *show = new QLabel(tr("Show"));
+    show->setBuddy(m_shown);
+    top->addWidget(show);
     m_shown->addItems({tr("Reference volume"), tr("Scan chosen in the list")});
     connect(m_shown, &QComboBox::currentIndexChanged, this, [this] { choose(m_chosen); });
     top->addWidget(m_shown);
@@ -589,6 +611,7 @@ VolumeSettings VolumeWindow::settings() const
         s.box.to[d] = std::max(m_from[d]->value(), m_to[d]->value());
     }
     s.material = material();
+    s.ground = m_ground;
     return s;
 }
 
@@ -637,6 +660,9 @@ void VolumeWindow::openReference(const QStringList &files)
         VolumeMaterial fresh;
         fresh.pores = m_pores->value();
         setMaterial(fresh);
+        if (!m_ground.isEmpty())
+            emit said(tr("The still ground is no longer marked: it belonged to the volume before."));
+        setGround({});
         m_place = {r.x / 2, r.y / 2, r.z / 2};
         {
             const QSignalBlocker quiet(m_shown);
@@ -745,6 +771,7 @@ void VolumeWindow::setSession(const VolumeSession &session)
         m_shown->setCurrentIndex(0);
     }
     setMaterial(s.material);
+    setGround(s.ground);
     fillScans();
     setBox({});
     showVolumes();
@@ -1002,6 +1029,12 @@ void VolumeWindow::setBox(const VolumeBox &box)
     describe();
 }
 
+void VolumeWindow::setGround(const QVector<VolumeBox> &ground)
+{
+    m_ground = ground;
+    describe();
+}
+
 void VolumeWindow::dropResult()
 {
     m_results.clear();
@@ -1070,15 +1103,30 @@ void VolumeWindow::describe()
         } else {
             plan << grid.refusal;
         }
+        for (const VolumeBox &box : s.ground) {
+            const QString refusal = groundRefusal(box, r, s);
+            possible = possible && refusal.isEmpty();
+            if (!refusal.isEmpty())
+                plan << refusal;
+        }
         if (m_drawBox->isChecked())
             plan << tr("Drag over a slice to draw the box.");
     } else {
         plan << tr("Open a reference volume first.");
     }
     m_plan->setText(plan.join(QLatin1Char(' ')));
+    const bool all = s.box == VolumeBox{{0, 0, 0}, {r.x - 1, r.y - 1, r.z - 1}};
+    m_addGround->setEnabled(possible && !all && groundRefusal(s.box, r, s).isEmpty());
+    m_noGround->setEnabled(!m_ground.isEmpty());
+    m_groundNote->setText(m_ground.isEmpty()
+        ? tr("A scanner is never quite the same twice, and that reads as strain. Where something in the scan stood still, a "
+             "platen or a glass ball, draw a box on it and press Box Is Still Ground; draw the box again for the specimen.")
+        : tr("Still ground in %n place(s), drawn in blue. How it shifted, turned and grew from scan to scan is taken for the "
+             "scanner's own doing, and taken out of every movement and strain.", nullptr, int(m_ground.size())));
     for (SliceView *view : m_views) {
         const bool there = m_reference.isValid() && m_shown->currentIndex() == 0;
         view->setBox(there ? s.box : VolumeBox{});
+        view->setGround(there ? m_ground : QVector<VolumeBox>{});
         view->setCube(there ? s.subsetRadius : 0);
         view->setMaterial(there ? m_material : nullptr);
     }
