@@ -734,8 +734,8 @@ void TestProject::a_project_with_still_ground_in_its_scans_is_refused_by_an_olde
     // and so is one measured without what changed inside; one from before that keeps it in
     project.volumes.settings.ground.clear();
     project.volumes.settings.leaveOutChanged = true;
+    file.close();        // Windows replaces no file that is open
     QVERIFY(saveProject(path, project).isEmpty());
-    file.close();
     QVERIFY(file.open(QIODevice::ReadOnly));
     QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
     file.close();
