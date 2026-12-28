@@ -52,7 +52,7 @@ unstructured grid.
   and, only when strain was fitted, `strain_exx`, `strain_eyy`,
   `strain_exy` and `strain_expected_error` (one standard deviation of the
   least certain of the three, from the expected error of the movements the fit
-  used; since 2026-12-26), and with one camera `strain_flattened` (about how much the fit lost at least
+  used; since 2026-12-26), and `strain_flattened` (about how much the fit lost at least
   where strain changes within its radius, of the component that lost most, and 0 where none stands out of the
   noise; since 2026-12-28; in the table always, empty where it was not looked for). Anything not measured is not-a-number, never zero.
 - **Field data**: one string array per statement (`producer`, `engine`,
@@ -402,7 +402,7 @@ the one along x. Places and `displacement` stay in voxels of their own direction
 
 `displacement_expected_error` is one standard deviation in voxels, along the worst direction,
 from how far the parts of a cube disagree. `displacement_noise_floor` counts noise alone.
-`strain_expected_error` is that of the least certain of the six strains.
+`strain_expected_error` is that of the least certain of the six strains, and `strain_flattened` is as with photographs.
 
 Where the user said what the specimen is, the file has `specimen` (the sentence of the
 report), `specimen_rule` = `gray_values` or `file`, and `specimen_gray_values` (two) with

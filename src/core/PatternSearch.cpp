@@ -26,6 +26,7 @@ void strainErrors(StereoFrame &frame, const std::vector<POI2DS> &on, const QVect
                   const StereoMatchSettings &settings, const ValidPixelMask2D *ground, int threads)
 {
     const SharedPattern shared(settings.subsetRadius, 2);
+    std::vector<StrainBend> bends(size_t(frame.points.size()));
 #pragma omp parallel for schedule(dynamic, 16) num_threads(threads)
     for (int i = 0; i < int(frame.points.size()); i++) {
         const StereoMovement &point = frame.points.at(i);
@@ -71,10 +72,21 @@ void strainErrors(StereoFrame &frame, const std::vector<POI2DS> &on, const QVect
             about << c[0], c[1], c[2], c[1], c[3], c[4], c[2], c[4], c[5];
             const double alongX = x.dot(about * x), alongY = y.dot(about * y);
             // not a number stays one, and leaves this strain without an error
-            support.append({points.at(j), off.dot(x), off.dot(y), alongX, alongY});
+            const Eigen::Vector3d gone(its.movement.x, its.movement.y, its.movement.z);
+            support.append({points.at(j), off.dot(x), off.dot(y), alongX, alongY, gone.dot(x), gone.dot(y)});
         }
         frame.points[i].strainError = float(strainError(support, shared));
+        // asked about the point itself, which at an edge is not the middle of them
+        const Point3D &here = on[size_t(i)].ref_coor;
+        const Eigen::Vector3d own = Eigen::Vector3d(here.x, here.y, here.z) - middle;
+        for (StrainSupport &one : support) {
+            one.x -= own.dot(x);
+            one.y -= own.dot(y);
+        }
+        bends[size_t(i)] = strainBend(support, shared);
+        frame.points[i].strainFlattened = flattened(bends[size_t(i)]);
     }
+    frame.leastFlatteningSeen = leastSeen(bends);
 }
 
 } // namespace

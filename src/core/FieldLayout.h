@@ -60,6 +60,7 @@ enum class FieldChannel
 
     // Of the strain, with one camera or two (core/StrainError.h).
     StrainExpectedError,
+    StrainFlattened,
 };
 
 // One channel the viewport offers, as its selector shows it.

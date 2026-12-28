@@ -804,14 +804,72 @@ private slots:
         QVERIFY(writeVolumeResult(dir.filePath("no/such/folder.vtu"), r, {}).contains(QStringLiteral("Could not write")));
     }
 
+    // A layer of strain 0.03 high across the specimen, and the same specimen stretched alike all over.
+    void a_layer_of_strain_the_fit_flattened_is_told_of_and_an_even_strain_is_not()
+    {
+        const std::array<int, 3> size{84, 80, 150};
+        const SimulatedMaterial material(5, 5, 9);
+        constexpr double kHigh = 0.03, kMiddle = 75;
+        for (double kHalf : {15.0, 9.0}) {
+        const auto gone = [&](double z) { return 0.4 + kHigh * kHalf * std::atan((z - kMiddle) / kHalf); };
+        const Volume before = scan(material, size, [](Place p) { return p; }, 30, 1);
+        const Volume layer = scan(material, size, [&](Place q) -> Place {
+            double z = q[2] - gone(q[2]);
+            for (int k = 0; k < 20; k++)
+                z = q[2] - gone(z);
+            return {q[0] + 0.3, q[1] - 0.2, z};
+        }, 30, 2);
+        const Volume even = scan(material, size, [&](Place q) -> Place { return {q[0] * 0.998, q[1] + 0.3, q[2] * 1.006 - 0.4}; }, 30, 3);
+        VolumeSettings s;
+        s.subsetRadius = 8;
+        s.step = 7;
+        s.strainRadius = 24;
+        s.strainMeasure = StrainMeasure::Cauchy;
+        const VolumeResult r = measureVolume(before, layer, s), flat = measureVolume(before, even, s);
+        int in = 0, saidIn = 0, away = 0, saidAway = 0;
+        double said = 0, truth = 0;
+        const auto whole = [&](const VolumePoint &p) { return p.strainFitted && p.x > 25 && p.x < 58 && p.y > 25 && p.y < 54; };
+        for (const VolumePoint &p : r.points) {
+            if (!whole(p))
+                continue;
+            const double from = p.z - kMiddle;
+            if (std::abs(from) < 4) {
+                in++;
+                if (p.strainFlattened > 0) {
+                    saidIn++;
+                    said += p.strainFlattened;
+                    truth += kHigh / (1 + from * from / (kHalf * kHalf)) - p.strain[2];
+                }
+            } else if (std::abs(from) > 41 && std::abs(from) < 52) {
+                away++;
+                saidAway += p.strainFlattened > 0;
+            }
+        }
+        int wrongly = 0;
+        for (const VolumePoint &p : flat.points)
+            wrongly += p.strainFlattened > 0;
+        const QByteArray told = QStringLiteral("said at %1 of %2, %3 of %4; at %5 of %6 away, least seen %7; alike all over at %8 of %9")
+            .arg(saidIn).arg(in).arg(said / saidIn).arg(truth / saidIn).arg(saidAway).arg(away).arg(r.leastFlatteningSeen).arg(wrongly).arg(flat.strainFitted).toUtf8();
+        qInfo() << kHalf << told.constData() << r.seconds << flat.seconds;
+        QVERIFY2(in > 10 && saidIn > 0.8 * in, told);
+        // ⚑ the narrower against the radius, the less of it is seen: 0.4 of what a layer of 9 voxels lost
+        QVERIFY2(said / truth > (kHalf > 10 ? 0.5 : 0.3) && said / truth < 1.2, told);
+        // the wider one still changes there
+        QVERIFY2(away > 10 && (kHalf > 10 || saidAway == 0), told);
+        QVERIFY2(flat.strainFitted > 500 && wrongly < 0.01 * flat.strainFitted, told);
+        QVERIFY2(volumeReport(r).contains("the fit flattened it"), qPrintable(volumeReport(r)));
+        QVERIFY2(volumeReport(flat).contains("No sign of strain that changes"), qPrintable(volumeReport(flat)));
+        }
+    }
+
     void every_map_says_what_it_shows()
     {
         VolumePoint p;
         p.solved = p.strainFitted = true;
-        p.u = 1; p.v = 2; p.w = -2; p.zncc = 0.9f; p.noise = 0.01f; p.error = 0.02f; p.strainError = 0.03f;
+        p.u = 1; p.v = 2; p.w = -2; p.zncc = 0.9f; p.noise = 0.01f; p.error = 0.02f; p.strainError = 0.03f; p.strainFlattened = 0.f;
         p.strain = {1, 2, 3, 4, 5, 6};
         VolumeResult r;
-        QCOMPARE(volumeChannels(r).size(), 15);
+        QCOMPARE(volumeChannels(r).size(), 16);
         for (const VolumeChannelInfo &c : volumeChannels(r))
             QVERIFY(!c.name.isEmpty() && !c.note.isEmpty() && std::isfinite(volumeValue(p, c.channel)));
         QCOMPARE(volumeValue(p, VolumeChannel::Movement), 3.0);
@@ -821,7 +879,7 @@ private slots:
         QCOMPARE(volumeValue(p, VolumeChannel::U, {4, 0, 0}), double(p.u) - 4.0);
         // colors centered on zero for the strains, and for nothing else
         for (const VolumeChannelInfo &c : volumeChannels(r))
-            QCOMPARE(c.diverging, c.name.contains(QStringLiteral("train")) && !c.name.contains(QStringLiteral("rror")));
+            QCOMPARE(c.diverging, c.name.contains(QStringLiteral("train")) && !c.name.contains(QStringLiteral("rror")) && !c.name.contains(QStringLiteral("lost")));
         r.settings.strain = false;
         QCOMPARE(volumeChannels(r).size(), 8);
         p.strainFitted = false;

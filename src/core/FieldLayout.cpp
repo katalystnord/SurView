@@ -44,6 +44,8 @@ float valueAt(const CorrelationPoint &point, FieldChannel channel)
         return point.expectedError >= 0.f ? point.expectedError : nothing;
     case FieldChannel::StrainExpectedError:
         return point.strainFitted && point.strainError >= 0.f ? point.strainError : nothing;
+    case FieldChannel::StrainFlattened:
+        return point.strainFitted && point.strainFlattened >= 0.f ? point.strainFlattened : nothing;
     case FieldChannel::MatchConditioning:
         return point.conditioningMeasured ? point.conditioning : nothing;
     case FieldChannel::ClippedShare:
@@ -144,6 +146,7 @@ QVector<FieldChannelInfo> offeredFieldChannels(bool twoCameras)
                                  FieldChannel::CameraMismatch,
                                  FieldChannel::ExpectedError,
                                  FieldChannel::StrainExpectedError,
+                                 FieldChannel::StrainFlattened,
                                  FieldChannel::NoiseFloor,
                                  FieldChannel::MatchConditioning,
                                  FieldChannel::ClippedShare,
@@ -189,6 +192,8 @@ QString fieldChannelName(FieldChannel channel)
         return QObject::tr("Expected error");
     case FieldChannel::StrainExpectedError:
         return QObject::tr("Expected error of strain");
+    case FieldChannel::StrainFlattened:
+        return QObject::tr("Strain lost in the fit");
     case FieldChannel::MatchConditioning:
         return QObject::tr("Match conditioning, beta");
     case FieldChannel::ClippedShare:
@@ -276,6 +281,7 @@ bool fieldChannelIsReliability(FieldChannel channel)
            || channel == FieldChannel::MovementNoiseFloor
            || channel == FieldChannel::MovementExpectedError
            || channel == FieldChannel::StrainExpectedError
+           || channel == FieldChannel::StrainFlattened
            || channel == FieldChannel::CameraMismatch;
 }
 
@@ -321,6 +327,13 @@ QString fieldChannelNote(FieldChannel channel)
             "fitted to. A wider strain radius lowers it. It does not see strain "
             "that changes within that radius, which the fit flattens. Larger is "
             "worse.");
+    case FieldChannel::StrainFlattened:
+        return QObject::tr(
+            "About how much of the strain the fit flattened away at least, of "
+            "the one of the three that lost most, because strain changes within "
+            "the strain radius. Zero where nothing stands out of the noise, "
+            "which is not a promise that nothing was lost. A smaller strain "
+            "radius loses less. Larger is worse.");
     case FieldChannel::MatchConditioning:
         return QObject::tr(
             "DIC's beta: how sharply the correlation cost rises around the "
@@ -384,7 +397,7 @@ QString fieldChannelNote(FieldChannel channel)
 
 bool fieldChannelNeedsStrain(FieldChannel channel)
 {
-    return fieldChannelIsStrain(channel) || channel == FieldChannel::StrainExpectedError;
+    return fieldChannelIsStrain(channel) || channel == FieldChannel::StrainExpectedError || channel == FieldChannel::StrainFlattened;
 }
 
 bool fieldChannelIsStrain(FieldChannel channel)

@@ -27,12 +27,15 @@ struct Surface
     double stretchX = 0.0, stretchY = 0.0;
     // Torn across at height 0, the part beyond it moved on by this, mm.
     double torn = 0.0;
+    // Stretched most at height 0, by `band`, and half that `kBandHalf` mm from it.
+    double band = 0.0;
+    static constexpr double kBandHalf = 4.3;
 
     // Where a place on the pattern is now.
     cv::Vec3d where(const cv::Point2d &on) const
     {
         const cv::Vec3d across(std::cos(tilt), 0, -std::sin(tilt)), out(std::sin(tilt), 0, std::cos(tilt));
-        const double s = on.x * (1 + stretchX), t = on.y * (1 + stretchY) + (on.y > 0 ? torn : 0);
+        const double s = on.x * (1 + stretchX), t = on.y * (1 + stretchY) + band * kBandHalf * std::atan(on.y / kBandHalf) + (on.y > 0 ? torn : 0);
         const cv::Vec3d up = middle + cv::Vec3d(0, t, 0);
         if (radius <= 0)
             return up + s * across;
@@ -65,7 +68,11 @@ struct Surface
         if (on.y > 0)
             on.y -= torn;
         on.x /= 1 + stretchX;
-        on.y /= 1 + stretchY;
+        double was = on.y / (1 + stretchY);
+        for (int k = 0; band != 0 && k < 8; k++)
+            was -= (was * (1 + stretchY) + band * kBandHalf * std::atan(was / kBandHalf) - on.y)
+                   / (1 + stretchY + band / (1 + was * was / (kBandHalf * kBandHalf)));
+        on.y = was;
         return true;
     }
 };

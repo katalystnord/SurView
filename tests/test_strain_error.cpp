@@ -10,6 +10,8 @@
 // ends as not a number and so as unknown.
 // Each side of a crack for itself, 2026-12-28: caught when the fit takes both sides (0.057 for
 // none). The engine's rule and the drawing's are held to each other pixel by pixel.
+// Flattening in scans, 2026-12-28: caught with a voxel's sides, the shear or the overlap of cubes forgotten, a
+// quadratic instead of a cubic, or too few points let through.
 #include "core/Correlation.h"
 #include "core/FieldLayout.h"
 #include "core/ReferenceUpdate.h"
@@ -137,6 +139,48 @@ private slots:
             points[5].varianceY = -1;
             QCOMPARE(strainBend(points, shared).lost, -1.0);
         }
+    }
+
+    // The same in a scan whose voxels are not cubes, for each of the six.
+    void it_is_told_for_each_of_the_six_strains_in_a_scan()
+    {
+        const int reach[3] = {3, 4, 3}, step = 8;
+        const double side[3] = {1.0, 0.8, 1.25};
+        const auto place = [&](int d, int k) { return step * side[d] * (k - reach[d]); };
+        for (int along = 0; along < 3; along++)         // of the movement
+            for (int by = 0; by < 3; by++) {            // what it changes with
+                std::vector<double> errors;
+                std::vector<std::array<double, 3>> moved;
+                double fourth = 0, second = 0;
+                for (int c = 0; c <= 2 * reach[2]; c++)
+                    for (int b = 0; b <= 2 * reach[1]; b++)
+                        for (int a = 0; a <= 2 * reach[0]; a++) {
+                            const double at[3] = {place(0, a), place(1, b), place(2, c)}, x = at[by];
+                            const bool used = std::hypot(at[0], at[1], at[2]) < 26;
+                            errors.push_back(used ? 0.001 * (1 + along) : -1.0);
+                            moved.push_back({7, 7, 7});
+                            if (!used)
+                                continue;
+                            moved.back() = {0, 0, 0};
+                            moved.back()[size_t(along)] = 3e-6 * x * x * x / side[along];
+                            fourth += x * x * x * x;
+                            second += x * x;
+                        }
+                const double plane = 3e-6 * fourth / second;
+                const StrainBend bend = volumeStrainBend(errors, moved, reach, step, side, 9);
+                QVERIFY2(std::abs(bend.lost - (along == by ? 1.0 : 0.5) * plane) < 1e-9,
+                         qPrintable(QString("%1 %2: %3 of %4").arg(along).arg(by).arg(bend.lost).arg(plane)));
+                QVERIFY(bend.sure > 1e-6);
+                // cubes with nothing in common are surer together than those that overlap
+                QVERIFY(volumeStrainBend(errors, moved, reach, step, side, 2).sure < 0.9 * bend.sure);
+                std::vector<double> few(errors.size(), -1.0);
+                for (size_t i = 0, kept = 0; i < errors.size(); i++)
+                    if (errors[i] >= 0 && kept++ % 5 == 0)
+                        few[i] = errors[i];
+                const auto left = std::count_if(few.begin(), few.end(), [](double e) { return e >= 0; });
+                QVERIFY(left > 20 && left < 40);
+                QCOMPARE(volumeStrainBend(few, moved, reach, step, side, 9).lost, -1.0);
+            }
     }
 
     // A band of strain 0.02 high and `kBand` px to half of it, against what a plane fitted to the exact movements

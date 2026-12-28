@@ -132,7 +132,10 @@ times. Turned by more than about ten degrees a subset gains less.
    away far from the hole at 0.005 px and above, but beside it was no better than 25 px from 0.005 px, and worse from 0.01.
    **Built instead: saying where the fit flattens the strain, 2026-12-28**, with one camera. On photographs of
    a band of strain 0.02 high it was said at 91 of 94 points in it (25 px) and all 84 (40 px), at none of 1570 away from it, and
-   at 1 of 3657 where strain is even. It states 0.6 to 0.7 of what was lost. Open: two cameras, scans, a map.
+   at 1 of 3657 where strain is even. It states 0.6 to 0.7 of what was lost.
+   With two cameras and in scans too, and as a map, since 2026-12-28: at 37 of 37 points in a band and 0 of 272 away
+   (two cameras), 0.7 of what was lost; at 16 of 16 in a layer and 0 of 48 away (scans), 0.4 of it where the layer was
+   narrow against the radius, 0.5 where not. Open: the average of several photographs of a visit.
 6. Movement between two scans told from single radiographs. Large.
 
 **What it cost:** changes upstream makes to its ICGN and IC-LM files can no longer be merged, only

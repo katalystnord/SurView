@@ -184,9 +184,9 @@ invisible unless deliberately surfaced, and that this codebase now handles:
 - ⚑ **A fit stays on its own side of a crack** (`core/SameGround.h`, 2026-12-28): only points connected
   over the region within the subregion's square. Subsets do the same (`ValidPixelMask2D`). ⚑ What is
   left out because the pattern changed divides nothing (`leaveOut()`).
-- **Where the fit flattened the strain is said, with one camera** (`strainBend()`, 2026-12-28): a cubic through
+- **Where the fit flattened the strain is said**, on a map and in the report, in photographs and scans (`strainBend()`, `volumeStrainBend()`): a cubic through
   the same points against the plane, counted where it is 3 of its own errors. ⚑ Not a quadratic: with points
-  all round its slope is the plane's. It states about 0.6 to 0.7 of what was lost, and what it could not have seen.
+  all round its slope is the plane's. It states about 0.6 to 0.7 of what was lost (0.4 to 0.5 in scans), and what it could not have seen.
 - **Points correlating below 0.9 are excluded from every fit** (the engine's own
   default). Stated in the panel and counted in the run report, because a sparse
   strain map over a dense displacement map otherwise reads as a fault.

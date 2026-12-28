@@ -165,17 +165,30 @@ StrainBend strainBend(const QVector<StrainSupport> &points, const SharedPattern 
     return found;
 }
 
+double leastSeen(const std::vector<StrainBend> &bends)
+{
+    std::vector<double> seen;
+    for (const StrainBend &bend : bends)
+        if (bend.lost >= 0)
+            seen.push_back(kBendStandsOut * bend.sure);
+    std::nth_element(seen.begin(), seen.begin() + std::ptrdiff_t(seen.size() / 2), seen.end());
+    return seen.empty() ? 0.0 : seen[seen.size() / 2];
+}
+
 Flattening flattening(const CorrelationResult &result)
 {
-    Flattening all;
     std::vector<double> lost;
-    for (const CorrelationPoint &p : result.points) {
-        if (!p.strainFitted || !(p.strainFlattened >= 0.f))
-            continue;
-        all.looked++;
-        if (p.strainFlattened > 0.f)
+    for (const CorrelationPoint &p : result.points)
+        if (p.strainFitted && p.strainFlattened >= 0.f)
             lost.push_back(double(p.strainFlattened));
-    }
+    return flattening(std::move(lost));
+}
+
+Flattening flattening(std::vector<double> lost)
+{
+    Flattening all;
+    all.looked = int(lost.size());
+    std::erase(lost, 0.0);
     all.points = int(lost.size());
     if (!lost.empty()) {
         std::sort(lost.begin(), lost.end());
@@ -185,17 +198,18 @@ Flattening flattening(const CorrelationResult &result)
     return all;
 }
 
-QString flatteningReport(const CorrelationResult &result)
+QString flatteningReport(const CorrelationResult &result) { return flatteningReport(flattening(result), result.leastFlatteningSeen); }
+
+QString flatteningReport(const Flattening &found, double leastSeen)
 {
-    const Flattening found = flattening(result);
     if (found.looked == 0)
         return {};
-    const QString unseen = QObject::tr("Less than about %1 cannot be told from noise here.").arg(result.leastFlatteningSeen, 0, 'g', 2);
+    const QString unseen = QObject::tr("Less than about %1 cannot be told from noise here.").arg(leastSeen, 0, 'g', 2);
     // One in three thousand was noise after all; ten times that, or a small hole in a large field is not told of.
     if (found.points <= 0.003 * found.looked)
-        return QObject::tr("No sign of strain that changes within the subregion and was flattened by the fit.") + QLatin1Char(' ') + unseen;
-    return QObject::tr("At %1 of the %2 strains looked at, strain changes within the subregion and the fit flattened it: by "
-                       "about %3 or more at the middle one of them. A smaller subregion loses less, and has more noise.")
+        return QObject::tr("No sign of strain that changes within the radius of the fit and was flattened by it.") + QLatin1Char(' ') + unseen;
+    return QObject::tr("At %1 of the %2 strains looked at, strain changes within the radius of the fit and the fit flattened it: by "
+                       "about %3 or more at the middle one of them. A smaller radius loses less, and has more noise.")
                .arg(found.points).arg(found.looked).arg(found.middle, 0, 'g', 2) + QLatin1Char(' ') + unseen;
 }
 
@@ -215,7 +229,7 @@ void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrd
             at[size_t(p.gridIndex)] = i;
     }
     CorrelationPoint *points = result.points.data();
-    std::vector<double> seen(size_t(result.points.size()), -1.0);
+    std::vector<StrainBend> bends(size_t(result.points.size()));
 #pragma omp parallel for schedule(dynamic, 64)
     for (int i = 0; i < int(result.points.size()); i++) {
         CorrelationPoint &p = points[i];
@@ -245,16 +259,41 @@ void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrd
             }
         }
         p.strainError = float(strainError(used, shared));
-        const StrainBend bend = strainBend(used, shared);
-        if (bend.lost < 0)
-            continue;
-        seen[size_t(i)] = kBendStandsOut * bend.sure;
-        p.strainFlattened = bend.lost > kBendStandsOut * bend.sure ? float(bend.lost) : 0.f;
+        bends[size_t(i)] = strainBend(used, shared);
+        p.strainFlattened = flattened(bends[size_t(i)]);
     }
-    seen.erase(std::remove_if(seen.begin(), seen.end(), [](double one) { return one < 0; }), seen.end());
-    std::nth_element(seen.begin(), seen.begin() + std::ptrdiff_t(seen.size() / 2), seen.end());
-    result.leastFlatteningSeen = seen.empty() ? 0.0 : seen[seen.size() / 2];
+    result.leastFlatteningSeen = leastSeen(bends);
 }
+
+namespace {
+
+// The variance of a sum of errors in a box of points, each as `by` counts it: how alike two cubes'
+// errors are is the share they have in common, one side at a time.
+double variance(const std::vector<double> &by, const int (&n)[3], int step, int subsetRadius)
+{
+    const double width = 2.0 * subsetRadius + 1.0;
+    std::vector<double> spread = by, next;
+    size_t apart = 1;
+    for (int e = 0; e < 3; e++) {
+        next.assign(spread.size(), 0.0);
+        for (size_t i = 0; i < spread.size(); i++) {
+            const int here = int(i / apart) % n[e];
+            for (int k = 0; k < n[e]; k++) {
+                const double share = 1.0 - std::abs(k - here) * step / width;
+                if (share > 0)
+                    next[i] += share * spread[i + size_t(k) * apart - size_t(here) * apart];
+            }
+        }
+        spread.swap(next);
+        apart *= size_t(n[e]);
+    }
+    double sum = 0;
+    for (size_t i = 0; i < by.size(); i++)
+        sum += by[i] * spread[i];
+    return sum;
+}
+
+} // namespace
 
 double volumeStrainError(const std::vector<double> &errors, const int (&reach)[3], int step, const double (&side)[3],
                          int subsetRadius)
@@ -278,31 +317,12 @@ double volumeStrainError(const std::vector<double> &errors, const int (&reach)[3
         return -1.0;
     const Eigen::Matrix4d slopes = solved.solve(Eigen::Matrix4d::Identity());
 
-    const double width = 2.0 * subsetRadius + 1.0;
     double slope[3];        // variance of the slope along each, of movements counted in the side along x
-    std::vector<double> by(errors.size()), spread, next;
+    std::vector<double> by(errors.size());
     for (int d = 0; d < 3; d++) {
         std::fill(by.begin(), by.end(), 0.0);
         each([&](size_t i, const Eigen::Vector4d &row) { by[i] = slopes.row(d + 1).dot(row) * errors[i]; });
-        // How alike two cubes' errors are is the share they have in common, one side at a time.
-        spread = by;
-        size_t apart = 1;
-        for (int e = 0; e < 3; e++) {
-            next.assign(spread.size(), 0.0);
-            for (size_t i = 0; i < spread.size(); i++) {
-                const int here = int(i / apart) % n[e];
-                for (int k = 0; k < n[e]; k++) {
-                    const double share = 1.0 - std::abs(k - here) * step / width;
-                    if (share > 0)
-                        next[i] += share * spread[i + size_t(k) * apart - size_t(here) * apart];
-                }
-            }
-            spread.swap(next);
-            apart *= size_t(n[e]);
-        }
-        slope[d] = 0;
-        for (size_t i = 0; i < by.size(); i++)
-            slope[d] += by[i] * spread[i];
+        slope[d] = variance(by, n, step, subsetRadius);
     }
     // A movement along y or z is that many voxels of another side.
     double most = 0;
@@ -312,4 +332,67 @@ double volumeStrainError(const std::vector<double> &errors, const int (&reach)[3
                          0.25 * (slope[d] * side[e] * side[e] + slope[e] * side[d] * side[d])});
     }
     return std::isfinite(most) ? std::sqrt(most) : -1.0;
+}
+
+StrainBend volumeStrainBend(const std::vector<double> &errors, const std::vector<std::array<double, 3>> &moved, const int (&reach)[3],
+                            int step, const double (&side)[3], int subsetRadius)
+{
+    const int n[3] = {2 * reach[0] + 1, 2 * reach[1] + 1, 2 * reach[2] + 1};
+    constexpr int kTerms = 20;
+    if (errors.size() != size_t(n[0]) * size_t(n[1]) * size_t(n[2]) || moved.size() != errors.size() || step <= 0)
+        return {};
+    std::vector<size_t> used;
+    for (size_t i = 0; i < errors.size(); i++)
+        if (errors[i] >= 0)
+            used.push_back(i);
+    if (used.size() < size_t(2 * kTerms))
+        return {};
+    const double far = step * std::max({side[0] * reach[0], side[1] * reach[1], side[2] * reach[2]});
+    Eigen::MatrixXd cubic(Eigen::Index(used.size()), kTerms);
+    for (size_t k = 0; k < used.size(); k++) {
+        const int a = int(used[k]) % n[0], b = int(used[k]) / n[0] % n[1], c = int(used[k]) / n[0] / n[1];
+        const double x = step * side[0] * (a - reach[0]) / far, y = step * side[1] * (b - reach[1]) / far,
+                     z = step * side[2] * (c - reach[2]) / far;
+        cubic.row(Eigen::Index(k)) << 1, x, y, z, x * x, y * y, z * z, x * y, y * z, z * x, x * x * x, y * y * y, z * z * z, x * x * y,
+            x * x * z, y * y * x, y * y * z, z * z * x, z * z * y, x * y * z;
+    }
+    const auto slopes = [&](int terms, bool &enough) -> Eigen::MatrixXd {
+        const Eigen::MatrixXd some = cubic.leftCols(terms);
+        const Eigen::LDLT<Eigen::MatrixXd> solved(some.transpose() * some);
+        enough = solved.info() == Eigen::Success && solved.vectorD().minCoeff() > 1e-6 * double(used.size());
+        return solved.solve(some.transpose()).middleRows(1, 3) / far;
+    };
+    bool plane = false, curved = false;
+    const Eigen::MatrixXd straight = slopes(4, plane), by = slopes(kTerms, curved) - straight;
+    if (!plane || !curved)
+        return {};
+    // Of the slope along each: its variance, for movements counted in the side along x, and
+    // what it makes of the movement along each.
+    double sure[3], lost[3][3] = {};
+    std::vector<double> box(errors.size());
+    for (int d = 0; d < 3; d++) {
+        std::fill(box.begin(), box.end(), 0.0);
+        for (size_t k = 0; k < used.size(); k++) {
+            const double weight = by(d, Eigen::Index(k));
+            box[used[k]] = weight * errors[used[k]];
+            for (int e = 0; e < 3; e++)
+                lost[d][e] += weight * moved[used[k]][size_t(e)] * side[e];
+        }
+        sure[d] = variance(box, n, step, subsetRadius);
+    }
+    StrainBend found;
+    double clearest = -1;
+    const auto one = [&](double what, double spread) {
+        const double off = std::sqrt(std::max(0.0, spread)) + 1e-7;    // the rounding of movements kept as floats
+        if (std::isfinite(what) && std::abs(what) / off > clearest) {
+            clearest = std::abs(what) / off;
+            found = {std::abs(what), off};
+        }
+    };
+    for (int d = 0; d < 3; d++) {
+        const int e = (d + 1) % 3;
+        one(lost[d][d], sure[d] * side[d] * side[d]);
+        one(0.5 * (lost[d][e] + lost[e][d]), 0.25 * (sure[d] * side[e] * side[e] + sure[e] * side[d] * side[d]));
+    }
+    return found;
 }

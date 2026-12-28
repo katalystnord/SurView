@@ -1437,11 +1437,13 @@ part3_body = """
   <p>
     <strong>A peak the fit flattened</strong> is not in that error. Where strain changes within
     the strain radius, as beside a hole, the fit averages over the peak and reports less than there was.
-    With one camera SurView looks for this, by fitting a curved surface to the same points. The
+    SurView looks for this, in photographs and in scans, by fitting a curved surface to the same points. The
     report says at how many points the two differ by more than noise, by about how much, and how
-    small a loss it could not have seen. The Point panel says it for the point you
+    small a loss it could not have seen. The map <strong>Strain lost in the fit</strong> shows where, and the
+    Point panel says it for the point you
     pick. In our simulated photographs it named nearly every point of a narrow band of strain, and
-    stated 0.6 to 0.7 of what was lost: take it as a lower limit. The remedy is a smaller
+    stated 0.6 to 0.7 of what was lost; in simulated scans 0.4 to 0.5, and less the narrower the layer.
+    Take it as a lower limit. An average of several photographs of a visit is not looked at. The remedy is a smaller
     strain radius, at the price of more noise.
   </p>
 

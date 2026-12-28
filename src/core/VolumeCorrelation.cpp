@@ -188,6 +188,7 @@ static void stateStrainErrors(VolumeResult &result)
         reach[d] = std::min(int(radius / (grid.step * side[d])), grid.count[d] - 1);
     const VolumePoint *all = result.points.constData();
     VolumePoint *points = result.points.data();
+    std::vector<StrainBend> bends(size_t(result.points.size()));
 #pragma omp parallel for schedule(dynamic, 64)
     for (qint64 i = 0; i < qint64(result.points.size()); i++) {
         if (!points[i].strainFitted)
@@ -195,11 +196,13 @@ static void stateStrainErrors(VolumeResult &result)
         const int at[3] = {int(i % grid.count[0]), int(i / grid.count[0] % grid.count[1]),
                            int(i / grid.count[0] / grid.count[1])};
         std::vector<double> errors;
+        std::vector<std::array<double, 3>> moved;
         bool known = true;
         for (int c = -reach[2]; c <= reach[2]; c++) {
             for (int b = -reach[1]; b <= reach[1]; b++) {
                 for (int a = -reach[0]; a <= reach[0]; a++) {
                     errors.push_back(-1.0);
+                    moved.push_back({});
                     const int x = at[0] + a, y = at[1] + b, z = at[2] + c;
                     if (x < 0 || y < 0 || z < 0 || x >= grid.count[0] || y >= grid.count[1] || z >= grid.count[2])
                         continue;
@@ -210,13 +213,18 @@ static void stateStrainErrors(VolumeResult &result)
                     if (!near.solved)
                         continue;
                     errors.back() = double(near.error);
+                    moved.back() = {double(near.u), double(near.v), double(near.w)};
                     known = known && near.error >= 0;
                 }
             }
         }
-        if (known)
-            points[i].strainError = float(volumeStrainError(errors, reach, grid.step, side, result.settings.subsetRadius));
+        if (!known)
+            continue;
+        points[i].strainError = float(volumeStrainError(errors, reach, grid.step, side, result.settings.subsetRadius));
+        bends[size_t(i)] = volumeStrainBend(errors, moved, reach, grid.step, side, result.settings.subsetRadius);
+        points[i].strainFlattened = flattened(bends[size_t(i)]);
     }
+    result.leastFlatteningSeen = leastSeen(bends);
 }
 
 void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResult &found, const std::vector<int> &steps,
@@ -503,6 +511,13 @@ QString volumeReport(const VolumeResult &result)
         const float off = half(&VolumePoint::strainError);
         if (off >= 0)
             said << QObject::tr("Half of those have an expected error of strain under %1.").arg(off, 0, 'g', 2);
+        std::vector<double> lost;
+        for (const VolumePoint &point : result.points)
+            if (point.strainFitted && point.strainFlattened >= 0)
+                lost.push_back(double(point.strainFlattened));
+        const QString flat = flatteningReport(flattening(std::move(lost)), result.leastFlatteningSeen);
+        if (!flat.isEmpty())
+            said << flat;
         if (!result.reference.cubes()) {
             said << QObject::tr("The voxels are not cubes, so that radius and the movement whichever way are counted in "
                                 "the voxel's side along x.");
@@ -553,6 +568,10 @@ QVector<VolumeChannelInfo> volumeChannels(const VolumeResult &result)
                     QObject::tr("How far off the least certain part of the strain may be, from the expected error of the movements "
                                 "it was fitted to. Strain that changes within the radius is flattened by the fit, and that is "
                                 "not in it.")});
+        all.append({VolumeChannel::StrainFlattened, QObject::tr("Strain lost in the fit"), QString(),
+                    QObject::tr("About how much the fit flattened away at least, of the part of the strain that lost most, because "
+                                "strain changes within the radius. Zero where nothing stands out of the noise. A smaller strain "
+                                "radius loses less.")});
     }
     all.append({VolumeChannel::Recovered, QObject::tr("Measured on a second try"), QString(),
                 QObject::tr("1 where the first try failed and a start from the neighbors succeeded."), false, true});
@@ -580,6 +599,7 @@ double volumeValue(const VolumePoint &p, VolumeChannel channel, const std::array
     case VolumeChannel::Noise: return p.noise >= 0 ? double(p.noise) : none;
     case VolumeChannel::Error: return p.error >= 0 ? double(p.error) : none;
     case VolumeChannel::StrainError: return p.strainFitted && p.strainError >= 0 ? double(p.strainError) : none;
+    case VolumeChannel::StrainFlattened: return p.strainFitted && p.strainFlattened >= 0 ? double(p.strainFlattened) : none;
     case VolumeChannel::Steps: return p.steps;
     case VolumeChannel::Recovered: return p.recovered ? 1.0 : 0.0;
     default: break;

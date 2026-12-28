@@ -313,7 +313,7 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
                                       fieldChannelNote(FieldChannel::StrainExpectedError), false});
             }
             if (point.strainFlattened > 0.f) {
-                readout.lines.append({QObject::tr("Strain lost in the fit"),
+                readout.lines.append({fieldChannelName(FieldChannel::StrainFlattened),
                                       QObject::tr("about %1 or more").arg(measured(double(point.strainFlattened))),
                                       QObject::tr("Strain changes within the subregion here, and the fit flattens "
                                                   "it. A smaller subregion loses less."), true});

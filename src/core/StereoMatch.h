@@ -109,6 +109,7 @@ struct StereoMovement
     double ownErrors[6] = {SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone,
                            SpacePoint::kNone, SpacePoint::kNone, SpacePoint::kNone};
     float strainError = -1.f;   // core/StrainError.h; -1 if unknown
+    float strainFlattened = -1.f;   // the same; 0 for nothing told from noise, -1 for not looked for
     float conditioning = -1.f;  // the worse of the two matches' beta; -1 if unusable
     float validShare = 1.f;     // of the subset, in the camera that had less of it
     float changedShare = 0.f;   // left out there because the pattern changed
@@ -133,6 +134,7 @@ struct StereoFrame
     QVector<StereoMovement> points;     // in the order of the points asked for
     int measured = 0;
     int strained = 0;
+    double leastFlatteningSeen = 0.0;       // at the middle point
     int rounds = 0;
     double mismatch = SpacePoint::kNone;    // px, the middle one, as in StereoMatching
     double changedPattern = 0.0;            // share of the pattern that changed, in the camera that saw more

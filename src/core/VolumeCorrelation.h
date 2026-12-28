@@ -84,6 +84,7 @@ struct VolumePoint
     float without = 0;          // of that, left out because the material changed
     bool strainFitted = false;
     std::array<float, 6> strain{};  // xx yy zz xy yz zx, shear as tensor components
+    float strainFlattened = -1; // what the fit lost of it (strainBend()); 0 for none told from noise, -1 where it cannot be
     float strainError = -1;     // of the least known of them (core/StrainError.h); -1 where there is none
 };
 
@@ -139,6 +140,7 @@ struct VolumeResult
     // Where most of the specimen was found only by trying turns (TurnSearch.h), how far
     // it is turned on average. 0 where that was not needed, or found nothing.
     double turnDegrees = 0;
+    double leastFlatteningSeen = 0;     // at the middle point
     double seconds = 0;
     bool inBlocks = false;      // for want of memory; the answer is the same
 
@@ -164,7 +166,7 @@ double volumeNoise(const Volume &reference, int x, int y, int z, int radius, dou
 // The run in a few sentences.
 QString volumeReport(const VolumeResult &result);
 
-enum class VolumeChannel { Movement, U, V, W, Exx, Eyy, Ezz, Exy, Eyz, Ezx, Correlation, Noise, Error, StrainError, Recovered, Steps };
+enum class VolumeChannel { Movement, U, V, W, Exx, Eyy, Ezz, Exy, Eyz, Ezx, Correlation, Noise, Error, StrainError, Recovered, Steps, StrainFlattened };
 struct VolumeChannelInfo
 {
     VolumeChannel channel;

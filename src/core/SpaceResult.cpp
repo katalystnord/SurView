@@ -66,6 +66,7 @@ CorrelationResult spaceResult(const CorrelationResult &base, const PoiGrid &grid
     result.twoCameras.cameras = seen.cameras;
     result.twoCameras.camerasAlong = seen.camerasAlong;
     result.twoCameras.camerasOut = seen.camerasOut;
+    result.leastFlatteningSeen = seen.leastFlatteningSeen;
     result.changedPattern = seen.changedPattern;
     result.changedPoints = seen.changedPoints;
     result.changedTooMuch = seen.changedTooMuch;
@@ -131,6 +132,7 @@ CorrelationResult spaceResult(const CorrelationResult &base, const PoiGrid &grid
             point.exy = float(now.exy);
             point.strainReach = float(now.strainReach);
             point.strainError = now.strainError;
+            point.strainFlattened = now.strainFlattened;
             result.strainFitted++;
         }
         space.measured = true;

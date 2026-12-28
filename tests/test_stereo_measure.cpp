@@ -16,6 +16,9 @@
 // A worn point asked again before it is given up, 2026-12-28: red before it was. Caught as well: such a point
 // asked itself, or by a neighbor given up too, or by none; its answer taken anywhere or at any correlation;
 // those that never settled forgotten; one found late without a place.
+// Strain the fit flattened, 2026-12-28: caught when the movement is not laid in the fit's plane, or the least
+// that can be seen is not said. NOT caught: asked about the middle of the points instead of the point, which
+// at an edge comes to nearly the same.
 // Not caught: the first guess in the right photograph without the left one's
 // stretch, which the solver makes good; and either guard that keeps unmeasured
 // points out of the strain, because their movement is not-a-number already.
@@ -358,6 +361,94 @@ private slots:
             QVERIFY2(!patch || (inside == 0 && n > frame.points.size() * 9 / 10), said);
             QVERIFY2(times < 3 && worst < 0.1 && rms[0] < 0.006 && rms[1] < 0.006 && rms[2] < 0.02, said);
         }
+    }
+
+    // A narrow band of strain 0.02 high across the plate, beside places where it is even.
+    void where_strain_changes_within_the_radius_it_says_what_the_fit_lost()
+    {
+        Surface after = kFlat;
+        after.middle += cv::Vec3d(0.4, -0.3, 0.6);
+        after.stretchY = 0.003;
+        after.band = 0.02;
+        const Pair a = take("flat", kFlat), b = take("band", after);
+        QVector<QPoint> points;
+        for (int y = 140; y <= 500; y += 8)
+            for (int x = 200; x <= 600; x += 8)
+                points.append({x, y});
+        StereoMatchSettings settings = wide(StrainMeasure::Cauchy);
+        settings.strainRadius = 40;
+        StereoMeasurer measurer(m_rig.c, points, settings);
+        QVERIFY(measurer.setReference(a.left, a.right).problem.isEmpty());
+        const StereoFrame frame = measurer.measure(b.left, b.right);
+        QVERIFY2(frame.problem.isEmpty(), qPrintable(frame.problem));
+        int inBand = 0, saidThere = 0, away = 0, saidAway = 0;
+        double said = 0, truth = 0;
+        for (int i = 0; i < frame.points.size(); i++) {
+            const StereoMovement &p = frame.points.at(i);
+            cv::Vec3d from, to;
+            const QPoint at = points.at(i);
+            if (!p.hasStrain() || at.x() < 250 || at.x() > 550 || at.y() < 190 || at.y() > 450 || !m_rig.moved(at, kFlat, after, from, to))
+                continue;
+            const double height = from[1];
+            if (std::fabs(height) < 0.8) {
+                inBand++;
+                if (p.strainFlattened > 0) {
+                    saidThere++;
+                    said += p.strainFlattened;
+                    const bool upright = std::fabs(measurer.axes().x[1]) > 0.7;
+                    truth += 0.003 + 0.02 / (1 + std::pow(height / Surface::kBandHalf, 2)) - (upright ? p.exx : p.eyy);
+                }
+            } else if (std::fabs(height) > 17) {
+                away++;
+                saidAway += p.strainFlattened > 0;
+            }
+        }
+        const QByteArray told = QStringLiteral("said at %1 of %2 in the band, %3 of %4; at %5 of %6 away; least seen %7")
+            .arg(saidThere).arg(inBand).arg(said / saidThere).arg(truth / saidThere).arg(saidAway).arg(away).arg(frame.leastFlatteningSeen).toUtf8();
+        qInfo() << told.constData();
+        QVERIFY2(inBand > 30 && saidThere > 0.8 * inBand, told);
+        QVERIFY2(said / truth > 0.5 && said / truth < 1.2, told);
+        QVERIFY2(away > 100 && saidAway < 0.03 * away && frame.leastFlatteningSeen > 1e-5, told);
+        // At the edge of what is measured the fit leans to one side, and it is asked about the point all the same.
+        QVector<QPoint> half;
+        std::copy_if(points.begin(), points.end(), std::back_inserter(half), [](QPoint p) { return p.y() <= 324; });
+        StereoMeasurer upper(m_rig.c, half, settings);
+        QVERIFY(upper.setReference(a.left, a.right).problem.isEmpty());
+        const StereoFrame edge = upper.measure(b.left, b.right);
+        double saidEdge = 0, truthEdge = 0;
+        int atEdge = 0;
+        for (int i = 0; i < edge.points.size(); i++) {
+            const StereoMovement &p = edge.points.at(i);
+            cv::Vec3d from, to;
+            if (half.at(i).y() < 316 || half.at(i).x() < 250 || half.at(i).x() > 550 || !(p.strainFlattened > 0) || !m_rig.moved(half.at(i), kFlat, after, from, to))
+                continue;
+            const bool upright = std::fabs(upper.axes().x[1]) > 0.7;
+            saidEdge += p.strainFlattened;
+            truthEdge += 0.003 + 0.02 / (1 + std::pow(from[1] / Surface::kBandHalf, 2)) - (upright ? p.exx : p.eyy);
+            atEdge++;
+        }
+        qInfo("at the edge: %d, %.5f of %.5f", atEdge, saidEdge / atEdge, truthEdge / atEdge);
+        QVERIFY(atEdge > 20 && saidEdge / truthEdge > 0.6 && saidEdge / truthEdge < 1.4);
+        // a plate stretched alike all over has lost nothing
+        Surface even = kFlat;
+        even.stretchY = 0.004;
+        const Pair c = take("even", even);
+        const StereoFrame none = measurer.measure(c.left, c.right);
+        const int false_ = int(std::count_if(none.points.begin(), none.points.end(), [](const StereoMovement &p) { return p.strainFlattened > 0; }));
+        qInfo("alike all over: %d of %d", false_, none.strained);
+        QVERIFY(none.strained > 1000 && false_ < 0.01 * none.strained);
+        // and neither has a round one that only turned
+        Surface turned = kRound;
+        turned.tilt += 0.05;
+        turned.middle += cv::Vec3d(1, 0.5, -2);
+        const Pair d = take("round", kRound), e = take("roundTurned", turned);
+        settings.strainMeasure = StrainMeasure::GreenLagrange;
+        StereoMeasurer other(m_rig.c, points, settings);
+        QVERIFY(other.setReference(d.left, d.right).problem.isEmpty());
+        const StereoFrame still = other.measure(e.left, e.right);
+        const int round = int(std::count_if(still.points.begin(), still.points.end(), [](const StereoMovement &p) { return p.strainFlattened > 0; }));
+        qInfo("round and turned: %d of %d", round, still.strained);
+        QVERIFY(still.strained > 1000 && round < 0.01 * still.strained);
     }
 
     void each_side_of_a_crack_has_its_own_strain()

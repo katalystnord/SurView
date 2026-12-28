@@ -4,6 +4,7 @@
 #include <QString>
 #include <QVector>
 
+#include <array>
 #include <vector>
 
 struct CorrelationResult;
@@ -57,6 +58,13 @@ StrainBend strainBend(const QVector<StrainSupport> &points, const SharedPattern 
 
 // A difference this many of its own standard deviations wide is not noise.
 inline constexpr double kBendStandsOut = 3.0;
+// What to say at a point: what it lost, 0 where that is not told from noise, -1 where it cannot be.
+inline float flattened(const StrainBend &bend)
+{
+    return bend.lost < 0 ? -1.f : bend.lost > kBendStandsOut * bend.sure ? float(bend.lost) : 0.f;
+}
+// The least that could have been told, at the middle one of the points looked at; 0 for none.
+double leastSeen(const std::vector<StrainBend> &bends);
 
 // Over a whole field, for the report.
 struct Flattening
@@ -65,8 +73,11 @@ struct Flattening
     double middle = 0, most = 0;    // of those: the median, and the 95th percentile
 };
 Flattening flattening(const CorrelationResult &result);
-// The report's sentence, empty where it was not looked for.
+// Of what each strain looked at lost.
+Flattening flattening(std::vector<double> lost);
+// The report's sentence, empty where it was not looked for. `leastSeen` as above.
 QString flatteningReport(const CorrelationResult &result);
+QString flatteningReport(const Flattening &found, double leastSeen);
 
 // Gives every fitted strain of a finished field its error, and what it lost. The field is the one reported:
 // each point where it started, with its whole movement and that movement's error.
@@ -78,3 +89,6 @@ void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrd
 // against the one along x, which places and movements are counted in.
 double volumeStrainError(const std::vector<double> &errors, const int (&reach)[3], int step, const double (&side)[3],
                          int subsetRadius);
+// And strainBend() there: `moved` is each point's movement along x, y and z, voxels, in the same box.
+StrainBend volumeStrainBend(const std::vector<double> &errors, const std::vector<std::array<double, 3>> &moved, const int (&reach)[3],
+                            int step, const double (&side)[3], int subsetRadius);
