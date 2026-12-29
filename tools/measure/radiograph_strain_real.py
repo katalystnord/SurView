@@ -7,11 +7,14 @@ radiograph_strain.py.
     radiograph_strain_real.py prepare SPECIMEN_1_FOLDER WORK_FOLDER
     radiograph_strain_real.py measure WORK_FOLDER 10,29         two of the 41 radiographs kept
     radiograph_strain_real.py nothing WORK_FOLDER 10,29         the loaded scan against its own: 0 is right
+    radiograph_strain_real.py known SPECIMEN_1_FOLDER WORK_FOLDER 0.0005,0      then measure WORK_FOLDER/known 0,1 or 2,3 or 4,5
 
 `prepare` cuts the bar out of both scans, takes 41 radiographs of the loaded one, and finds where
 the scanner's axis stood by laying the first scan's shadows on its own radiographs. `measure`
 sees nothing of the loaded scan but the two radiographs, as at a visit where no scan is made.
-Needs numpy, scipy, tifffile, olefile, 8 GB and about two minutes for each.
+`known` shortens the first scan by a strain, so that its own radiographs show it stretched by as
+much; the second number takes other radiographs, so many pictures on.
+Needs numpy, scipy, tifffile, olefile, 8 GB and about three minutes for each.
 """
 import pathlib, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -33,21 +36,13 @@ def sharp(a, s):
 
 
 def prepare(folder, work):
-    import olefile, tifffile
+    import tifffile
     scans = []
     for k, name in enumerate(("0_strain/p1_a_0_strain", "10_strain/p1_a_10_strain")):
         scans.append(tifffile.imread(folder / f"XCT_data/{name}_recon_Export.tiff")[:, 350:670, 340:600])
         np.save(work / f"scan{k}.npy", scans[-1])
 
-    def taken(name, many):
-        raw = olefile.OleFileIO(folder / f"XCT_data/raw_data/P1_A_{name}/p1_a_{name}/p1_a_{name}.txrm")
-        get = lambda name, kind="<f4": np.frombuffer(raw.openstream(name).read(), kind)
-        flat = get("ReferenceData/Image").reshape(1009, 1009)
-        keep = np.linspace(0, get("ImageInfo/NoOfImages", "<i4")[0] - 1, many).astype(int)
-        pictures = np.float32([-np.log(get(f"ImageData{i // 100 + 1}/Image{i + 1}", "<u2").reshape(1009, 1009) / flat) for i in keep])
-        return pictures, np.radians(-get("ImageInfo/Angles")[keep]), get("Alignment/X-Shifts")[keep], get("Alignment/Y-Shifts")[keep]
-
-    pictures, turn, across, along = taken("0N", 21)
+    pictures, turn, across, along = taken(folder, "0N", 21)
     v, rows = np.clip(scans[0].astype(np.float32) - 7000, 0, None), np.arange(300, 700, 2.)
 
     def off(i):
@@ -60,8 +55,38 @@ def prepare(folder, work):
     up = float((found[:, 0] + along).mean())
     print("the axis: %.2f px across the detector, %.2f and %.2f in the scan; left over %.2f px across, %.2f along"
           % (*axis, (y - m @ axis).std(), (found[:, 0] + along).std()))
-    pictures, turn, across, along = taken("194N", 41)
+    pictures, turn, across, along = taken(folder, "194N", 41)
     np.savez(work / "radiographs.npz", pictures=pictures, turn=turn, across=across, along=along, axis=axis, up=up)
+
+
+def taken(folder, name, which):
+    """So many radiographs spread over a scan, or those nearest the angles given: a list, and how many to go on."""
+    import olefile
+    raw = olefile.OleFileIO(folder / f"XCT_data/raw_data/P1_A_{name}/p1_a_{name}/p1_a_{name}.txrm")
+    get = lambda name, kind="<f4": np.frombuffer(raw.openstream(name).read(), kind)
+    flat, angles = get("ReferenceData/Image").reshape(1009, 1009), get("ImageInfo/Angles")
+    if isinstance(which, int):
+        keep = np.linspace(0, len(angles) - 1, which).astype(int)
+    else:
+        keep = [int(np.argmin(abs(angles - a))) + which[1] for a in which[0]]
+    pictures = np.float32([-np.log(get(f"ImageData{i // 100 + 1}/Image{i + 1}", "<u2").reshape(1009, 1009) / flat) for i in keep])
+    return pictures, np.radians(-angles[keep]), get("Alignment/X-Shifts")[keep], get("Alignment/Y-Shifts")[keep]
+
+
+def known(folder, work, strain, on):
+    to, d, v = work / "known", np.load(work / "radiographs.npz"), np.load(work / "scan0.npy").astype(np.float32)
+    to.mkdir(exist_ok=True)
+    if strain:
+        out = np.empty_like(v)
+        for z in range(len(v)):
+            s = 496 + (z - 496) * (1 + strain)
+            k, f = int(s // 1), s % 1
+            c = (-f * (1 - f) ** 2 / 2, (2 - 5 * f * f + 3 * f ** 3) / 2, f * (1 + 4 * f - 3 * f * f) / 2, -f * f * (1 - f) / 2)
+            out[z] = sum(q * v[min(max(k + j - 1, 0), len(v) - 1)] for j, q in enumerate(c))
+        v = np.clip(out, 0, 65535).round()
+    np.save(to / "scan0.npy", v.astype(np.uint16))
+    pictures, turn, across, along = taken(folder, "0N", ((-48, 44, -80, 12, -15, 77), on))
+    np.savez(to / "radiographs.npz", pictures=pictures, turn=turn, across=across, along=along, axis=d["axis"], up=d["up"])
 
 
 def shift(a, b):
@@ -154,8 +179,12 @@ def measure(work, pair, against):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] not in ("prepare", "measure", "nothing"):
+    if len(sys.argv) != 5 - (sys.argv[1:2] != ["known"]) or sys.argv[1] not in ("prepare", "measure", "nothing", "known"):
         sys.exit(__doc__)
+    if sys.argv[1] == "known":
+        strain, on = sys.argv[4].split(",")
+        known(pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]), float(strain), int(on))
+        sys.exit()
     if sys.argv[1] == "prepare":
         work = pathlib.Path(sys.argv[3])
         work.mkdir(parents=True, exist_ok=True)

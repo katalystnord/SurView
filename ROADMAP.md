@@ -1588,11 +1588,16 @@ as a backlog with everything in it.
     3.04. The stretch was uneven, 1.8 per cent in one half and 4.3 in the other, and was found so. Movements
     along the bar 0.2 to 0.4 voxels off the scans'. Nothing of the loaded scan was used but the two radiographs.
   - Where nothing moved (the loaded scan against its own radiographs) they said 0.01, 0.02 and -0.03 per cent. That is
-    with the scan's own pictures: a visit weeks later may do worse. Too coarse for small creep strains yet.
+    with the scan's own pictures: a visit weeks later may do worse.
+  - **Small strains, 2026-12-29:** the first scan shortened in the computer by 0.02, 0.05 and 0.1 per cent, against its own
+    radiographs, came back within 0.015 per cent (three pairs). Most of what is off stays with the pair of
+    directions: with other radiographs an eighth of a degree on, the reading at rest repeated to 0.004, so a later
+    reading less the first is good to about 0.005 per cent. So: two radiographs at the first visit as well, in the
+    directions of the later ones. All within one scan; taking the specimen out and back is not tried.
   - The scanner's files give all that is needed: angles, distances, and the jitter it added to each picture, which
     explains where the shadows lie to 0.2 px across and 0.3 to 0.8 along. ⚑ The axis must be put right in the scan and
     not in the shadow alone: 10 voxels nearer the source read as 0.1 per cent of stretch.
-  - Open: small strains, another specimen, and other scanners' files.
+  - Open: visits weeks apart, another specimen, and other scanners' files.
 - **GPU acceleration** through WebGPU, cross-vendor. The prototype exists
   (2026-12-23, `webgpu/` on the fork's branch `webgpu-spike`): one shader for
   ICGN2D1 and both reliability figures, which together are over 90 per cent of a
