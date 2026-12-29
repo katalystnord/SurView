@@ -97,12 +97,13 @@ times. Turned by more than about ten degrees a subset gains less.
   subset for each point crashed, and a center between pixels gave an answer wrong by the
   fraction (ours, since 2026-12-24). SurView uses neither.
 - **The volume solver for the card** is on the fork's `webgpu-spike` branch, with the CPU's
-  answers. On the RX 9070 (2026-12-26) it is about three times as fast as 24 threads on the aluminum
-  foam: 6 to 7 s against 20 to 22, the CPU having other work. ⚑ One point to an invocation, as for
+  answers. On the RX 9070 (2026-12-29) it is four times as fast as 24 threads on the aluminum
+  foam: 3.3 s against 14.4. ⚑ One point to an invocation, as for
   photographs, was five times SLOWER than the CPU; now 64 share a point.
 - **C++ reaches a card through wgpu-native** (2026-12-27, same branch): one library of 9 MB, ready-built for
   Linux, Windows and macOS, looked for when needed and never linked, so without it the CPU engine
-  does the work. Same answers for photographs and volumes, on the software driver. Next: a card.
+  does the work. Same answers for photographs and volumes, on the software driver and on the RX 9070 (2026-12-29).
+  ⚑ Neighboring points must be handed over together: shuffled one by one, photographs took the card ten times as long.
   ⚑ For photographs the software driver takes three to four times as long as the CPU engine (2026-12-27): it is for testing.
 - **Photographs are read with a quintic B-spline** (2026-12-28), not a bicubic one. On six pictures moved
   by known parts of a pixel the error all points share fell from 0.002 to 0.034 px at worst to 0.0003 to
@@ -1609,8 +1610,9 @@ as a backlog with everything in it.
   (2026-12-23, `webgpu/` on the fork's branch `webgpu-spike`): one shader for
   ICGN2D1 and both reliability figures, which together are over 90 per cent of a
   run. It gives the CPU engine's answers, within 0.0002 px on 195,779 points, on
-  Mesa's software driver. On an RX 9070 (2026-12-25) solving and reliability took
-  0.10 s for 210,749 points, copying included; the CPU engine, faster now than it was then, takes 1.3 s. Without VTK's
+  Mesa's software driver. On an RX 9070 (2026-12-29), with the
+  quintic spline, solving and reliability took 0.13 s for 210,749 points, copying included; the CPU engine takes 1.28 s.
+  Still to do for use in SurView: masks, second-order subsets, and the library in the packages. Without VTK's
   pipeline, which distributions do not build: see *C++ reaches a card* above.
 - **Global/regularized DIC** as a third solver family, for specimens where
   local subset solving diverges. Scoped, not planned; revisit on concrete need.
