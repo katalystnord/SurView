@@ -1622,7 +1622,7 @@ as a backlog with everything in it.
   - Where nothing moved (the loaded scan against its own radiographs) they said 0.01, 0.02 and -0.03 per cent. That is
     with the scan's own pictures: a visit weeks later may do worse.
   - **The second bar, 2026-12-29**, pulled alike: three pairs read 3.16 to 3.17 per cent over heights where the scans say 3.12
-    at its middle. ⚑ The 0.04 left is the same for every pair and not explained. At rest, and the loaded scan
+    at its middle. ⚑ The 0.04 left is no difference that can be told: height by height they part by 0.26 voxels, up and down, with a trend of 0.025 +- 0.026. At rest, and the loaded scan
     against its own radiographs, they read within 0.012. It bent: 3.28 on one side, 2.96 on the other,
     so a figure needs to say of where; that is now followed from its sideways movement. Pulled three times as
     far, most pairs no longer find the first scan again, and are refused.

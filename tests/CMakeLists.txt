@@ -9,6 +9,9 @@
 # ⚑ Temporary files go beside the build, not to /tmp. A test that is stopped
 # midway (a timeout, a mutation run) cannot remove its own, and where /tmp is
 # kept in memory, as on many Linux systems, they pile up there.
+# Several tests run at once. Each taking every processor, and waiting for its threads at full speed, made one of 12 seconds
+# need more than 300 on a busy computer.
+set(SURVIEW_TEST_THREADS "OMP_NUM_THREADS=8;OMP_WAIT_POLICY=passive;LP_NUM_THREADS=8")
 set(SURVIEW_TEST_TMP ${CMAKE_CURRENT_BINARY_DIR}/tmp)
 file(MAKE_DIRECTORY ${SURVIEW_TEST_TMP})
 
@@ -89,6 +92,8 @@ set(SURVIEW_UNIT_TESTS
     test_changed_material
     test_scan_files
     test_radiograph_file
+    test_shadow
+    test_radiograph_strain
     test_volume_blocks
     test_graphics_card
     test_volume_material
@@ -118,7 +123,7 @@ foreach(test_name ${SURVIEW_UNIT_TESTS})
     # Unit tests must not need a display; offscreen makes that a fact rather
     # than a hope, and makes them run identically on a headless machine.
     set_tests_properties(${test_name} PROPERTIES
-        ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};QT_QPA_PLATFORM=offscreen")
+        ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};${SURVIEW_TEST_THREADS};QT_QPA_PLATFORM=offscreen")
 endforeach()
 
 # One at a time, whatever ctest -j says: they hold many photographs, and nine beside each other
@@ -145,7 +150,7 @@ target_compile_definitions(test_volume_window PRIVATE
     SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 add_test(NAME test_volume_window COMMAND test_volume_window)
 set_tests_properties(test_calibration_window test_volume_window test_marks_window test_graphics_check PROPERTIES
-    ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};QT_QPA_PLATFORM=offscreen")
+    ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};${SURVIEW_TEST_THREADS};QT_QPA_PLATFORM=offscreen")
 
 # The library a graphics card is reached through, for the tests that ask for one; they run on Mesa's
 # software driver and are skipped without it. ../OpenCorr/tools/fetch-wgpu-native.sh fetches it.
@@ -232,7 +237,7 @@ endif()
 # The label is what the Windows and macOS builds leave out by (.github/workflows/desktop.yml).
 set_tests_properties(${SURVIEW_WINDOW_TESTS} PROPERTIES
     LABELS needs_x11
-    ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};LIBGL_ALWAYS_SOFTWARE=1;QT_QPA_PLATFORM=xcb;WAYLAND_DISPLAY=")
+    ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};${SURVIEW_TEST_THREADS};LIBGL_ALWAYS_SOFTWARE=1;QT_QPA_PLATFORM=xcb;WAYLAND_DISPLAY=")
 
 set_tests_properties(test_two_camera_window test_carried_window PROPERTIES RESOURCE_LOCK many_photographs)
 

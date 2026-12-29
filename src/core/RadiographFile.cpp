@@ -28,6 +28,21 @@ QDateTime moment(QByteArray text)
 
 } // namespace
 
+std::vector<float> attenuation(const std::vector<float> &picture, const std::vector<float> &empty, QString *why)
+{
+    if (picture.empty() || picture.size() != empty.size()) {
+        *why = QObject::tr("The picture without a specimen is missing or of another size.");
+        return {};
+    }
+    std::vector<float> all(picture.size());
+    for (size_t i = 0; i < all.size(); i++) {
+        // a dead pixel, or one nothing came through to, is given the most that can be told and not infinity
+        const float through = picture[i] / empty[i];
+        all[i] = std::isfinite(through) ? -std::log(std::max(through, 1e-5f)) : 0.f;
+    }
+    return all;
+}
+
 QString RadiographFile::open(const QString &path)
 {
     if (const QString why = m_file.open(path); !why.isEmpty())

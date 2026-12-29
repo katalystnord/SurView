@@ -66,13 +66,20 @@ Other makes come as pictures with a table of angles and distances, once somebody
 Each step is of use by itself, and is stopped at if the one after it does not hold.
 
 1. **Done 2026-12-29. The second NIST bar** through the existing tool: 3.16 to 3.17 per cent where the scans say 3.12.
-   Good enough to go on; the 0.04 is to be found before step 4 is called done.
+   ⚑ The 0.04 is no difference that can be told: height by height the two are 0.26 voxels apart, up and down
+   along the bar, and the trend in that is 0.025 +- 0.026 per cent.
 2. **Done 2026-12-29. The reader** (`core/RadiographFile.h`, `core/CompoundFile.h`), against files written by the test and,
    by hand, against olefile on eight real ones from two scanners, one of them stopped after 4 of 300 pictures: size, angles, distances, shifts, times and
    pictures all the same. The first, a middle and the last picture of each, 3.3 GB for the largest, took two seconds in all.
-3. **The shadow and the axis** (`core/Shadow.h`), against a made-up specimen whose shadow is known exactly.
+3. **Done 2026-12-29. The shadow and the axis** (`core/Shadow.h`), against a made-up specimen whose shadow is known by formula:
+   the axis within 0.002 voxels, whichever way the scan is numbered and the angles go. On the two real bars within 0.07
+   of the tool's, in 4 seconds; the other bar's radiographs are refused, their shadows lying 100 pixels astray.
    ⚑ On the processor first. It is the slow part, and suits a graphics card later, or the software one.
-4. **The movement and the strain** (`core/RadiographStrain.h`), against the tool's figures on the real bar.
+4. **Done 2026-12-30. The movement and the strain** (`core/RadiographStrain.h`). A made-up specimen, photographed by formula with
+   noise: 0.0006 per cent at rest, 0.001 put back elsewhere, an uneven stretch to 0.03 voxels. The real bars, nine pairs: within
+   0.012 per cent at rest, and within 0.02 of the tool's under load, in 15 to 25 seconds where it takes five minutes.
+   ⚑ The made-up one, bent, showed what the real ones hid: the lean of a cross-section counts from where its middle has come to. From
+   where it was, bending read as 0.03 per cent of stretch.
 5. **On screen**, in the volume window, with the curve on the Plot panel, the saved file and the manual.
 
 ## Not known

@@ -124,7 +124,7 @@ def shadow(v, turn, place, change, rows, cols, lean=None):
     if change is not None:
         f = [np.interp(z, NODES, q).astype(np.float32) for q in change.reshape(-1, KINDS).T]
         if lean is not None:    # its cross-sections stay square to a bar that bends, so one side is carried further
-            f[0] = f[0] - sum((q - c) * np.interp(z, NODES, s).astype(np.float32) for q, c, s in zip((y, x), lean[0], lean[1:]))
+            f[0] = f[0] - sum((q - g - c) * np.interp(z, NODES, s).astype(np.float32) for q, g, c, s in zip((y, x), f[1:3], lean[0], lean[1:]))
         z, y, x = z - f[0], y - f[1] - f[3] * (y - 150), x - f[2] - f[4] * (x - 125)
     return map_coordinates(v, [z, y, x], order=1, cval=0, prefilter=False).sum(0)
 

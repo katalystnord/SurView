@@ -370,6 +370,16 @@ private slots:
         }
     }
 
+    void what_stood_in_the_way_is_told_against_the_empty_picture()
+    {
+        QString why;
+        const std::vector<float> a = attenuation({1000, 500, 0, 700}, {1000, 2000, 1000, 0}, &why);
+        QVERIFY(why.isEmpty() && a.size() == 4);
+        QVERIFY(a[0] == 0.f && std::abs(a[1] - std::log(4.f)) < 1e-6f);
+        QVERIFY(std::isfinite(a[2]) && a[2] > 10 && a[3] == 0.f);
+        QVERIFY(attenuation({1, 2}, {1}, &why).empty() && why.contains("another size"));
+    }
+
     // A file from somewhere else can hold anything.
     void a_damaged_file_ends_in_a_refusal_and_never_in_a_crash_or_a_circle()
     {

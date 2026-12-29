@@ -20,6 +20,10 @@ struct Radiograph
     QDateTime taken;                        // by the scanner's clock; not valid where it does not say
 };
 
+// How much stood in each ray's way: 0 where nothing did. `empty` is the same view without a specimen.
+// Empty, and why, where the two do not belong together.
+std::vector<float> attenuation(const std::vector<float> &picture, const std::vector<float> &empty, QString *why);
+
 class RadiographFile
 {
 public:
