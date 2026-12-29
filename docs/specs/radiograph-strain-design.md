@@ -1,0 +1,79 @@
+# Strain from two radiographs of a visit: design
+
+Written 2026-12-29. For long tests in a CT scanner, creep above all: one full scan at the start, then
+two radiographs at each visit instead of a scan. The method is tried on a real bar in
+`tools/measure/radiograph_strain_real.py`; what it gave is in `ROADMAP.md`.
+
+## What the user does
+
+1. **First visit:** one scan, and two radiographs about 90 degrees apart, away from the directions in
+   which the specimen is thickest.
+2. **Every later visit:** two radiographs in the same two directions, with the same voltage and lens.
+3. In *Measure Inside a Specimen*: opens the scan as the reference, adds the scan's own radiographs
+   (the file it was made from), and adds the visits. Marks the specimen as for scans, and measures.
+
+What comes out is one curve of strain against time, with its uncertainty, and how the specimen
+stretched along its length at each visit. ⚑ Not a map of the inside: two shadows do not hold one,
+and the screen says so.
+
+## How it is measured
+
+1. **Where the scanner's axis stood**, once: shadows of the reference scan, calculated, are laid on some
+   twenty of its own radiographs. No other file is asked for this, and what is left over is reported.
+2. **A rough place at each height**: strips of the visit's radiographs are looked for in the calculated shadow.
+3. **The movement**: the scan is moved, and its two shadows calculated anew, until they fit both
+   radiographs. Along the specimen, across it both ways, and the change of width, at some nine heights. More are
+   noisier and fewer cut the corners of an uneven stretch, so it is a setting. How it bends follows from
+   its movement across: no more unknowns.
+4. **The first visit's two radiographs are measured the same way, and their reading taken off** every
+   later one. On the real bar that leaves about 0.01 per cent of strain, where it was up to 0.015.
+5. Strain is the slope of the movement along the specimen, over a stretch the user chooses.
+
+## Rules
+
+- ⚑ **The axis is put right in the scan, never in the shadow alone.** Ten voxels nearer the source read as
+  0.1 per cent of stretch.
+- ⚑ **The scan is matched to radiographs, never the other way round**: no radiograph is resampled.
+- ⚑ **A specimen nearer the source looks larger, just like one that stretched.** Two directions tell them
+  apart, one does not, so a visit with one radiograph, or two within 30 degrees, is refused.
+- ⚑ **A change in distances or lens between visits is a change of scale.** The files state both; a
+  difference refuses the visit by name. What the files cannot tell, a source spot that wandered, is
+  only seen on something that did not deform: still ground, as for scans.
+- ⚑ **A bent specimen has no one strain.** The second bar stretched 3.28 per cent on one side and 2.96 on the other:
+  the figure is for the middle, and the difference across is stated beside it.
+- A height where the shadow is not found has no reading, and a stretch over too few heights has no strain.
+- The uncertainty stated is how far the reading at rest repeats, not the fit's own error, which is
+  many times smaller. ⚑ With no radiographs of the first visit there is none to state, and that is said.
+
+## Files
+
+Zeiss first (`.txrm`, `.xrm`), since that is the only make tried. They are compound files; a small reader of
+our own, which refuses what it does not understand.
+
+- `ImageInfo/`: width, height, number, `Angles`, `StoRADistance`, `DtoRADistance`, `PixelSize`. ⚑ The distances
+  are in millimeters in a radiograph's file, that of the source negative, and in micrometers in a reconstructed scan's.
+- `ImageDataN/ImageM`: a hundred to a folder. Type 5 is 16-bit, type 10 is 32-bit floating point.
+- `ReferenceData/Image` is the picture without a specimen, of a type of its own. A single `.xrm` may have none, and is
+  then not usable by itself.
+- `Alignment/X-Shifts`, `Y-Shifts`: how far the scanner moved each picture on purpose.
+
+Other makes come as pictures with a table of angles and distances, once somebody has some to try.
+
+## Order of work
+
+Each step is of use by itself, and is stopped at if the one after it does not hold.
+
+1. **Done 2026-12-29. The second NIST bar** through the existing tool: 3.16 to 3.17 per cent where the scans say 3.12.
+   Good enough to go on; the 0.04 is to be found before step 4 is called done.
+2. **The reader** (`core/RadiographFile.h`), against files written by the test and the real ones.
+3. **The shadow and the axis** (`core/Shadow.h`), against a made-up specimen whose shadow is known exactly.
+   ⚑ On the processor first. It is the slow part, and suits a graphics card later, or the software one.
+4. **The movement and the strain** (`core/RadiographStrain.h`), against the tool's figures on the real bar.
+5. **On screen**, in the volume window, with the curve on the Plot panel, the saved file and the manual.
+
+## Not known
+
+- **Taking the specimen out and back weeks later.** All that was tried lies within one session of one scanner,
+  so 0.01 per cent is the best there is, not what a visit will give.
+- Metals with nothing to follow. The bar had metal powder on its surface.
+- Twist: the movement above does not describe it. Stretches of ten per cent and more: mostly refused.
