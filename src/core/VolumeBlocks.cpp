@@ -1,7 +1,9 @@
 #include "core/VolumeBlocks.h"
 
+#include "core/GraphicsCard.h"
 #include "core/VolumeError.h"
 
+#include <QElapsedTimer>
 #include <QObject>
 
 #include <algorithm>
@@ -17,6 +19,8 @@ constexpr int kBytes = 12;              // a voxel: two volumes and the spline o
 constexpr size_t kPointsAtOnce = 512;   // between two looks at whether to stop
 // Beyond the cube itself: 7 voxels for the spline, 2 for the slopes, and rounding.
 constexpr int kAround = 10;
+// Of a card's own memory, which it does not say how much there is of, and others use too.
+constexpr qint64 kCardMemory = 3ll << 30;
 
 } // namespace
 
@@ -34,22 +38,80 @@ qint64 volumeBudget(const VolumeSettings &settings)
 }
 
 VolumeSolver::VolumeSolver(const Volume &first, const Volume &second, const ValidVoxelMask3D *valid, int radius, int threads,
-                           qint64 memory)
+                           qint64 memory, bool card)
     : m_first(first), m_second(second), m_valid(valid), m_radius(radius), m_threads(threads), m_memory(memory),
-      m_blocks(volumeWhole(first.record(), second.record()) > memory)
+      m_blocks(volumeWhole(first.record(), second.record()) > memory), m_piece(kPointsAtOnce)
 {
+    if (!card)
+        return;
+    m_card = openGraphicsCard(&m_cardTrouble);
+    if (!m_card)
+        return;
+    // three buffers of at most the largest it takes, the volumes and the spline each in one
+    m_memory = std::min({m_memory, kCardMemory, qint64(std::min<uint64_t>(m_card->largestBuffer(), uint64_t(kCardMemory)))});
+    m_blocks = volumeWhole(first.record(), second.record()) > m_memory;
 }
 
 VolumeSolver::~VolumeSolver() = default;
 
+void VolumeSolver::withoutCard(const QString &why)
+{
+    m_cardTrouble = why;
+    m_onCard.reset();
+    m_card.reset();
+    m_piece = kPointsAtOnce;
+}
+
+void VolumeSolver::hand(Image3D &a, Image3D &b, const ValidVoxelMask3D *valid)
+{
+    m_a = &a, m_b = &b, m_ab = valid;
+    if (m_card) {
+        try {
+            if (!m_onCard)
+                m_onCard = std::make_unique<ICGN3D1Device>(m_card, m_radius, m_radius, m_radius, 0.001f, 20, m_threads);
+            m_onCard->setImages(a, b);
+            m_onCard->setValidVoxels(valid);
+            m_onCard->prepare();
+            return;
+        } catch (const std::string &why) {
+            withoutCard(QString::fromStdString(why));
+        }
+    }
+    if (!m_solver)
+        m_solver = std::make_unique<ICGN3D1>(m_radius, m_radius, m_radius, 0.001f, 20, m_threads);
+    m_solver->setImages(a, b);
+    m_solver->setValidVoxels(valid);
+    m_solver->prepare();
+}
+
+void VolumeSolver::match(std::vector<POI3D> &points)
+{
+    if (m_onCard) {
+        try {
+            QElapsedTimer clock;
+            clock.start();
+            graphicsCardWork();
+            m_onCard->compute(points);
+            m_cardName = QString::fromStdString(m_card->name());
+            // the more at once the better, as long as a stop is heard
+            if (points.size() == m_piece && clock.elapsed() < 300)
+                m_piece *= 2;
+            return;
+        } catch (const std::string &why) {
+            withoutCard(QString::fromStdString(why));
+            hand(*m_a, *m_b, m_ab);     // it left the points as they were
+        }
+    }
+    m_solver->compute(points);
+}
+
 void VolumeSolver::prepare()
 {
-    if (m_solver)
+    if (m_search)
         return;
     m_moved.reset();
     // made once: what they work with for each thread takes longer to make than a small block to solve
     m_search = std::make_unique<FFTCC3D>(m_radius, m_radius, m_radius, m_threads);
-    m_solver = std::make_unique<ICGN3D1>(m_radius, m_radius, m_radius, 0.001f, 20, m_threads);
     if (m_blocks)
         return;
     m_whole[0] = m_first.floats();
@@ -58,9 +120,7 @@ void VolumeSolver::prepare()
     m_search->setImages(*m_whole[0], *m_whole[1]);
     m_search->setValidVoxels(m_valid);
     m_search->prepare();
-    m_solver->setImages(*m_whole[0], *m_whole[1]);
-    m_solver->setValidVoxels(m_valid);
-    m_solver->prepare();
+    hand(*m_whole[0], *m_whole[1], m_valid);
 }
 
 std::vector<VolumeSolver::Block> VolumeSolver::split(const std::vector<POI3D> &points, std::vector<size_t> which) const
@@ -140,12 +200,12 @@ void VolumeSolver::compute(std::vector<POI3D> &points, bool search, const QStrin
 {
     size_t finished = 0;
     // `which` a piece at a time, so there is progress to show and a stop is heard
-    const auto solve = [&](FFTCC3D *searcher, ICGN3D1 &solver, const std::vector<size_t> &which, const std::array<float, 3> &first,
+    const auto solve = [&](FFTCC3D *searcher, const std::vector<size_t> &which, const std::array<float, 3> &first,
                            const std::array<float, 3> &second) {
-        for (size_t start = 0; start < which.size() && !(stop && stop->load()); start += kPointsAtOnce) {
+        for (size_t start = 0; start < which.size() && !(stop && stop->load());) {
             if (progress)
                 progress(qint64(finished), qint64(points.size()), stage);
-            const size_t end = std::min(which.size(), start + kPointsAtOnce);
+            const size_t end = std::min(which.size(), start + m_piece);
             std::vector<POI3D> piece;
             for (size_t n = start; n < end; n++) {
                 POI3D p = points[which[n]];
@@ -155,7 +215,7 @@ void VolumeSolver::compute(std::vector<POI3D> &points, bool search, const QStrin
             }
             if (searcher)
                 searcher->compute(piece);
-            solver.compute(piece);
+            match(piece);
             for (size_t n = start; n < end; n++) {
                 POI3D &p = piece[n - start], &to = points[which[n]];
                 const float x = to.x, y = to.y, z = to.z;
@@ -164,13 +224,14 @@ void VolumeSolver::compute(std::vector<POI3D> &points, bool search, const QStrin
                 to.deformation.u -= first[0] - second[0], to.deformation.v -= first[1] - second[1], to.deformation.w -= first[2] - second[2];
             }
             finished += end - start;
+            start = end;
         }
     };
     std::vector<size_t> all(points.size());
     std::iota(all.begin(), all.end(), size_t(0));
     prepare();
     if (!m_blocks) {
-        solve(search ? m_search.get() : nullptr, *m_solver, all, {}, {});
+        solve(search ? m_search.get() : nullptr, all, {}, {});
         return;
     }
     // what the solver is not going to look at costs no block
@@ -197,13 +258,11 @@ void VolumeSolver::compute(std::vector<POI3D> &points, bool search, const QStrin
         m_search->setImages(*a, *b);
         m_search->setValidVoxels(valid.get());
         m_search->prepare();
-        m_solver->setImages(*a, *b);
-        m_solver->setValidVoxels(valid.get());
-        m_solver->prepare();
+        hand(*a, *b, valid.get());
         const auto corner = [](const Box &box) {
             return std::array<float, 3>{float(box.from[0]), float(box.from[1]), float(box.from[2])};
         };
-        solve(search ? m_search.get() : nullptr, *m_solver, block.which, corner(block.first), corner(block.second));
+        solve(search ? m_search.get() : nullptr, block.which, corner(block.first), corner(block.second));
     }
 }
 
@@ -230,6 +289,7 @@ std::vector<float> VolumeSolver::errors(const std::vector<POI3D> &points, const 
 void VolumeSolver::setValid(const ValidVoxelMask3D *valid)
 {
     m_valid = valid;
+    m_onCard.reset();
     m_solver.reset();
     m_search.reset();
 }
@@ -238,6 +298,7 @@ void VolumeSolver::overSecond(const std::vector<POI3D> &points, std::vector<size
                               const SecondWork &work)
 {
     // The solver keeps its spline to itself; this one takes its place, so no more memory is needed.
+    m_onCard.reset();
     m_solver.reset();
     m_search.reset();
     m_whole[0].reset();

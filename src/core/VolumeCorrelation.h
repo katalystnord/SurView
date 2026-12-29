@@ -66,6 +66,9 @@ struct VolumeSettings
     // Bytes to work within, beside the volumes themselves; 0: some of what is free now. A
     // pair that needs more is measured block by block (VolumeBlocks.h). Not kept in a project.
     qint64 memory = 0;
+    // Match the cubes on the graphics card. ⚑ Not kept in a project either: whether a card may be
+    // taken is for whoever sits at it to say. The answer is the same to the solver's own rounding.
+    bool card = false;
 };
 
 struct VolumePoint
@@ -143,6 +146,8 @@ struct VolumeResult
     double leastFlatteningSeen = 0;     // at the middle point
     double seconds = 0;
     bool inBlocks = false;      // for want of memory; the answer is the same
+    QString card;               // the graphics card that matched cubes for it; empty for none
+    QString cardTrouble;        // why it did not, or not all of them
 
     int index(int i, int j, int k) const { return (k * grid.count[1] + j) * grid.count[0] + i; }
 };

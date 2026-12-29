@@ -143,6 +143,8 @@ add_library(surview_core STATIC
     core/ScanFile.h
     core/Volume.cpp
     core/Volume.h
+    core/GraphicsCard.cpp
+    core/GraphicsCard.h
     core/VolumeBlocks.cpp
     core/VolumeBlocks.h
     core/VolumeCorrelation.cpp

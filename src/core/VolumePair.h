@@ -47,6 +47,7 @@ struct VolumePairResult
     std::vector<float> without;
     int tooMuch = 0;        // points that kept the answer they had, for too little was left
     bool inBlocks = false;
+    QString card, cardTrouble;      // as in VolumeResult
 };
 
 // Throws what the engine throws.

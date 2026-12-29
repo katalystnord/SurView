@@ -2,6 +2,7 @@
 
 #include "core/VolumeCorrelation.h"
 
+#include "oc_icgn_device.h"
 #include "opencorr.h"
 
 #include <atomic>
@@ -24,11 +25,14 @@ class VolumeSolver
 public:
     // `memory`: bytes to stay within, volumes and what they are kept in not counted.
     // One cube and its surroundings are always taken, however little it is.
+    // `card`: match on the graphics card, and on the processor whatever that cannot do.
     VolumeSolver(const Volume &first, const Volume &second, const opencorr::ValidVoxelMask3D *valid, int radius, int threads,
-                 qint64 memory);
+                 qint64 memory, bool card = false);
     ~VolumeSolver();
 
     bool inBlocks() const { return m_blocks; }
+    QString card() const { return m_cardName; }     // empty if it did nothing
+    QString cardTrouble() const { return m_cardTrouble; }
     // Works out what does not depend on the points; compute() would otherwise.
     void prepare();
     // From the movement each point has; `search` first looks around it by correlation.
@@ -57,6 +61,10 @@ private:
         std::vector<size_t> which;
         Box first, second;
     };
+    // Makes ready to match cubes of `a` in `b`, on the card if it will.
+    void hand(opencorr::Image3D &a, opencorr::Image3D &b, const opencorr::ValidVoxelMask3D *valid);
+    void match(std::vector<opencorr::POI3D> &points);
+    void withoutCard(const QString &why);
     std::vector<Block> split(const std::vector<opencorr::POI3D> &points, std::vector<size_t> which) const;
 
     const Volume &m_first, &m_second;
@@ -68,6 +76,13 @@ private:
     std::unique_ptr<opencorr::TricubicBspline> m_moved;
     std::unique_ptr<opencorr::FFTCC3D> m_search;
     std::unique_ptr<opencorr::ICGN3D1> m_solver;
+    std::shared_ptr<opencorr::ComputeDevice> m_card;
+    std::unique_ptr<opencorr::ICGN3D1Device> m_onCard;
+    QString m_cardName, m_cardTrouble;
+    size_t m_piece;         // points between two looks at whether to stop
+    // what hand() was given, for the processor to go on with
+    opencorr::Image3D *m_a = nullptr, *m_b = nullptr;
+    const opencorr::ValidVoxelMask3D *m_ab = nullptr;
 };
 
 // What a pair of volumes of these sizes takes whole, and what a run stays within.

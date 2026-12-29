@@ -17,8 +17,8 @@
 
 SURVIEW_OPENCORR_REMOTE=https://github.com/katalystnord/OpenCorr.git
 SURVIEW_OPENCORR_BRANCH=surview-dev
-SURVIEW_OPENCORR_PIN=9345e4165650556154cfa5cd8bb1ffe2e34d64bb
+SURVIEW_OPENCORR_PIN=ea76e77bf2fef5e508b92e5fd6d344dc826a8547
 
 # What the pinned commit is, in words, so a reader knows what they are on
 # without resolving the SHA:
-SURVIEW_OPENCORR_PIN_NOTE=epipolar-search-with-one-camera-above-the-other
+SURVIEW_OPENCORR_PIN_NOTE=icgn-for-volumes-on-a-graphics-card

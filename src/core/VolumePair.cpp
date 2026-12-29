@@ -457,8 +457,7 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
     found.shift = wholeShift(first, second, grid, pair.material, threads);
     const ValidVoxelMask3D *const valid = pair.material.valid.get();
 
-    VolumeSolver solver(first, second, valid, radius, threads, volumeBudget(settings));
-    found.inBlocks = solver.inBlocks();
+    VolumeSolver solver(first, second, valid, radius, threads, volumeBudget(settings), settings.card);
     if (!stopped()) {
         say(0, 0, QObject::tr("preparing the volumes"));
         solver.prepare();
@@ -692,5 +691,8 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
     for (size_t i = 0; i < pois.size(); i++)
         wanted[i] = there[i] && !stopped() && measured(pois[i], settings.leastCorrelation);
     found.errors = solver.errors(pois, wanted, progress, stop);
+    found.inBlocks = solver.inBlocks();
+    found.card = solver.card();
+    found.cardTrouble = solver.cardTrouble();
     return found;
 }

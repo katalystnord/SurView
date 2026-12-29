@@ -55,7 +55,7 @@ sharpening them live in their natural sections below, not in a tenet:
 - **Upstreaming policy** (from tenet 5) and **fork-idiom conformance** (from
   tenet 8) - see *Engine capability roadmap (OpenCorr fork)*.
 - **CPU-first, heavier-machinery-on-need sequencing** (from tenet 10) - see
-  *Roadmap: cross-vendor GPU acceleration*.
+  *Cross-vendor GPU acceleration*.
 
 ---
 
@@ -94,8 +94,8 @@ correlation engine, chosen for its maturity and technical capability:
 OpenCorr also ships a GPU-accelerated ICGN path, but it is closed-source
 (no CUDA source in the repo), Windows/NVIDIA-only, has an open unresolved
 crash bug, and its binaries carry no verifiable license. SurView DIC treats
-it as unavailable - not something we can build, fix, or ship. See GPU
-acceleration under Roadmap for the actual plan.
+it as unavailable - not something we can build, fix, or ship. See
+*Cross-vendor GPU acceleration* for what is used instead.
 
 The upstream engine stays a dependency; this repo is the GUI/packaging
 layer. Do not merge OpenCorr into this repo.
@@ -730,6 +730,9 @@ workspace has a third direction. Manual chapter 20.
   one ends the run.
 - **Landmarks** (`VolumeLandmark`, 2026-12-29) are marked where the three slices meet, in the reference only, and change
   nothing measured.
+- **On the graphics card where asked** (`core/GraphicsCard.h`, `ICGN3D1Device` in the engine, 2026-12-29). ⚑ Never unasked and
+  never saved: the card may be busy for days. The processor takes over whatever it cannot do, and the report says why.
+  Tests run on Mesa's software driver (`setGraphicsCardForTesting()`).
 - **Voxels that are not cubes**: places and movements are put on one scale, the side
   along x, before strain is fitted. Counted in voxels, a turn alone reads as strain.
 
@@ -971,30 +974,16 @@ under *Test and tooling debt*), `tools/coverage.sh` (gcovr), and CI in
 runs the em-dash check, SurView's suite, SurView again under address and
 undefined-behaviour sanitizers, and the pinned engine's smoke tests.
 
-## Roadmap: cross-vendor GPU acceleration
+## Cross-vendor GPU acceleration
 
-SurView DIC will target GPU-accelerated solvers via VTK's own WebGPU compute
-pipeline (built on Dawn) instead of OpenCorr's existing GPU path. Dawn
-targets Vulkan (Linux/Android), Metal (macOS), and DX12 (Windows) under one
-API, covering NVIDIA/AMD/Intel and the existing Android target from a single
-implementation, and reuses the VTK dependency instead of adding a second
-graphics/compute API.
+WebGPU compute shaders through **wgpu-native** (MIT or Apache-2.0), looked for at run time and never linked;
+NVIDIA, AMD and Intel on Linux, Windows and macOS from one shader. Not VTK's own WebGPU, which
+distributions do not build, and not OpenCorr's closed CUDA library.
 
-- This is new engineering, not a port: OpenCorr's own CUDA kernels aren't
-  open-sourced, so there's nothing to adapt - the published ICGN algorithm
-  would be reimplemented as compute shaders from scratch.
-- Architecturally a sibling solver module alongside OpenCorr's own classes
-  (mirroring their `ICGN2D1`/`ICGN2D1GPU` pattern), not a modification of
-  OpenCorr - consistent with "do not merge OpenCorr into this repo."
-- Open question, not yet decided: does this module live in this repo or as
-  a separate library, mirroring the OpenCorr-stays-a-dependency pattern.
-- VTK's WebGPU compute path is new (still landing per VTK's own 2026
-  roadmap) and unproven for a workload this numerically heavy - needs its
-  own prototype spike before it's a real commitment.
-- Sequencing: after a working CPU-path GUI exists, not before. This is
-  tenet 10's relocated mechanism - prefer the validated CPU path; add heavier
-  machinery (GPU, global/regularized DIC) only on concrete need, never
-  speculatively.
+- The engine holds the solver (`oc_compute_device`, `oc_icgn_device`), beside its own classes; the CPU's stays the reference it is tested against.
+- ⚑ Measure a whole run first: photographs spend 5 to 20 per cent of it in the solver, scans 85. So only scans use a card.
+- ⚑ Neighboring points are handed over together, and a shader is compiled once: either alone cost ten times the time.
+- This is tenet 10's relocated mechanism: heavier machinery on concrete need, never speculatively.
 
 ## Engine capability roadmap (OpenCorr fork)
 

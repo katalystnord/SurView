@@ -123,6 +123,12 @@ cmake --build "$build" -j"$(nproc)"
 rm -rf "$appdir"
 DESTDIR="$appdir" cmake --install "$build" --prefix /usr
 
+# The library a graphics card is reached through: looked for when a run asks for one, never
+# linked, so nothing here would notice if it were missing.
+"$opencorr/tools/fetch-wgpu-native.sh" linux-x86_64 "$build/wgpu-native"
+install -D "$build/wgpu-native/libwgpu_native.so" "$appdir/usr/lib/libwgpu_native.so"
+install -D -m 644 -t "$appdir/usr/share/doc/wgpu-native" "$build"/wgpu-native/LICENSE.*
+
 # --- what the package must contain, checked before it is sealed -------------
 # ⚑ A missing example folder is invisible until a first-time reader opens the
 # menu and finds nothing there, which is exactly the person this package is for.

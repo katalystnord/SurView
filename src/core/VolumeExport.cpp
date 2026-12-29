@@ -151,6 +151,8 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
           QObject::tr("ICGN, first order, on cubes of %1 voxels a side, %2 voxels apart. Not measured where the "
                       "correlation is under %3.")
               .arg(2 * s.subsetRadius + 1).arg(s.step).arg(s.leastCorrelation));
+    if (!result.card.isEmpty())
+        state(grid, "graphics_card", result.card);
     state(grid, "specimen", s.material.describe());
     switch (s.material.rule) {
     case VolumeMaterial::Rule::Everything:

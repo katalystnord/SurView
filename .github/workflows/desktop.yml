@@ -94,6 +94,7 @@ jobs:
           install: >-
             git
             make
+            unzip
             zip
             mingw-w64-ucrt-x86_64-toolchain
             mingw-w64-ucrt-x86_64-cmake

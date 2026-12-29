@@ -78,13 +78,17 @@ jobs:
         # live here, on the caller, because a composite action cannot carry one.
         timeout-minutes: 25
         with:
-          cache-key: apt-surview-26.04
+          cache-key: apt-surview-26.04-vulkan
           need-vtk-qt: 'true'
           packages: >-
             ninja-build cmake g++
             qt6-base-dev qt6-base-dev-tools libgl1-mesa-dev
             libopencv-dev libeigen3-dev libnanoflann-dev
-            libomp-dev xvfb
+            libomp-dev xvfb unzip mesa-vulkan-drivers
+
+      - name: Fetch the library graphics cards are reached through
+        # Its tests run on Mesa's software driver, and are skipped without it.
+        run: OpenCorr/tools/fetch-wgpu-native.sh linux-x86_64 OpenCorr/build/wgpu-native/lib
 
       - name: Configure
         run: cmake -S SurView -B SurView/build-ninja -G Ninja
@@ -158,13 +162,17 @@ jobs:
         # live here, on the caller, because a composite action cannot carry one.
         timeout-minutes: 25
         with:
-          cache-key: apt-surview-26.04
+          cache-key: apt-surview-26.04-vulkan
           need-vtk-qt: 'true'
           packages: >-
             ninja-build cmake g++
             qt6-base-dev qt6-base-dev-tools libgl1-mesa-dev
             libopencv-dev libeigen3-dev libnanoflann-dev
-            libomp-dev xvfb
+            libomp-dev xvfb unzip mesa-vulkan-drivers
+
+      - name: Fetch the library graphics cards are reached through
+        # Its tests run on Mesa's software driver, and are skipped without it.
+        run: OpenCorr/tools/fetch-wgpu-native.sh linux-x86_64 OpenCorr/build/wgpu-native/lib
 
       - name: Configure with sanitizers
         run: cmake -S SurView -B SurView/build-asan -G Ninja -DSURVIEW_SANITIZE=ON

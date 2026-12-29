@@ -19,6 +19,7 @@
 // from a project kept.
 // Still ground (2026-12-28), red before the fix: a box drawn while a later scan is shown, where none is seen.
 
+#include "core/GraphicsCard.h"
 #include "gui/NoteLabel.h"
 #include "gui/SliceView.h"
 #include "gui/VolumeWindow.h"
@@ -117,9 +118,36 @@ class TestVolumeWindow : public QObject
 private slots:
     void initTestCase()
     {
+        setGraphicsCardForTesting(QStringLiteral("software"));     // never the real one
         m_before = slices("a", [](Place p) { return p; });
         // moved by 3, -1.5 and 2, and stretched by 2 percent along z
         m_after = slices("b", [](Place p) { return Place{p[0] - 3, p[1] + 1.5, 27 + (p[2] - 2 - 27) / 1.02}; });
+    }
+
+    void the_graphics_card_is_taken_only_when_ticked_and_not_by_a_project()
+    {
+        VolumeWindow w;
+        openBoth(w);
+        QCheckBox *card = nullptr;
+        for (auto *box : w.findChildren<QCheckBox *>())
+            if (box->text() == QLatin1String("Use the graphics card"))
+                card = box;
+        QVERIFY(card && !card->isChecked() && card->isVisibleTo(&w));
+        button(w, "Measure")->click();
+        QVERIFY(idle(w));
+        QVERIFY(says(w, "points measured") && !says(w, "graphics card"));
+
+        card->click();
+        QVERIFY(says(w, "matched on the graphics card"));
+        button(w, "Measure")->click();
+        QVERIFY(idle(w));
+        // on the software driver, or why not where there is no library for it
+        QVERIFY(says(w, "were matched on the graphics card, llvmpipe") || says(w, "The graphics card could not be used"));
+
+        VolumeWindow other;
+        other.setSession(w.session());
+        for (auto *box : other.findChildren<QCheckBox *>())
+            QVERIFY(box->text() != QLatin1String("Use the graphics card") || !box->isChecked());
     }
 
     void each_step_is_offered_when_the_one_before_it_is_done()

@@ -67,7 +67,7 @@ Open, from the same photographs:
 
 Rings pull at the movement and the expected error does not see it: 0.0074 voxels off where 0.0047 is stated.
 
-## Restructuring the engine: done, but for the graphics card (2026-12-26)
+## Restructuring the engine: done (2026-12-26)
 
 Six steps, each a commit of its own on the fork that gave the old answers. What every solver
 answers is kept in the fork (`same_answers.csv`) and compared with by its tests: 20 sets, to
@@ -127,6 +127,17 @@ Asked before the card was put into SurView, and it changed the order of work. Wh
   875 px: 9.7 became 7.6. Same answers to the last digit but for the retries: 22 points of 120,900 on the edge of being
   measured were in one run and not in the other.
 - **Scans: mostly the solver.** 85 per cent of 46 s on the aluminum foam (16,272 cubes of 25 voxels). **The card goes in there first.**
+
+### Scans on the graphics card (2026-12-29)
+
+*Use the graphics card* in the scan window, off by default and not saved with a project. `ICGN3D1Device` in the engine,
+`core/GraphicsCard.h` and `VolumeSolver` here; wgpu-native is in the packages.
+
+- The processor's answers to 0.000003 voxels in whole runs on the software driver, with a marked specimen and in blocks.
+- The search for where a cube went and the look at what changed stay on the processor.
+- A pair is given to the card 3 GB at a time, in blocks where it is larger: a card does not say how much memory it has.
+- What the card cannot do the processor does, from there on, and the report says why.
+- Open: a whole run on a real card; specimens far turned (`core/TurnSearch.h`) still look for the turn on the processor.
 
 ### Openings found in the literature (2026-12-28), ranked
 
@@ -1472,8 +1483,7 @@ as a backlog with everything in it.
 
   - **DICOM**, which is what many scanners write. It would be a new dependency; a
     scan saved as TIFF does meanwhile.
-  - **Speed.** The solver is the natural next one for the graphics card after the
-    2D one.
+  - **Speed.** Done, 2026-12-29: *Use the graphics card*, above.
 
   **Volumes larger than memory, built 2026-12-26** (`core/VolumeBlocks.h`). A scan is kept in
   its file's own bits, on disk where it would take a quarter of what is free, and a pair that does
@@ -1624,7 +1634,7 @@ as a backlog with everything in it.
   run. It gives the CPU engine's answers, within 0.0002 px on 195,779 points, on
   Mesa's software driver. On an RX 9070 (2026-12-29), with the
   quintic spline, solving and reliability took 0.13 s for 210,749 points, copying included; the CPU engine takes 1.28 s.
-  Still to do for use in SurView: masks, second-order subsets, and the library in the packages. Without VTK's
+  Not in SurView: it would save a second of ten (*Where a whole run spends its time*). Masks and second-order subsets are missing. Without VTK's
   pipeline, which distributions do not build: see *C++ reaches a card* above.
 - **Global/regularized DIC** as a third solver family, for specimens where
   local subset solving diverges. Scoped, not planned; revisit on concrete need.

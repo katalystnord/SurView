@@ -89,6 +89,7 @@ set(SURVIEW_UNIT_TESTS
     test_changed_material
     test_scan_files
     test_volume_blocks
+    test_graphics_card
     test_volume_material
     test_stereo_match
     test_stereo_measure
@@ -144,6 +145,14 @@ target_compile_definitions(test_volume_window PRIVATE
 add_test(NAME test_volume_window COMMAND test_volume_window)
 set_tests_properties(test_calibration_window test_volume_window test_marks_window test_graphics_check PROPERTIES
     ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};QT_QPA_PLATFORM=offscreen")
+
+# The library a graphics card is reached through, for the tests that ask for one; they run on Mesa's
+# software driver and are skipped without it. ../OpenCorr/tools/fetch-wgpu-native.sh fetches it.
+find_library(SURVIEW_WGPU_NATIVE wgpu_native HINTS ${SURVIEW_OPENCORR_DIR}/build/wgpu-native/lib)
+if(SURVIEW_WGPU_NATIVE)
+    set_property(TEST test_graphics_card test_volume_window APPEND PROPERTY
+        ENVIRONMENT "OPENCORR_WGPU_NATIVE=${SURVIEW_WGPU_NATIVE}")
+endif()
 
 vtk_module_autoinit(
     TARGETS ${SURVIEW_UNIT_TESTS} test_calibration_window test_volume_window test_marks_window

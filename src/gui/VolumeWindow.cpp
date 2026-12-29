@@ -169,6 +169,11 @@ VolumeWindow::VolumeWindow(QWidget *parent)
                              "movements are added. Such points are marked."));
     form->addRow(m_through);
     connect(m_through, &QCheckBox::toggled, this, &VolumeWindow::describe);
+    m_card = new QCheckBox(tr("Use the graphics card"));
+    m_card->setToolTip(tr("Matches the cubes on the graphics card, which is several times faster. The answers are the same. It is "
+                          "never taken unless this is ticked, and is not saved with the project."));
+    connect(m_card, &QCheckBox::toggled, this, &VolumeWindow::describe);
+    form->addRow(m_card);
     m_strain = new QCheckBox(tr("Fit strain"));
     m_strain->setChecked(start.strain);
     form->addRow(m_strain);
@@ -667,6 +672,7 @@ VolumeSettings VolumeWindow::settings() const
     }
     s.material = material();
     s.ground = m_ground;
+    s.card = m_card->isChecked();
     return s;
 }
 
@@ -1210,6 +1216,8 @@ void VolumeWindow::describe()
                 if (volumeWhole(r, m_scans.first().record) > volumeBudget(s))
                     plan << tr("That is as much as is free, so it is measured block by block. The answer is the same.");
             }
+            if (s.card)
+                plan << tr("The cubes are matched on the graphics card; where that cannot be done, on the processor, and the report says so.");
             if (s.strain && s.strainRadius <= 1.5 * s.step)
                 plan << tr("The strain radius reaches too few neighbors to fit strain; make it two grid steps or more.");
         } else {

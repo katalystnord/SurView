@@ -393,6 +393,8 @@ VolumeResult measureVolume(const Volume &reference, const Volume &target, const 
         pair.changed = settings.leaveOutChanged;
         VolumePairResult found = solvePair(reference, target, pair, result.grid, settings, progress, stop);
         result.inBlocks = found.inBlocks;
+        result.card = found.card;
+        result.cardTrouble = found.cardTrouble;
         if (progress && settings.strain && !(stop && stop->load()))
             progress(0, 0, QObject::tr("fitting strain"));
         finishVolume(result, reference, found, {}, {}, material, stop);
@@ -447,6 +449,12 @@ QString volumeReport(const VolumeResult &result)
                     .arg(locale.toString(result.recovered));
     if (result.inBlocks)
         said << QObject::tr("It was measured block by block, for want of memory; that changes nothing in the answer.");
+    if (!result.card.isEmpty())
+        said << (result.cardTrouble.isEmpty() ? QObject::tr("The cubes were matched on the graphics card, %1.").arg(result.card)
+                                              : QObject::tr("The graphics card, %1, could not finish, so the processor did the rest: %2")
+                                                    .arg(result.card, result.cardTrouble));
+    else if (!result.cardTrouble.isEmpty())
+        said << QObject::tr("The graphics card could not be used, so the processor did the work: %1").arg(result.cardTrouble);
     if (result.stepped)
         said << QObject::tr("%1 could not be followed from the first scan any more, so they were followed from a later one where "
                             "they had been found, and the movements added; the errors of both are in them.")

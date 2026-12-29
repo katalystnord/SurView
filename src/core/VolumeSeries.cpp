@@ -245,6 +245,8 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
             found.contradicted = againstNeighbors(found.pois, grid, radius, settings.leastCorrelation);
             found.turned = turned;
             result.inBlocks = found.inBlocks;
+            result.card = found.card;
+            result.cardTrouble = found.cardTrouble;
             finishVolume(result, reference, found, steps, noise, material, stop);
 
             Known now{scan, found.pois, std::vector<char>(points, 0), steps, noise, found.errors};

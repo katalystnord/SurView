@@ -55,6 +55,10 @@ for required in bin/SurView.exe share/surview/examples/synthetic/ground_truth.js
     [ -e "$stage/$required" ] || { echo "make-package: $required is missing" >&2; exit 5; }
 done
 
+# Looked for beside the program when a run asks for the graphics card, and never linked.
+"$opencorr/tools/fetch-wgpu-native.sh" windows-x86_64-gnu "$build/wgpu-native"
+cp "$build/wgpu-native/wgpu_native.dll" "$stage/bin/"
+
 # --- what it loads ----------------------------------------------------------
 # Qt's own parts that are looked for when it runs, then every library any of them names.
 plugins="$(qmake6 -query QT_INSTALL_PLUGINS | tr -d '\r')"
@@ -94,6 +98,8 @@ fi
 notices="$stage/share/doc/libraries"
 mkdir -p "$notices/libtiff"
 cp "$build/tiff-$tiff/LICENSE.md" "$notices/libtiff/"
+mkdir -p "$notices/wgpu-native"
+cp "$build"/wgpu-native/LICENSE.* "$notices/wgpu-native/"
 without=""
 while read -r package; do
     short="${package#mingw-w64-ucrt-x86_64-}"

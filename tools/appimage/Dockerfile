@@ -59,3 +59,6 @@ ADD --checksum=sha256:15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1
 RUN chmod 0755 /usr/local/bin/linuxdeploy /usr/local/bin/linuxdeploy-plugin-qt
 # They are AppImages themselves, and a container has no FUSE to mount them with.
 ENV APPIMAGE_EXTRACT_AND_RUN=1
+
+# For the library a graphics card is reached through (the engine's tools/fetch-wgpu-native.sh).
+RUN apt-get update && apt-get install -y --no-install-recommends curl unzip && rm -rf /var/lib/apt/lists/*
