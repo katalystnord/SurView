@@ -71,6 +71,25 @@ class TestChangedPattern : public QObject
         }
         return {std::sqrt(s.truth / s.n), std::sqrt(s.expected / s.n), s.n};
     }
+    // How many points differ in each number, and the first of them; empty if none does.
+    static QByteArray difference(const CorrelationResult &a, const CorrelationResult &b)
+    {
+        const std::pair<const char *, float CorrelationPoint::*> numbers[] = {
+            {"u", &CorrelationPoint::u}, {"v", &CorrelationPoint::v}, {"zncc", &CorrelationPoint::zncc},
+            {"eyy", &CorrelationPoint::eyy}, {"expectedError", &CorrelationPoint::expectedError}};
+        QString all;
+        for (const auto &[name, number] : numbers) {
+            int many = 0, first = -1;
+            for (int i = 0; i < a.points.size(); i++) {
+                if (!(a.points[i].*number == b.points[i].*number) && many++ == 0)
+                    first = i;
+            }
+            if (many > 0)
+                all += QStringLiteral("%1 at %2 points, first %3: %4 and %5. ").arg(QLatin1String(name)).arg(many).arg(first)
+                           .arg(a.points[first].*number, 0, 'g', 9).arg(b.points[first].*number, 0, 'g', 9);
+        }
+        return all.toUtf8();
+    }
     static QByteArray said(const Scores &a, const Scores &b)
     {
         return QStringLiteral("kept in: %1 px off, %2 expected, %3 points; left out: %4, %5, %6")
@@ -87,11 +106,13 @@ private slots:
         QCOMPARE(out.changedPattern, 0.0);
         QCOMPARE(out.points.size(), in.points.size());
         QVERIFY(in.converged > 500);
-        for (int i = 0; i < in.points.size(); i++) {
-            const CorrelationPoint &a = in.points[i], &b = out.points[i];
-            QVERIFY(a.u == b.u && a.v == b.v && a.zncc == b.zncc && a.eyy == b.eyy && a.expectedError == b.expectedError
-                    && b.changedShare == 0.f && b.validShare == 1.f);
-        }
+        // Failed on GitHub's Linux computers twice, 2026-12-28, and never here: so it says which number
+        // differs, and whether it does between two runs of the same settings as well.
+        const QByteArray differs = difference(in, out);
+        if (!differs.isEmpty())
+            QFAIL(differs + "; the same run twice: " + difference(in, measure(before, after, false)));
+        for (const CorrelationPoint &p : out.points)
+            QVERIFY(p.changedShare == 0.f && p.validShare == 1.f);
         QVERIFY(changedPatternReport(out).isEmpty());
     }
 
