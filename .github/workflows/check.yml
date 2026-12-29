@@ -100,8 +100,13 @@ jobs:
 
 
   sanitizers:
-    name: SurView under address + UB sanitizers
+    name: SurView under address + UB sanitizers (${{ matrix.part }} of 3)
     runs-on: ubuntu-26.04
+    # Every third test on each of three computers: all at once passed the limit below, 2026-12-29.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     # ⚑ THE CLASS NO ASSERTION CAN CATCH. A read one element past the end of a
     # vector returns whatever sits there and changes nothing downstream, so a
     # test cannot see it and a mutation sweep reports it as a survivor with
@@ -176,7 +181,7 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
           UBSAN_OPTIONS: print_stacktrace=1
-        run: ctest --test-dir SurView/build-asan --output-on-failure
+        run: ctest --test-dir SurView/build-asan --output-on-failure -I ${{ matrix.part }},,3
 
   engine:
     name: Engine (pinned fork) smoke tests
