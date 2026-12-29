@@ -1573,7 +1573,7 @@ as a backlog with everything in it.
 
 ## Later
 
-- **Strain between two CT states from two radiographs of the later one: worked out 2026-12-28, not built.**
+- **Strain between two CT states from two radiographs of the later one: works on a real bar, not built into SurView.**
   With the first state scanned, radiographs of a later one are matched by moving the scan
   (`tools/measure/radiograph_strain.py`, simulated, 0.5 per cent noise, one even strain for the whole specimen). Two
   at right angles gave every strain to about 0.0001; along the specimen's axis, 0.00001 to 0.00003. That is two
@@ -1582,8 +1582,18 @@ as a backlog with everything in it.
   - The angle between the two half a degree wrong gave 0.0046 of shear and nothing else.
   - A source 2 per cent brighter gave 0.007 across the axis; with brightness and level fitted as well, below 0.0002
     across, and 0.0005 still off along the axis, not explained yet.
-  - Open: a strain that differs from place to place, and real data. Needs from David: which scanner's radiographs and
-    geometry file to read first.
+  - **On real photographs, 2026-12-29** (`tools/measure/radiograph_strain_real.py`): NIST's printed IN718 bar in a Zeiss
+    Versa (10.18434/mds2-3127), its unloaded scan and two radiographs of the bar pulled to 194 N, 92 degrees apart.
+    Three pairs gave 3.03, 3.04 and 2.99 per cent of stretch; the two whole scans, slab by slab and roughly, 2.92.
+    The stretch was uneven, 2 per cent in one half and 4 in the other, and was found so. Movements along the bar 0.5 to
+    0.7 voxels off the scans', up to 1.3 across.
+  - Where nothing moved (the loaded scan against its own radiographs) they said 0.01, 0.02 and -0.03 per cent. That is
+    with the scan's own pictures: a visit weeks later may do worse. Too coarse for small creep strains yet.
+  - The scanner's files give all that is needed: angles, distances, and the jitter it added to each picture, which
+    explains where the shadows lie to 0.2 px across and 0.3 along. ⚑ The axis must be put right in the scan and not in
+    the shadow alone: 10 voxels nearer the source read as 0.1 per cent of stretch.
+  - Open: the axis was found with the loaded scan, which a real test lacks; small strains; other scanners' files; and
+    why all three pairs lie 0.1 per cent above the scans.
 - **GPU acceleration** through WebGPU, cross-vendor. The prototype exists
   (2026-12-23, `webgpu/` on the fork's branch `webgpu-spike`): one shader for
   ICGN2D1 and both reliability figures, which together are over 90 per cent of a
