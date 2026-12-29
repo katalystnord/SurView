@@ -1584,16 +1584,15 @@ as a backlog with everything in it.
     across, and 0.0005 still off along the axis, not explained yet.
   - **On real photographs, 2026-12-29** (`tools/measure/radiograph_strain_real.py`): NIST's printed IN718 bar in a Zeiss
     Versa (10.18434/mds2-3127), its unloaded scan and two radiographs of the bar pulled to 194 N, 92 degrees apart.
-    Three pairs gave 3.03, 3.04 and 2.99 per cent of stretch; the two whole scans, slab by slab and roughly, 2.92.
-    The stretch was uneven, 2 per cent in one half and 4 in the other, and was found so. Movements along the bar 0.5 to
-    0.7 voxels off the scans', up to 1.3 across.
+    Three pairs gave 3.02, 3.06 and 2.97 per cent of stretch, the two whole scans by SurView's volume measurement
+    3.04. The stretch was uneven, 1.8 per cent in one half and 4.3 in the other, and was found so. Movements
+    along the bar 0.2 to 0.4 voxels off the scans'. Nothing of the loaded scan was used but the two radiographs.
   - Where nothing moved (the loaded scan against its own radiographs) they said 0.01, 0.02 and -0.03 per cent. That is
     with the scan's own pictures: a visit weeks later may do worse. Too coarse for small creep strains yet.
   - The scanner's files give all that is needed: angles, distances, and the jitter it added to each picture, which
-    explains where the shadows lie to 0.2 px across and 0.3 along. ⚑ The axis must be put right in the scan and not in
-    the shadow alone: 10 voxels nearer the source read as 0.1 per cent of stretch.
-  - Open: the axis was found with the loaded scan, which a real test lacks; small strains; other scanners' files; and
-    why all three pairs lie 0.1 per cent above the scans.
+    explains where the shadows lie to 0.2 px across and 0.3 to 0.8 along. ⚑ The axis must be put right in the scan and
+    not in the shadow alone: 10 voxels nearer the source read as 0.1 per cent of stretch.
+  - Open: small strains, another specimen, and other scanners' files.
 - **GPU acceleration** through WebGPU, cross-vendor. The prototype exists
   (2026-12-23, `webgpu/` on the fork's branch `webgpu-spike`): one shader for
   ICGN2D1 and both reliability figures, which together are over 90 per cent of a

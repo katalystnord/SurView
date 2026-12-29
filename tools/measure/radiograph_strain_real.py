@@ -8,9 +8,9 @@ radiograph_strain.py.
     radiograph_strain_real.py measure WORK_FOLDER 10,29         two of the 41 radiographs kept
     radiograph_strain_real.py nothing WORK_FOLDER 10,29         the loaded scan against its own: 0 is right
 
-`prepare` cuts the bar out of both scans, takes every 25th radiograph, and finds where the
-scanner's axis stood by laying the loaded scan's shadows on its own radiographs. A real test
-has no loaded scan, and would take that from the first one. `measure` never sees the loaded scan.
+`prepare` cuts the bar out of both scans, takes 41 radiographs of the loaded one, and finds where
+the scanner's axis stood by laying the first scan's shadows on its own radiographs. `measure`
+sees nothing of the loaded scan but the two radiographs, as at a visit where no scan is made.
 Needs numpy, scipy, tifffile, olefile, 8 GB and about two minutes for each.
 """
 import pathlib, sys, time
@@ -34,29 +34,33 @@ def sharp(a, s):
 
 def prepare(folder, work):
     import olefile, tifffile
-    raw = olefile.OleFileIO(folder / "XCT_data/raw_data/P1_A_194N/p1_a_194N/p1_a_194N.txrm")
-    get = lambda name, kind="<f4": np.frombuffer(raw.openstream(name).read(), kind)
-    flat = get("ReferenceData/Image").reshape(1009, 1009)
-    keep = np.arange(0, 1001, 25)
-    pictures = np.float32([-np.log(get(f"ImageData{i // 100 + 1}/Image{i + 1}", "<u2").reshape(1009, 1009) / flat) for i in keep])
-    turn = np.radians(-get("ImageInfo/Angles")[keep])
-    across, along = get("Alignment/X-Shifts")[keep], get("Alignment/Y-Shifts")[keep]
     scans = []
     for k, name in enumerate(("0_strain/p1_a_0_strain", "10_strain/p1_a_10_strain")):
         scans.append(tifffile.imread(folder / f"XCT_data/{name}_recon_Export.tiff")[:, 350:670, 340:600])
         np.save(work / f"scan{k}.npy", scans[-1])
-    v, rows, cols = np.clip(scans[1].astype(np.float32) - 7000, 0, None), np.arange(300, 700, 2.), np.arange(300, 700, 2.)
+
+    def taken(name, many):
+        raw = olefile.OleFileIO(folder / f"XCT_data/raw_data/P1_A_{name}/p1_a_{name}/p1_a_{name}.txrm")
+        get = lambda name, kind="<f4": np.frombuffer(raw.openstream(name).read(), kind)
+        flat = get("ReferenceData/Image").reshape(1009, 1009)
+        keep = np.linspace(0, get("ImageInfo/NoOfImages", "<i4")[0] - 1, many).astype(int)
+        pictures = np.float32([-np.log(get(f"ImageData{i // 100 + 1}/Image{i + 1}", "<u2").reshape(1009, 1009) / flat) for i in keep])
+        return pictures, np.radians(-get("ImageInfo/Angles")[keep]), get("Alignment/X-Shifts")[keep], get("Alignment/Y-Shifts")[keep]
+
+    pictures, turn, across, along = taken("0N", 21)
+    v, rows = np.clip(scans[0].astype(np.float32) - 7000, 0, None), np.arange(300, 700, 2.)
 
     def off(i):
-        return shift(shadow(v, turn[i], (0, 0, 0, 0), None, rows, cols), pictures[i][300:700:2, 300:700:2])
+        return shift(shadow(v, turn[i], (0, 0, 0, 0), None, rows, rows), pictures[i][300:700:2, 300:700:2])
 
-    found = np.array(list(pool.map(off, range(len(keep)))))
+    found = np.array(list(pool.map(off, range(len(turn)))))
     m = np.c_[np.ones_like(turn), np.cos(turn), np.sin(turn)]
     y = found[:, 1] + across
     axis = np.linalg.lstsq(m, y, rcond=None)[0]
     up = float((found[:, 0] + along).mean())
     print("the axis: %.2f px across the detector, %.2f and %.2f in the scan; left over %.2f px across, %.2f along"
           % (*axis, (y - m @ axis).std(), (found[:, 0] + along).std()))
+    pictures, turn, across, along = taken("194N", 41)
     np.savez(work / "radiographs.npz", pictures=pictures, turn=turn, across=across, along=along, axis=axis, up=up)
 
 
