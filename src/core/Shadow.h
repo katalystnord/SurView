@@ -46,6 +46,9 @@ struct ScannerAxis
     // Whether the scan's slices are numbered down the radiograph (1) or up (-1), and which way its angles
     // go (1: from x to y). Programs that export a scan differ.
     int down = 1, sense = 1;
+    // -1: the scan is a mirror image of the specimen, as when its rows were written from the bottom up. ⚑ Seen from where
+    // it is thin that looks almost right: only the spreading of the rays tells near from far.
+    int mirrored = 1;
 };
 
 // One radiograph's own place: the direction, in radians, and how far the scanner had moved it, in pixels.

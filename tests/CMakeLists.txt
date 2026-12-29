@@ -94,6 +94,7 @@ set(SURVIEW_UNIT_TESTS
     test_radiograph_file
     test_shadow
     test_radiograph_strain
+    test_radiograph_series
     test_volume_blocks
     test_graphics_card
     test_volume_material

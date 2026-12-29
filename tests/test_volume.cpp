@@ -108,6 +108,63 @@ class TestVolume : public QObject
     Q_OBJECT
 
 private slots:
+    // The scan published with NIST's printed bars is such a file: its rows are to be shown from the bottom up.
+    void a_file_that_asks_to_be_shown_turned_is_read_as_stored_data()
+    {
+        QTest::addColumn<int>("turned");
+        QTest::addColumn<int>("bits");
+        for (int turned = 1; turned <= 8; turned++)
+            for (int bits : {8, 16, 32})
+                QTest::addRow("orientation %d, %d-bit", turned, bits) << turned << bits;
+    }
+    void a_file_that_asks_to_be_shown_turned_is_read_as_stored()
+    {
+        QFETCH(int, turned);
+        QFETCH(int, bits);
+        QByteArray file("II*\0", 4);
+        const auto put = [&](quint32 v, int bytes) {
+            for (int i = 0; i < bytes; i++)
+                file += char(v >> (8 * i));
+        };
+        const auto value = [](int x, int y, int z) { return 40 * z + 10 * y + x; };
+        put(8 + 3 * 45 * quint32(bits / 8) + 1, 4);     // odd sizes want a byte between
+        for (int z = 0; z < 3; z++)
+            for (int y = 0; y < 5; y++)
+                for (int x = 0; x < 9; x++) {
+                    const float v = float(value(x, y, z));
+                    quint32 raw = quint32(value(x, y, z));
+                    if (bits == 32)
+                        memcpy(&raw, &v, 4);
+                    put(raw, bits / 8);
+                }
+        put(0, 1);
+        for (int z = 0; z < 3; z++) {
+            const std::vector<std::array<quint32, 3>> tags{{256, 4, 9}, {257, 4, 5}, {258, 3, quint32(bits)}, {259, 3, 1}, {262, 3, 1},
+                {273, 4, 8 + quint32(z) * 45 * quint32(bits / 8)}, {274, 3, quint32(turned)}, {277, 3, 1}, {278, 4, 5}, {279, 4, 45 * quint32(bits / 8)}, {339, 3, bits == 32 ? 3u : 1u}};
+            put(quint32(tags.size()), 2);
+            for (const auto &[tag, kind, v] : tags) {
+                put(tag, 2);
+                put(kind, 2);
+                put(1, 4);
+                put(v, 4);
+            }
+            put(z < 2 ? quint32(file.size()) + 4 : 0, 4);
+        }
+        QTemporaryDir dir;
+        const QString path = dir.filePath("t.tif");
+        QFile out(path);
+        QVERIFY(out.open(QIODevice::WriteOnly) && out.write(file) == file.size());
+        out.close();
+        QString why;
+        const Volume volume = Volume::read({path}, &why);
+        QVERIFY2(volume.isValid(), qPrintable(why));
+        QVERIFY2(volume.record().x == 9 && volume.record().y == 5 && volume.record().z == 3, qPrintable(volume.record().describe()));
+        for (int z = 0; z < 3; z++)
+            for (int y = 0; y < 5; y++)
+                for (int x = 0; x < 9; x++)
+                    QCOMPARE(volume.at(x, y, z), float(value(x, y, z)));
+    }
+
     void a_folder_of_slices_is_one_volume_in_the_order_of_their_numbers()
     {
         QTemporaryDir dir;

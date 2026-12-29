@@ -49,6 +49,60 @@ std::string native(const QString &path)
     return QFile::encodeName(path).toStdString();
 }
 
+// How each page of a TIFF asks to be turned before it is shown, 1 being not at all. Empty for what is no TIFF.
+std::vector<int> turnsAsked(const QString &path, int pages)
+{
+    QFile file(path);
+    const QByteArray head = file.open(QIODevice::ReadOnly) ? file.read(16) : QByteArray();
+    if (head.size() < 16 || !(head.startsWith("II") || head.startsWith("MM")))
+        return {};
+    const bool big = head[0] == 'M';
+    const auto number = [&](const QByteArray &of, qsizetype at, int bytes) {
+        quint64 v = 0;
+        for (int i = 0; i < bytes; i++)
+            v |= quint64(uchar(of[at + (big ? bytes - 1 - i : i)])) << (8 * i);
+        return v;
+    };
+    const quint64 kind = number(head, 2, 2);
+    if (kind != 42 && kind != 43)
+        return {};
+    const int wide = kind == 43 ? 8 : 4, entry = kind == 43 ? 20 : 12, counted = kind == 43 ? 8 : 2;
+    quint64 at = number(head, kind == 43 ? 8 : 4, wide);
+    std::vector<int> turns;
+    while (at > 0 && int(turns.size()) < pages) {
+        QByteArray part = file.seek(qint64(at)) ? file.read(counted) : QByteArray();
+        if (part.size() < counted)
+            break;
+        const qint64 count = qint64(std::min<quint64>(number(part, 0, counted), 65535));
+        part = file.read(count * entry + wide);
+        if (part.size() < count * entry + wide)
+            break;
+        turns.push_back(1);
+        for (qint64 i = 0; i < count; i++)
+            if (number(part, i * entry, 2) == 274)
+                turns.back() = int(number(part, i * entry + entry - wide, 2));
+        at = number(part, count * entry, wide);
+    }
+    return turns;
+}
+
+// The page as the file has it. ⚑ OpenCV turns a TIFF's pages even when asked not to, and then the same scan would lie one
+// way out of one file and another out of a folder of slices.
+cv::Mat asStored(const cv::Mat &shown, int turn)
+{
+    cv::Mat stored = shown;
+    switch (turn) {
+    case 2: cv::flip(shown, stored, 1); break;
+    case 3: cv::flip(shown, stored, -1); break;
+    case 4: cv::flip(shown, stored, 0); break;
+    case 5: cv::transpose(shown, stored); break;
+    case 6: cv::rotate(shown, stored, cv::ROTATE_90_COUNTERCLOCKWISE); break;
+    case 7: cv::flip(shown, stored, -1); cv::transpose(cv::Mat(stored), stored); break;
+    case 8: cv::rotate(shown, stored, cv::ROTATE_90_CLOCKWISE); break;
+    }
+    return stored;
+}
+
 } // namespace
 
 QString VolumeRecord::describe() const
@@ -312,6 +366,7 @@ Volume Volume::read(const QStringList &paths, QString *why)
         } else if (files.size() == 1) {
             const std::string path = native(files.first());
             const int pages = int(cv::imcount(path));
+            const std::vector<int> turns = turnsAsked(files.first(), pages);
             // some at a time, so that the file is never in memory twice
             constexpr int kPages = 32;
             for (int z = 0; z < pages; z += kPages) {
@@ -319,6 +374,8 @@ Volume Volume::read(const QStringList &paths, QString *why)
                 const int count = std::min(kPages, pages - z);
                 if (!cv::imreadmulti(path, some, z, count, cv::IMREAD_ANYCOLOR | cv::IMREAD_ANYDEPTH) || int(some.size()) != count)
                     return refuse(QObject::tr("%1 could not be read as a volume.").arg(QFileInfo(files.first()).fileName()));
+                for (int i = 0; i < count && z + i < int(turns.size()); i++)
+                    some[size_t(i)] = asStored(some[size_t(i)], turns[size_t(z + i)]);
                 if (z == 0) {
                     volume.make(some[0].cols, some[0].rows, pages, kindOf(some[0].depth()));
                     record.valueType = typeName(some[0].depth());

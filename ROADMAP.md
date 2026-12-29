@@ -1634,7 +1634,9 @@ as a backlog with everything in it.
   - The scanner's files give all that is needed: angles, distances, and the jitter it added to each picture, which
     explains where the shadows lie to 0.2 px across and 0.3 to 0.8 along. ⚑ The axis must be put right in the scan and
     not in the shadow alone: 10 voxels nearer the source read as 0.1 per cent of stretch.
-  - Building it into SurView: `docs/specs/radiograph-strain-design.md`.
+  - Building it into SurView: `docs/specs/radiograph-strain-design.md`. All but the window is done, 2026-12-30.
+    ⚑ Found by it: a scan in one TIFF that asks to be shown turned was read turned. Movements along y had the other sign than
+    out of a folder of slices, and boxes or landmarks saved in a project over such a file lie mirrored now.
   - Open: visits weeks apart, the 0.04 on the second bar, and other scanners' files.
 - **GPU acceleration** through WebGPU, cross-vendor. The prototype exists
   (2026-12-23, `webgpu/` on the fork's branch `webgpu-spike`): one shader for

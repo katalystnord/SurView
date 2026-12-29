@@ -9,8 +9,8 @@ two radiographs at each visit instead of a scan. The method is tried on a real b
 1. **First visit:** one scan, and two radiographs about 90 degrees apart, away from the directions in
    which the specimen is thickest.
 2. **Every later visit:** two radiographs in the same two directions, with the same voltage and lens.
-3. In *Measure Inside a Specimen*: opens the scan as the reference, adds the scan's own radiographs
-   (the file it was made from), and adds the visits. Marks the specimen as for scans, and measures.
+3. In *Strain from Two Radiographs*: opens the scan, the scan's own radiographs (the file it was made from), and
+   adds the visits.
 
 What comes out is one curve of strain against time, with its uncertainty, and how the specimen
 stretched along its length at each visit. ⚑ Not a map of the inside: two shadows do not hold one,
@@ -25,8 +25,8 @@ and the screen says so.
    radiographs. Along the specimen, across it both ways, and the change of width, at some nine heights. More are
    noisier and fewer cut the corners of an uneven stretch, so it is a setting. How it bends follows from
    its movement across: no more unknowns.
-4. **The first visit's two radiographs are measured the same way, and their reading taken off** every
-   later one. On the real bar that leaves about 0.01 per cent of strain, where it was up to 0.015.
+4. **The scan's own radiographs in the same directions are measured the same way, and their reading taken off** every
+   visit's. On the real bar that leaves about 0.01 per cent of strain, where it was up to 0.015.
 5. Strain is the slope of the movement along the specimen, over a stretch the user chooses.
 
 ## Rules
@@ -43,7 +43,7 @@ and the screen says so.
   the figure is for the middle, and the difference across is stated beside it.
 - A height where the shadow is not found has no reading, and a stretch over too few heights has no strain.
 - The uncertainty stated is how far the reading at rest repeats, not the fit's own error, which is
-  many times smaller. ⚑ With no radiographs of the first visit there is none to state, and that is said.
+  many times smaller. ⚑ Where the scan has none in a visit's directions there is none to state, and that is said.
 
 ## Files
 
@@ -80,7 +80,14 @@ Each step is of use by itself, and is stopped at if the one after it does not ho
    0.012 per cent at rest, and within 0.02 of the tool's under load, in 15 to 25 seconds where it takes five minutes.
    ⚑ The made-up one, bent, showed what the real ones hid: the lean of a cross-section counts from where its middle has come to. From
    where it was, bending read as 0.03 per cent of stretch.
-5. **On screen**, in the volume window, with the curve on the Plot panel, the saved file and the manual.
+5. **Done 2026-12-30. From files to a curve** (`core/RadiographSeries.h`): the axis once, each visit's two pictures chosen, the scan's own
+   radiographs measured in the same directions and taken off, a report and a table. NIST's files as they are, first bar:
+   3.015 per cent, scans 3.04; at rest 0.0045, scattering by 0.006.
+   ⚑ A wrong voxel size gives a strain that looks right. The scan's own radiographs then read one where there was none: refused.
+   ⚑ A scan may be a mirror image of the specimen. It fits in the middle and not toward the ends, and read 0.9 per cent at rest.
+   Both ways are followed to the end, for before the axis is found they are too alike to choose by.
+6. **On screen**, in a window of its own, for none of the volume window's settings apply; with the curve on the Plot
+   panel, the saved file, the project and the manual.
 
 ## Not known
 

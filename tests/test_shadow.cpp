@@ -3,7 +3,7 @@
 //
 // NEGATIVE CHECKS (2026-12-29), each turned a case here red: rays that do not spread; their slant forgotten (once a near
 // source was in the test); the scanner's shift the wrong way across, and forgotten along; the specimen turned the other
-// way; one way round, or one way up, not tried; the axis moved the wrong way, and put right in the shadow alone;
+// way; one way round, or one way up, or a mirrored scan not tried, and the better of the two not kept; the axis moved the wrong way, and put right in the shadow alone;
 // what is left over not looked at; radiographs from one side not noticed; air left in.
 // NOT caught: a step of the search along the specimen in pixels and not voxels. It arrives all the same, a round later.
 
@@ -59,7 +59,7 @@ struct Scanner
     int width = 161, height = 145;
     cv::Vec3d middle{0, 0, 0};      // of the scan, from the axis
     double column = 0;              // the axis on the detector
-    int sense = 1, down = 1;
+    int sense = 1, down = 1, mirrored = 1;
 
     std::vector<float> radiograph(const Specimen &of, const ViewPlace &place) const
     {
@@ -73,8 +73,9 @@ struct Scanner
                 double sum = 0;
                 for (const Blob &b : of.blobs) {
                     const cv::Vec3d p = b.at + middle;
+                    // the scan is of the specimen in a mirror: what is near the source there was far from it
                     // turned about the axis the other way, which is the source going round
-                    const cv::Vec3d here(std::cos(t) * p[0] + std::sin(t) * p[1], source - std::sin(t) * p[0] + std::cos(t) * p[1], down * p[2]);
+                    const cv::Vec3d here(std::cos(t) * p[0] + std::sin(t) * p[1], source + mirrored * (std::cos(t) * p[1] - std::sin(t) * p[0]), down * p[2]);
                     const double along = here.dot(ray), away = here.dot(here) - along * along;
                     sum += b.much * b.size * std::sqrt(2 * M_PI) * std::exp(-away / (2 * b.size * b.size));
                 }
@@ -152,18 +153,20 @@ private slots:
 
     void the_axis_is_found_wherever_it_stood_and_whichever_way_the_scan_lies()
     {
-        for (const auto &[sense, down] : {std::pair{1, 1}, {-1, 1}, {1, -1}, {-1, -1}}) {
+        for (int way = 0; way < 8; way++) {
+            const int sense = way & 1 ? -1 : 1, down = way & 2 ? -1 : 1, mirrored = way & 4 ? -1 : 1;
             Scanner scanner;
             scanner.middle = {5.7, -4.2, 6.4};
             scanner.column = 7.3;
             scanner.sense = sense;
             scanner.down = down;
+            scanner.mirrored = mirrored;
             const auto places = round(17);
             const AxisFound found = findAxis(m_scan, scanner.view(), all(scanner, places), places, 8);
             const QString said = QStringLiteral("%1 | %2 %3 | %4 %5 | %6 %7 | left %8 %9").arg(found.trouble).arg(found.axis.x - 38).arg(found.axis.y - 29)
                                      .arg(found.axis.column).arg(found.axis.z - 60).arg(found.axis.sense).arg(found.axis.down).arg(found.leftAcross).arg(found.leftAlong);
             qInfo() << said;
-            QVERIFY2(found.trouble.isEmpty() && found.axis.sense == sense && found.axis.down == down, qPrintable(said));
+            QVERIFY2(found.trouble.isEmpty() && found.axis.sense == sense && found.axis.down == down && found.axis.mirrored == mirrored, qPrintable(said));
             QVERIFY2(std::abs(found.axis.x - 38 + 5.7) < 0.1 && std::abs(found.axis.y - 29 - 4.2) < 0.1 && std::abs(found.axis.column - 7.3) < 0.1
                          && std::abs(found.axis.z - 60 + 6.4) < 0.1, qPrintable(said));
             QVERIFY(found.used == 17 && found.leftAcross < 0.1 && found.leftAlong < 0.1 && found.match > 0.95);

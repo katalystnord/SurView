@@ -295,6 +295,7 @@ RadiographReading measureRadiographs(const Matter &scan, const ScannerView &scan
         movedY.push_back(between(was, y, piece.back()));
     }
     reading.strain = fitted(piece, movedAlong, 1).at<double>(1);
-    reading.across = 2 * (std::abs(fitted(piece, movedX, 2).at<double>(2)) * (x1 - x0) + std::abs(fitted(piece, movedY, 2).at<double>(2)) * (y1 - y0));
+    reading.acrossX = 2 * fitted(piece, movedX, 2).at<double>(2) * (x1 - x0);
+    reading.acrossY = 2 * fitted(piece, movedY, 2).at<double>(2) * (y1 - y0);
     return reading;
 }

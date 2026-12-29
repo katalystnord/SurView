@@ -699,6 +699,8 @@ workspace has a third direction. Manual chapter 20.
 - **tomviz's `.emd`** (`core/EmdFile.h`, 2026-12-25, through the HDF5 VTK carries):
   ⚑ x is its slowest index, not its fastest; ⚑ its unit `[n_m]` means "never told",
   not nanometers; a tilt series has the same layout and is refused.
+- ⚑ **A TIFF is read as stored, whatever way it asks to be shown** (`asStored()`, 2026-12-30): OpenCV turns its pages even when asked
+  not to, and the same scan lay mirrored out of one file and not out of a folder of slices.
 - **DICOM, NIfTI and NRRD** (`core/ScanFile.h`, 2026-12-26), a small reader of our own; what it does
   not understand it refuses by name. ⚑ DICOM slices go by where they lie, never by name or number,
   and a gap is refused. A file's own scale is stated and not applied.
@@ -735,6 +737,16 @@ workspace has a third direction. Manual chapter 20.
   Tests run on Mesa's software driver (`setGraphicsCardForTesting()`).
 - **Voxels that are not cubes**: places and movements are put on one scale, the side
   along x, before strain is fitted. Counted in voxels, a turn alone reads as strain.
+
+### Strain from two radiographs of a visit (2026-12-30)
+
+`core/RadiographSeries.h` over `RadiographStrain`, `Shadow` and `RadiographFile`; not on screen yet. Design, rules and what
+it is worth: `docs/specs/radiograph-strain-design.md`. For long tests in a CT scanner: one scan, then two pictures a visit.
+
+- ⚑ **The scan is moved until its shadows fit; no radiograph is resampled.** The scanner's axis is put right in the scan.
+- ⚑ **The scan's own radiographs must read nothing.** What they read is taken off, its scatter is the uncertainty
+  stated, and a large one means the voxel size is wrong.
+- ⚑ A bent specimen has no one strain: the figure is for its middle, and the lean counts from where that has come to.
 
 ### Following separate marks (2026-12-24)
 

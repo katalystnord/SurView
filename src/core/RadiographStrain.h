@@ -2,6 +2,8 @@
 
 #include "core/Shadow.h"
 
+#include <cmath>
+
 // Strain of a long specimen between a scan and a later visit at which only two radiographs were taken.
 //
 // The scan is moved until its two shadows fit both radiographs; no radiograph is resampled. What that is worth, and
@@ -37,7 +39,9 @@ struct RadiographReading
     std::array<double, 2> match{};      // of shadow and radiograph in the end
     double strain = 0;                  // as a share, along the line through the material's middle:
     double middleX = 0, middleY = 0;    // where that is in the scan
-    double across = 0;                  // how far strain differs between the outermost edges, from how it bent
+    double acrossX = 0, acrossY = 0;    // how much strain differs from one side to the other, from how it bent
+    // between the outermost edges
+    double across() const { return std::abs(acrossX) + std::abs(acrossY); }
     double from = 0, to = 0;
 };
 

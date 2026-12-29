@@ -3,6 +3,7 @@
 #include <QObject>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 #include <opencv2/imgproc.hpp>
@@ -120,8 +121,8 @@ std::vector<float> shadowOf(const Matter &matter, const ScannerView &view, const
             const double u = view.pixel * (part.column + c * part.step - column);
             double sum = 0;
             for (int k = -steps; k <= steps; k++) {
-                const double s = k * along, wide = 1 + s / view.source;
-                double x = axis.x + a * u * wide - b * s, y = axis.y + b * u * wide + a * s, z = axis.z + w * wide;
+                const double s = k * along, wide = 1 + s / view.source, deep = axis.mirrored * s;
+                double x = axis.x + a * u * wide - b * deep, y = axis.y + b * u * wide + a * deep, z = axis.z + w * wide;
                 if (moved) {    // where what is here now was in the scan
                     const double h = std::clamp(z, 0.0, matter.z - 1.001);
                     const Movement::At &m = moved->at[size_t(h)], &n = moved->at[size_t(h) + 1];
@@ -183,82 +184,93 @@ AxisFound findAxis(const Matter &matter, const ScannerView &view, const std::vec
         return offset(sharp(shadowOf(matter, view, axis, places[i], part, 2, threads), part.rows), seen[i]);
     };
 
-    // Which way round the scan lies: a few radiographs in all four.
-    ScannerAxis axis;
-    axis.x = (matter.x - 1) / 2.0;
-    axis.y = (matter.y - 1) / 2.0;
-    axis.z = (matter.z - 1) / 2.0;
-    double best = -1;
-    for (int down : {1, -1}) {
-        for (int sense : {1, -1}) {
-            ScannerAxis way = axis;
-            way.down = down;
-            way.sense = sense;
-            double sum = 0;
-            for (size_t k = 0; k < size_t(kLeastViews); k++) {
-                if (stop && stop->load())
-                    return refuse(QObject::tr("Stopped."));
-                sum += look(way, k * (n - 1) / size_t(kLeastViews - 1)).match;
-            }
-            if (sum > best) {
-                best = sum;
-                found.axis = way;
-            }
-        }
-    }
-    axis = found.axis;
-
-    // An axis beside where it was taken to be shows as a shadow that swings from side to side.
-    for (int round = 0; round < 6; round++) {
-        std::vector<Off> off(n);
-        std::vector<double> matches;
-        for (size_t i = 0; i < n; i++) {
+    // Which way round the scan lies: a few radiographs in all eight, and the best as it is and in a mirror followed
+    // to the end. ⚑ Before the axis is found the two are too alike to choose by.
+    std::array<ScannerAxis, 2> starts;
+    std::array<double, 2> best{-1, -1};
+    for (int way = 0; way < 8; way++) {
+        ScannerAxis axis;
+        axis.x = (matter.x - 1) / 2.0;
+        axis.y = (matter.y - 1) / 2.0;
+        axis.z = (matter.z - 1) / 2.0;
+        axis.sense = way & 1 ? -1 : 1;
+        axis.down = way & 2 ? -1 : 1;
+        axis.mirrored = way & 4 ? -1 : 1;
+        double sum = 0;
+        for (size_t k = 0; k < size_t(kLeastViews); k++) {
             if (stop && stop->load())
                 return refuse(QObject::tr("Stopped."));
-            off[i] = look(axis, i);
-            matches.push_back(off[i].match);
+            sum += look(axis, k * (n - 1) / size_t(kLeastViews - 1)).match;
         }
-        std::nth_element(matches.begin(), matches.begin() + qint64(n / 2), matches.end());
-        found.match = matches[n / 2];
-        cv::Mat lines, across;
-        double along = 0;
-        std::vector<double> alongs;
-        for (size_t i = 0; i < n; i++) {
-            if (off[i].match < std::max(kLeastMatch, 0.5 * found.match))
-                continue;
-            const double turn = axis.sense * places[i].angle;
-            lines.push_back(cv::Mat(cv::Matx13d(1, std::cos(turn), std::sin(turn))));
-            across.push_back(off[i].x * part.step);
-            alongs.push_back(off[i].y * part.step);
-            along += alongs.back();
+        const size_t mirror = size_t(way / 4);
+        if (sum > best[mirror]) {
+            best[mirror] = sum;
+            starts[mirror] = axis;
         }
-        found.used = lines.rows;
-        const QString wrong = QObject::tr("The scan's shadow does not match its radiographs. Check that they are the ones the scan was made from, and "
-                                          "that the scan's voxel size is right.");
-        if (found.used < kLeastViews || 3 * size_t(found.used) < 2 * n)
-            return refuse(wrong);
-        cv::Mat by, sizes, left, right;
-        cv::SVD::compute(lines, sizes, left, right);
-        if (sizes.at<double>(2) < 0.2 * sizes.at<double>(0))
-            return refuse(QObject::tr("The radiographs lie too much in one direction to tell where the axis stood; take some from all round."));
-        cv::solve(lines, across, by, cv::DECOMP_SVD);
-        const cv::Mat rest = across - lines * by;
-        along /= double(alongs.size());
-        double spread = 0;
-        for (double v : alongs)
-            spread += (v - along) * (v - along);
-        found.leftAcross = cv::norm(rest) / std::sqrt(double(rest.rows));
-        found.leftAlong = std::sqrt(spread / double(alongs.size()));
-        // ⚑ Something else can match well at each place and be somewhere else in every one.
-        if (round > 0 && std::hypot(found.leftAcross, found.leftAlong) > kMostLeft)
-            return refuse(wrong);
-        axis.column += by.at<double>(0);
-        axis.x -= by.at<double>(1) * view.pixel;
-        axis.y -= by.at<double>(2) * view.pixel;
-        axis.z -= axis.down * along * view.pixel;
-        found.axis = axis;
-        if (std::max({std::abs(by.at<double>(0)), std::abs(by.at<double>(1)), std::abs(by.at<double>(2)), std::abs(along)}) < 0.01)
-            break;
     }
-    return found;
+    const auto follow = [&](ScannerAxis axis) {
+        AxisFound found;
+        const auto refuse = [&](const QString &why) {
+            found.trouble = why;
+            return found;
+        };
+        // An axis beside where it was taken to be shows as a shadow that swings from side to side.
+        for (int round = 0; round < 6; round++) {
+            std::vector<Off> off(n);
+            std::vector<double> matches;
+            for (size_t i = 0; i < n; i++) {
+                if (stop && stop->load())
+                    return refuse(QObject::tr("Stopped."));
+                off[i] = look(axis, i);
+                matches.push_back(off[i].match);
+            }
+            std::nth_element(matches.begin(), matches.begin() + qint64(n / 2), matches.end());
+            found.match = matches[n / 2];
+            cv::Mat lines, across;
+            double along = 0;
+            std::vector<double> alongs;
+            for (size_t i = 0; i < n; i++) {
+                if (off[i].match < std::max(kLeastMatch, 0.5 * found.match))
+                    continue;
+                const double turn = axis.sense * places[i].angle;
+                lines.push_back(cv::Mat(cv::Matx13d(1, std::cos(turn), std::sin(turn))));
+                across.push_back(off[i].x * part.step);
+                alongs.push_back(off[i].y * part.step);
+                along += alongs.back();
+            }
+            found.used = lines.rows;
+            const QString wrong = QObject::tr("The scan's shadow does not match its radiographs. Check that they are the ones the scan was made from, and "
+                                              "that the scan's voxel size is right.");
+            if (found.used < kLeastViews || 3 * size_t(found.used) < 2 * n)
+                return refuse(wrong);
+            cv::Mat by, sizes, left, right;
+            cv::SVD::compute(lines, sizes, left, right);
+            // a scan over 180 degrees has 0.25; at 0.1 the axis is still good to half a voxel, 0.005 per cent of strain
+            if (sizes.at<double>(2) < 0.1 * sizes.at<double>(0))
+                return refuse(QObject::tr("The radiographs lie too much in one direction to tell where the axis stood; take some from all round."));
+            cv::solve(lines, across, by, cv::DECOMP_SVD);
+            const cv::Mat rest = across - lines * by;
+            along /= double(alongs.size());
+            double spread = 0;
+            for (double v : alongs)
+                spread += (v - along) * (v - along);
+            found.leftAcross = cv::norm(rest) / std::sqrt(double(rest.rows));
+            found.leftAlong = std::sqrt(spread / double(alongs.size()));
+            // ⚑ Something else can match well at each place and be somewhere else in every one.
+            if (round > 0 && std::hypot(found.leftAcross, found.leftAlong) > kMostLeft)
+                return refuse(wrong);
+            axis.column += by.at<double>(0);
+            axis.x -= by.at<double>(1) * view.pixel;
+            axis.y -= by.at<double>(2) * view.pixel;
+            axis.z -= axis.down * along * view.pixel;
+            found.axis = axis;
+            if (std::max({std::abs(by.at<double>(0)), std::abs(by.at<double>(1)), std::abs(by.at<double>(2)), std::abs(along)}) < 0.01)
+                break;
+        }
+        return found;
+    };
+    const AxisFound straight = follow(starts[0]), mirrored = follow(starts[1]);
+    if (straight.trouble.isEmpty() != mirrored.trouble.isEmpty())
+        return straight.trouble.isEmpty() ? straight : mirrored;
+    return mirrored.match > straight.match ? mirrored : straight;
 }
