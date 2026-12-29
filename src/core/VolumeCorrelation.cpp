@@ -448,13 +448,16 @@ QString volumeReport(const VolumeResult &result)
                                  : QObject::tr("%1 of them on a second try, starting from their neighbors."))
                     .arg(locale.toString(result.recovered));
     if (result.inBlocks)
-        said << QObject::tr("It was measured block by block, for want of memory; that changes nothing in the answer.");
+        said << QObject::tr("It was measured block by block, for want of memory; that changes the answer by no more than rounding does.");
     if (!result.card.isEmpty())
-        said << (result.cardTrouble.isEmpty() ? QObject::tr("The cubes were matched on the graphics card, %1.").arg(result.card)
+        said << (result.cardTrouble.isEmpty() ? QObject::tr("The cubes were matched on the graphics card, %1, which changes the answer by no more than rounding does.").arg(result.card)
                                               : QObject::tr("The graphics card, %1, could not finish, so the processor did the rest: %2")
                                                     .arg(result.card, result.cardTrouble));
     else if (!result.cardTrouble.isEmpty())
         said << QObject::tr("The graphics card could not be used, so the processor did the work: %1").arg(result.cardTrouble);
+    if ((result.inBlocks || !result.card.isEmpty()) && result.withoutChanged > 0)
+        said << QObject::tr("Where the material changed, rounding can decide what is left out, so a few points there come out "
+                            "otherwise than in a run without.");
     if (result.stepped)
         said << QObject::tr("%1 could not be followed from the first scan any more, so they were followed from a later one where "
                             "they had been found, and the movements added; the errors of both are in them.")

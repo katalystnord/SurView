@@ -428,7 +428,7 @@ place of `still_ground_places`: one standard deviation of strain, the same for a
 is then such that the points as a whole neither moved nor turned, since that part is not known.
 
 `graphics_card` names the card the cubes were matched on, where one was used (since 2026-12-29); the
-answers are the processor's to the solver's own rounding.
+answers are the processor's but for rounding.
 
 Where material that changed was looked for, the field value `changed_material` is the share of the
 voxels looked at that changed, and the point array `changed_share` the part of each point's cube

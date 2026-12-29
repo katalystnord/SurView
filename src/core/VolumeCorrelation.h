@@ -67,7 +67,7 @@ struct VolumeSettings
     // pair that needs more is measured block by block (VolumeBlocks.h). Not kept in a project.
     qint64 memory = 0;
     // Match the cubes on the graphics card. ⚑ Not kept in a project either: whether a card may be
-    // taken is for whoever sits at it to say. The answer is the same to the solver's own rounding.
+    // taken is for whoever sits at it to say. The answer is the same but for rounding (VolumeBlocks.h).
     bool card = false;
 };
 
@@ -145,7 +145,7 @@ struct VolumeResult
     double turnDegrees = 0;
     double leastFlatteningSeen = 0;     // at the middle point
     double seconds = 0;
-    bool inBlocks = false;      // for want of memory; the answer is the same
+    bool inBlocks = false;      // for want of memory; the same answer but for rounding
     QString card;               // the graphics card that matched cubes for it; empty for none
     QString cardTrouble;        // why it did not, or not all of them
 

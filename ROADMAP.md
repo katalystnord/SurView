@@ -137,7 +137,13 @@ Asked before the card was put into SurView, and it changed the order of work. Wh
 - The search for where a cube went and the look at what changed stay on the processor.
 - A pair is given to the card 3 GB at a time, in blocks where it is larger: a card does not say how much memory it has.
 - What the card cannot do the processor does, from there on, and the report says why.
-- Open: a whole run on a real card; specimens far turned (`core/TurnSearch.h`) still look for the turn on the processor.
+- **On the RX 9070** (2026-12-29), a whole run on the aluminum foam, 16,272 cubes of 25 voxels: 52 s became 15. What is
+  left is mostly the processor's: looking for changed material takes 5.5 of it.
+- ⚑ **Leaving out changed material makes rounding visible.** Without it 1 point of 9,052 was over 0.01 voxel from the
+  processor's answer. With it 352 of 11,420 were, the worst 0.96; 67 by more than their stated error, 11 by more than three times it. The
+  processor against itself in blocks does the same: 305 points, the same worst. The averages agree to 0.0001 voxel and 0.00002 of strain.
+  Open: a mark that does not turn on the last digit, such as one voxel's weight falling off instead of in or out.
+- Open: specimens far turned (`core/TurnSearch.h`) still look for the turn on the processor.
 
 ### Openings found in the literature (2026-12-28), ranked
 
@@ -1488,7 +1494,7 @@ as a backlog with everything in it.
   **Volumes larger than memory, built 2026-12-26** (`core/VolumeBlocks.h`). A scan is kept in
   its file's own bits, on disk where it would take a quarter of what is free, and a pair that does
   not fit is measured block by block. Two simulated scans of 1000 cubed in 16 bits: 5.3 GB where the
-  whole takes 16, 15,000 points in 18 s. The answer is the same to 0.000002 voxels on
+  whole takes 16, 15,000 points in 18 s. The answer is the same (but see *Scans on the graphics card*) to 0.000002 voxels on
   simulated scans and to 0.0007 on the challenge's foam, where 0.41 GB did what took 1.56.
   Finding the specimen by gray values still works on the whole volume, at 3 bytes a voxel.
 

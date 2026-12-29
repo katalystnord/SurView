@@ -170,7 +170,7 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     form->addRow(m_through);
     connect(m_through, &QCheckBox::toggled, this, &VolumeWindow::describe);
     m_card = new QCheckBox(tr("Use the graphics card"));
-    m_card->setToolTip(tr("Matches the cubes on the graphics card, which is several times faster. The answers are the same. It is "
+    m_card->setToolTip(tr("Matches the cubes on the graphics card, which is several times faster. The answers are the same but for rounding. It is "
                           "never taken unless this is ticked, and is not saved with the project."));
     connect(m_card, &QCheckBox::toggled, this, &VolumeWindow::describe);
     form->addRow(m_card);
@@ -1214,7 +1214,7 @@ void VolumeWindow::describe()
                 plan << tr("It takes about %1 of memory.").arg(gigabytes(shown + (m_scans.size() > 1 ? volumeSeriesMemory(r, s)
                                                                                  : volumeMemory(r, m_scans.first().record, s))));
                 if (volumeWhole(r, m_scans.first().record) > volumeBudget(s))
-                    plan << tr("That is as much as is free, so it is measured block by block. The answer is the same.");
+                    plan << tr("That is as much as is free, so it is measured block by block. The answer is the same but for rounding.");
             }
             if (s.card)
                 plan << tr("The cubes are matched on the graphics card; where that cannot be done, on the processor, and the report says so.");

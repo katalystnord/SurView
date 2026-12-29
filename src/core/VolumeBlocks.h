@@ -18,6 +18,9 @@
 // their cubes can reach in either volume: the points are halved, along the direction in
 // which they or where they went lie farthest apart, until each half fits.
 //
+// ⚑ Rounding is not always small: where material that changed is left out, it decides which voxels on the edge
+// of it are, and on the foam 3 points in 100 came out more than 0.01 voxel otherwise, in blocks as on a card.
+//
 // ⚑ The answer is the same to the solver's own rounding. What a cube sees of the volumes
 // is the same voxels, and the spline, which sums over 7 voxels to each side, is given them.
 class VolumeSolver

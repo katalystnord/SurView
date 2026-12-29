@@ -2659,14 +2659,19 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   <p>
     A scan may be larger than the computer's memory. SurView then keeps it on disk while it is
     open and measures it block by block, and the window says so. The answer is the
-    same.
+    same but for rounding.
   </p>
   <p>
     Nearly all the time goes to matching cubes, and a graphics card does that several times
     faster. Tick <strong>Use the graphics card</strong> in the settings. SurView never takes the card
-    unless you do, and does not save the choice with the project. The answers are the same,
-    and the report names the card. If there is none that can be used, or it gives up, the
+    unless you do, and does not save the choice with the project. The answers are the same
+    but for rounding, and the report names the card. If there is none that can be used, or it gives up, the
     processor does the work and the report says why.
+  </p>
+  <p>
+    Rounding matters in one place: where material that changed is left out, it can decide which voxels on
+    the edge of the change are. On two scans of an aluminum foam under load, 3 points in 100 differed by more than
+    0.01 voxel between a run on the card and one without, nearly all by less than their expected error.
   </p>
 
   <h2>Saying what the specimen is</h2>
