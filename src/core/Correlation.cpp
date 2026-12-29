@@ -4,6 +4,7 @@
 #include "core/CodeMarkers.h"
 #include "core/ChangedPattern.h"
 #include "core/MatchError.h"
+#include "core/RetryReach.h"
 #include "core/StrainError.h"
 #include "core/RoiDetect.h"
 
@@ -762,16 +763,23 @@ void CorrelationRunner::run()
                 int(pointsNeedingRecovery(view, m_settings.recovery).size());
 
             const QString stageName = tr("repairing points that failed");
+            RetryReach reach(hood.searchRadius, hood.minNeighbours, threads);
             int accepted = 1;   // enough to enter the loop
             int round = 0;
 
             while (!m_cancelled && recoveryShouldContinue(round, accepted,
                                                           m_settings.recovery)
                    && recoveryCanRun(view, m_settings.recovery)) {
-                const QVector<int> attempted =
-                    pointsNeedingRecovery(view, m_settings.recovery);
                 const QVector<int> seedIndices =
                     recoverySeeds(view, m_settings.recovery);
+                const QVector<int> failed =
+                    pointsNeedingRecovery(view, m_settings.recovery);
+                const std::vector<int> worth =
+                    reach.worthTrying(queue, {failed.begin(), failed.end()},
+                                      {seedIndices.begin(), seedIndices.end()});
+                const QVector<int> attempted(worth.begin(), worth.end());
+                if (attempted.isEmpty())
+                    break;
 
                 emit progress(0, attempted.size(), stageName);
 
@@ -824,9 +832,11 @@ void CorrelationRunner::run()
                 // The same answers, written back to the engine's own points, so
                 // the reliability pass and the strain fit that follow see the
                 // repaired field rather than the one before it.
-                for (int i = 0; i < attempted.size(); i++) {
-                    if (!kept.contains(attempted[i]))
+                // Both lists are in the same order, so they are walked together.
+                for (int i = 0, k = 0; i < attempted.size() && k < kept.size(); i++) {
+                    if (attempted[i] != kept[k])
                         continue;
+                    k++;
                     queue[size_t(attempted[i])] = trial[size_t(i)];
                     recovered[size_t(attempted[i])] = true;
                 }

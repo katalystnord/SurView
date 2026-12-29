@@ -324,12 +324,25 @@ QVector<CrackLine> findCracks(const Eigen::MatrixXf &reference, QuinticBspline &
                     return true;
         return false;
     };
-    for (int k : begin) {
-        const double x = lattice.originX + (k % lattice.columns) * lattice.step, y = lattice.originY + (k / lattice.columns) * lattice.step;
-        if (known(QPointF(x, y)))
-            continue;
-        const auto first = search.judge(x, y, hints[size_t(k)].angle, kBegin);
-        if (!first || known(first->at))
+    // Most of them are nothing, so a lot is asked at once, each by one thread. What a line found
+    // on the way makes needless is thrown away.
+    const auto place = [&](int k) {
+        return QPointF(lattice.originX + (k % lattice.columns) * lattice.step, lattice.originY + (k / lattice.columns) * lattice.step);
+    };
+    const size_t lot = 4 * size_t(search.threads);
+    std::vector<std::optional<CrackPlace>> asked(begin.size());
+    for (size_t b = 0; b < begin.size(); b++) {
+        if (b % lot == 0) {
+            const int end = int(std::min(begin.size(), b + lot));
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 1)
+            for (int i = int(b); i < end; i++) {
+                const QPointF at = place(begin[size_t(i)]);
+                if (!known(at))
+                    asked[size_t(i)] = search.judge(at.x(), at.y(), hints[size_t(begin[size_t(i)])].angle, kBegin);
+            }
+        }
+        const std::optional<CrackPlace> &first = asked[b];
+        if (!first || known(place(begin[b])) || known(first->at))
             continue;
         CrackLine line;
         line.places << *first;

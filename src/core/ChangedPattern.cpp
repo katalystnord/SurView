@@ -14,6 +14,7 @@ namespace {
 // first alone would find faults in a picture without noise, the second alone in a noisy one.
 constexpr double kTimesUsual = 4.0;
 constexpr double kShareOfContrast = 0.2;
+constexpr int kStrip = 64;      // px of the picture's width that one thread takes at a time
 
 } // namespace
 
@@ -38,7 +39,8 @@ namespace {
 // For each point the nearest one that correlates far better, within twice a subset's radius:
 // at the edge of a painted patch the one beside it may be astray as well.
 // For one given up any that was not will do.
-std::vector<int> betterBeside(const std::vector<POI2D> &points, int radius, int width, int height, const std::vector<char> *givenUp)
+std::vector<int> betterBeside(const std::vector<POI2D> &points, int radius, int width, int height, const std::vector<char> *givenUp,
+                              int threads)
 {
     const auto lost = [&](size_t i) { return givenUp && (*givenUp)[i]; };
     const int side = std::max(1, radius), across = width / side + 1, down = height / side + 1;
@@ -53,7 +55,9 @@ std::vector<int> betterBeside(const std::vector<POI2D> &points, int radius, int 
         }
     }
     std::vector<int> better(points.size(), -1);
-    for (size_t i = 0; i < points.size(); i++) {
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 64)
+    for (int index = 0; index < int(points.size()); index++) {
+        const size_t i = size_t(index);
         const POI2D &poi = points[i];
         if (!(poi.result.zncc > 0.f))
             continue;
@@ -81,24 +85,28 @@ ChangedPixels changedPixels(const Eigen::MatrixXf &reference, QuinticBspline &ta
 {
     const int width = int(reference.cols()), height = int(reference.rows()), n = 2 * radius + 1;
     ChangedPixels found;
-    found.judgedBy = betterBeside(points, radius, width, height, givenUp);
+    found.judgedBy = betterBeside(points, radius, width, height, givenUp, threads);
     const auto silent = [&](size_t i) { return !(points[i].result.zncc > 0.f) || (givenUp && (*givenUp)[i] && found.judgedBy[i] < 0); };
     // Every pixel is judged by the nearest point that was measured, whose movement holds there best.
     Eigen::ArrayXXi owner = Eigen::ArrayXXi::Constant(height, width, -1), distance = Eigen::ArrayXXi::Constant(height, width, 1 << 30);
-    for (size_t i = 0; i < points.size(); i++) {
-        const POI2D &poi = points[i];
-        if (silent(i))
-            continue;
-        const int cx = int(poi.x), cy = int(poi.y);
-        for (int y = std::max(1, cy - radius); y <= std::min(height - 2, cy + radius); y++)
-            for (int x = std::max(1, cx - radius); x <= std::min(width - 2, cx + radius); x++) {
-                const int d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
-                if (d < distance(y, x)) {
-                    distance(y, x) = d;
-                    owner(y, x) = int(i);
+    // In strips of the picture, each asking the points in their order: of two equally near the first has it.
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 1)
+    for (int left = 0; left < width; left += kStrip)
+        for (size_t i = 0; i < points.size(); i++) {
+            const POI2D &poi = points[i];
+            const int cx = int(poi.x), cy = int(poi.y);
+            const int x0 = std::max({1, left, cx - radius}), x1 = std::min({width - 2, left + kStrip - 1, cx + radius});
+            if (x0 > x1 || silent(i))
+                continue;
+            for (int x = x0; x <= x1; x++)
+                for (int y = std::max(1, cy - radius); y <= std::min(height - 2, cy + radius); y++) {
+                    const int d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+                    if (d < distance(y, x)) {
+                        distance(y, x) = d;
+                        owner(y, x) = int(i);
+                    }
                 }
-            }
-    }
+        }
     found.at.setZero(height, width);
     found.judged = int((owner >= 0).count());
 
@@ -266,14 +274,21 @@ WithoutChanged leaveOutChanged(const Image2D &reference, Image2D &target, std::v
         result.share = found.judged > 0 ? double(found.changed) / found.judged : 0.0;
         result.kept = stillThePattern(found, cuts, reference);
 
-        std::vector<int> which;
-        std::vector<POI2D> again;
+        std::vector<char> reached(queue.size(), 0);
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 64)
         for (int i = 0; i < int(queue.size()); i++) {
             const POI2D &poi = queue[size_t(i)];
             if (!(poi.result.zncc > 0.f))
                 continue;
             const int x = int(std::lround(poi.x)), y = int(std::lround(poi.y));
-            if (result.kept->validCount(x, y, radius, radius) == (cuts ? cuts->validCount(x, y, radius, radius) : whole))
+            reached[size_t(i)] = result.kept->validCount(x, y, radius, radius)
+                                 != (cuts ? cuts->validCount(x, y, radius, radius) : whole);
+        }
+        std::vector<int> which;
+        std::vector<POI2D> again;
+        for (int i = 0; i < int(queue.size()); i++) {
+            const POI2D &poi = queue[size_t(i)];
+            if (!reached[size_t(i)])
                 continue;
             const int by = found.judgedBy[size_t(i)];
             if (by < 0 && lost(size_t(i)))

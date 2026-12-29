@@ -116,6 +116,18 @@ times. Turned by more than about ten degrees a subset gains less.
   0.021 and 0.020 mm off became 0.007 and 0.002, what an untouched pattern gives.
 - The simplex search has 1,000 steps by default, not 200: 54 of 54 points settle, not 27.
 
+### Where a whole run spends its time (2026-12-29)
+
+Asked before the card was put into SurView, and it changed the order of work. Whole runs, 24 threads, others also at work:
+
+- **Photographs: hardly in the solver.** The first solve and the reliability figures are 5 to 20 per cent of a run where many
+  points are lost, so a card would save a second of ten. What took the time was ours, and is mended: suspected cracks asked one
+  after another; every failed point tried again each round though nothing around it had changed (`core/RetryReach.h`);
+  loops over all points on one thread. A speckle pair of 120,900 points: 12.8 s became 7.4. The `utn` pair, moved
+  875 px: 9.7 became 7.6. Same answers to the last digit but for the retries: 22 points of 120,900 on the edge of being
+  measured were in one run and not in the other.
+- **Scans: mostly the solver.** 85 per cent of 46 s on the aluminum foam (16,272 cubes of 25 voxels). **The card goes in there first.**
+
 ### Openings found in the literature (2026-12-28), ranked
 
 1. **Each side of a crack for itself: done, 2026-12-28.** Subsets and strain use only what is connected

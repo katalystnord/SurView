@@ -92,6 +92,8 @@ add_library(surview_core STATIC
     core/Sequence.h
     core/ReferenceUpdate.cpp
     core/ReferenceUpdate.h
+    core/RetryReach.cpp
+    core/RetryReach.h
     core/Recovery.cpp
     core/Recovery.h
     core/Series.cpp
