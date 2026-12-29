@@ -142,7 +142,9 @@ Asked before the card was put into SurView, and it changed the order of work. Wh
 - ⚑ **Leaving out changed material makes rounding visible.** Without it 1 point of 9,052 was over 0.01 voxel from the
   processor's answer. With it 352 of 11,420 were, the worst 0.96; 67 by more than their stated error, 11 by more than three times it. The
   processor against itself in blocks does the same: 305 points, the same worst. The averages agree to 0.0001 voxel and 0.00002 of strain.
-  Open: a mark that does not turn on the last digit, such as one voxel's weight falling off instead of in or out.
+  Looked into (2026-12-29) and left as it is: in the first 230 slices nothing parts at all. The rest lies mostly in patches around
+  z 470 and 530, where a few points have two answers almost equally good; one tips over, what it marks is marked otherwise, and
+  its neighbors follow. Softer marks would not cure that, and the stated errors cover nearly all of it.
 - Open: specimens far turned (`core/TurnSearch.h`) still look for the turn on the processor.
 
 ### Openings found in the literature (2026-12-28), ranked

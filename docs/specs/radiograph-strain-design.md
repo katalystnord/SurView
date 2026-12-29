@@ -52,6 +52,8 @@ our own, which refuses what it does not understand.
 
 - `ImageInfo/`: width, height, number, `Angles`, `StoRADistance`, `DtoRADistance`, `PixelSize`. ⚑ The distances
   are in millimeters in a radiograph's file, that of the source negative, and in micrometers in a reconstructed scan's.
+- `ImagesTaken` is less than `NoOfImages` where a run was stopped. Dates are of the scanner's clock, the month first, the year in two
+  or four figures, and may have places left for pictures that were never taken.
 - `ImageDataN/ImageM`: a hundred to a folder. Type 5 is 16-bit, type 10 is 32-bit floating point.
 - `ReferenceData/Image` is the picture without a specimen, of a type of its own. A single `.xrm` may have none, and is
   then not usable by itself.
@@ -65,7 +67,9 @@ Each step is of use by itself, and is stopped at if the one after it does not ho
 
 1. **Done 2026-12-29. The second NIST bar** through the existing tool: 3.16 to 3.17 per cent where the scans say 3.12.
    Good enough to go on; the 0.04 is to be found before step 4 is called done.
-2. **The reader** (`core/RadiographFile.h`), against files written by the test and the real ones.
+2. **Done 2026-12-29. The reader** (`core/RadiographFile.h`, `core/CompoundFile.h`), against files written by the test and,
+   by hand, against olefile on eight real ones from two scanners, one of them stopped after 4 of 300 pictures: size, angles, distances, shifts, times and
+   pictures all the same. The first, a middle and the last picture of each, 3.3 GB for the largest, took two seconds in all.
 3. **The shadow and the axis** (`core/Shadow.h`), against a made-up specimen whose shadow is known exactly.
    ⚑ On the processor first. It is the slow part, and suits a graphics card later, or the software one.
 4. **The movement and the strain** (`core/RadiographStrain.h`), against the tool's figures on the real bar.
