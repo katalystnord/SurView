@@ -68,7 +68,9 @@ MatchPulls matchPulls(const Eigen::MatrixXf &reference, QuinticBspline &target, 
         return {};
 
     const Eigen::Index count = Eigen::Index(pixels.size());
-    Eigen::Map<Eigen::VectorXf> f(was.data(), count), g(is.data(), count);
+    // ⚑ Copied, not mapped: a sum over memory that is not Eigen's own is added up in an order that
+    // depends on where it lies, and a compiler for newer processors makes the last digit follow.
+    Eigen::VectorXf f = Eigen::Map<const Eigen::VectorXf>(was.data(), count), g = Eigen::Map<const Eigen::VectorXf>(is.data(), count);
     f.array() -= f.mean();
     g.array() -= g.mean();
     if (!(f.norm() > 0.f) || !(g.norm() > 0.f))

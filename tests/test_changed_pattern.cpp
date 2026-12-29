@@ -106,8 +106,10 @@ private slots:
         QCOMPARE(out.changedPattern, 0.0);
         QCOMPARE(out.points.size(), in.points.size());
         QVERIFY(in.converged > 500);
-        // Failed on GitHub's Linux computers twice, 2026-12-28, and never here: so it says which number
-        // differs, and whether it does between two runs of the same settings as well.
+        // ⚑ Failed on GitHub's Linux computers and never here, 2026-12-28: their compiler builds for x86-64-v3,
+        // and the expected error's last digit followed where its values lay in memory. To see it here,
+        // configure with -DCMAKE_CXX_FLAGS=-march=x86-64-v3 and run it a few times. So it says which
+        // number differs, and whether it does between two runs of the same settings as well.
         const QByteArray differs = difference(in, out);
         if (!differs.isEmpty())
             QFAIL(differs + "; the same run twice: " + difference(in, measure(before, after, false)));
