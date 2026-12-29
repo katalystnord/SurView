@@ -563,6 +563,32 @@ QString saveProject(const QString &path, const Project &project)
         root[QStringLiteral("volumes")] = volumes;
     }
 
+    if (const RadiographSession &session = project.radiographs; !session.isEmpty()) {
+        const auto stored = [&](const QString &path) { return storedPath(base, QFileInfo(path).absoluteFilePath()); };
+        QJsonObject radiographs{{QStringLiteral("heights"), session.settings.one.heights},
+                                {QStringLiteral("piece"), QJsonArray{session.settings.one.from, session.settings.one.to}},
+                                {QStringLiteral("voxelUm"), session.settings.voxelUm}};
+        if (session.scan.isValid())
+            radiographs[QStringLiteral("scan")] = scanEntry(base, {session.scan, {}, {}});
+        if (!session.own.isEmpty())
+            radiographs[QStringLiteral("own")] = stored(session.own);
+        QJsonArray visits;
+        for (const RadiographPair &visit : session.visits) {
+            QJsonArray pictures;
+            for (const RadiographPlace &place : visit.places)
+                pictures.append(QJsonObject{{QStringLiteral("file"), stored(place.path)}, {QStringLiteral("picture"), place.picture},
+                                            {QStringLiteral("angle"), place.angle}, {QStringLiteral("taken"), place.taken.toString(Qt::ISODateWithMs)}});
+            QJsonObject entry{{QStringLiteral("pictures"), pictures}};
+            if (visit.seconds)
+                entry[QStringLiteral("seconds")] = *visit.seconds;
+            if (visit.newtons)
+                entry[QStringLiteral("newtons")] = *visit.newtons;
+            visits.append(entry);
+        }
+        radiographs[QStringLiteral("visits")] = visits;
+        root[QStringLiteral("radiographs")] = radiographs;
+    }
+
     root[QStringLiteral("extensometers")] = gaugesToJson(project.extensometers);
 
     if (project.probe.isValid())
@@ -782,6 +808,42 @@ ProjectLoad loadProject(const QString &path)
             // off the volume where there are not three, so that the window refuses it by name
             session.landmarks << VolumeLandmark{value.toObject()[QStringLiteral("name")].toString(),
                                                 {at.at(0).toDouble(-1), at.at(1).toDouble(-1), at.at(2).toDouble(-1)}};
+        }
+    }
+
+    if (const QJsonObject radiographs = root[QStringLiteral("radiographs")].toObject(); !radiographs.isEmpty()) {
+        RadiographSession &session = out.project.radiographs;
+        const auto path = [&](const QJsonValue &value) {
+            const QString stored = value.toString();
+            const QString there = stored.isEmpty() || QDir::isAbsolutePath(stored) ? stored : QDir::cleanPath(base.absoluteFilePath(stored));
+            // both pictures of a visit are mostly in one file, which is told once
+            if (const QString name = QFileInfo(there).fileName(); !there.isEmpty() && !QFileInfo::exists(there) && !out.volumesAway.contains(name))
+                out.volumesAway << name;
+            return there;
+        };
+        if (radiographs.contains(QStringLiteral("scan")))
+            session.scan = readScan(base, radiographs[QStringLiteral("scan")].toObject(), out.volumesAway).record;
+        session.own = path(radiographs[QStringLiteral("own")]);
+        session.settings.one.heights = radiographs[QStringLiteral("heights")].toInt(session.settings.one.heights);
+        const QJsonArray piece = radiographs[QStringLiteral("piece")].toArray();
+        session.settings.one.from = std::max(0.0, piece.at(0).toDouble());
+        session.settings.one.to = std::max(0.0, piece.at(1).toDouble());
+        session.settings.voxelUm = std::max(0.0, radiographs[QStringLiteral("voxelUm")].toDouble());
+        for (const QJsonValue &value : radiographs[QStringLiteral("visits")].toArray()) {
+            const QJsonObject entry = value.toObject();
+            const QJsonArray pictures = entry[QStringLiteral("pictures")].toArray();
+            RadiographPair visit;
+            for (int j = 0; j < 2; j++) {
+                const QJsonObject one = pictures.at(j).toObject();
+                visit.places[size_t(j)] = {path(one[QStringLiteral("file")]), std::max(0, one[QStringLiteral("picture")].toInt()),
+                                           one[QStringLiteral("angle")].toDouble(),
+                                           QDateTime::fromString(one[QStringLiteral("taken")].toString(), Qt::ISODateWithMs)};
+            }
+            if (entry.contains(QStringLiteral("seconds")))
+                visit.seconds = entry[QStringLiteral("seconds")].toDouble();
+            if (entry.contains(QStringLiteral("newtons")))
+                visit.newtons = entry[QStringLiteral("newtons")].toDouble();
+            session.visits << visit;
         }
     }
 

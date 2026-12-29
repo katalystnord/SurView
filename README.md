@@ -60,6 +60,7 @@ It measures, on photographs you import:
 - **With one camera carried around** a specimen that stands still, such as one under a weight for
   months: the same, with a calibration board beside it, and all round it if need be.
 - **Inside a specimen**, from two CT scans or a series of them: movement and strain in the volume.
+- **Along a specimen in a CT scanner**, from one scan and two radiographs of each later visit: strain in long tests.
 - **Separate marks**: dots, code markers and patches of pattern, with one camera or two.
 
 Every point comes with how far off it may be. Results leave as `.vtu` for ParaView or

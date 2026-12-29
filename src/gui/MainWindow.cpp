@@ -5,6 +5,7 @@
 #include "CalibrationWindow.h"
 #include "VolumeWindow.h"
 #include "MarksWindow.h"
+#include "RadiographWindow.h"
 #include "FlipWindow.h"
 #include "ImageViewport.h"
 #include "PlotPanel.h"
@@ -655,6 +656,13 @@ void MainWindow::createMenus()
         m_volumes->raise();
         m_volumes->activateWindow();
     });
+    QAction *shadows = analysisMenu->addAction(tr("Strain from Two Radiographs…"));
+    shadows->setStatusTip(tr("For long tests in a CT scanner: one scan, then two radiographs of each visit"));
+    connect(shadows, &QAction::triggered, this, [this] {
+        radiographWindow()->show();
+        m_radiographs->raise();
+        m_radiographs->activateWindow();
+    });
 
     QMenu *helpMenu = menuBar()->addMenu(tr("&Help"));
     QAction *about = helpMenu->addAction(tr("&About SurView DIC"));
@@ -835,6 +843,18 @@ VolumeWindow *MainWindow::volumeWindow()
         });
     }
     return m_volumes;
+}
+
+RadiographWindow *MainWindow::radiographWindow()
+{
+    if (!m_radiographs) {
+        m_radiographs = new RadiographWindow(this);
+        connect(m_radiographs, &RadiographWindow::said, this, [this](const QString &what) { log(what); });
+        connect(m_radiographs, &RadiographWindow::curvesChanged, this, [this] {
+            m_plot->setCurves(PlotPanel::Source::Radiographs, m_radiographs->curves(), m_radiographs->times(), m_radiographs->forces());
+        });
+    }
+    return m_radiographs;
 }
 
 void MainWindow::updateMarks()

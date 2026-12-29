@@ -61,7 +61,7 @@ struct Scanner
     double column = 0;              // the axis on the detector
     int sense = 1, down = 1, mirrored = 1;
 
-    std::vector<float> radiograph(const Specimen &of, const ViewPlace &place) const
+    std::vector<float> radiograph(const Specimen &of, const ShotPlace &place) const
     {
         std::vector<float> all(size_t(width) * size_t(height));
         const double t = sense * place.angle;
@@ -88,9 +88,9 @@ struct Scanner
 
 constexpr std::array<int, 3> kSize{77, 59, 121};
 
-std::vector<ViewPlace> round(int count, double from = -97, double to = 97)
+std::vector<ShotPlace> round(int count, double from = -97, double to = 97)
 {
-    std::vector<ViewPlace> all;
+    std::vector<ShotPlace> all;
     for (int i = 0; i < count; i++)
         all.push_back({(from + (to - from) * i / (count - 1)) * M_PI / 180, 3.0 * std::sin(5.0 * i), 2.0 * std::cos(3.0 * i)});
     return all;
@@ -104,10 +104,10 @@ class TestShadow : public QObject
     const Specimen m_specimen{3};
     Matter m_scan;
 
-    std::vector<std::vector<float>> all(const Scanner &scanner, const std::vector<ViewPlace> &places)
+    std::vector<std::vector<float>> all(const Scanner &scanner, const std::vector<ShotPlace> &places)
     {
         std::vector<std::vector<float>> pictures;
-        for (const ViewPlace &place : places)
+        for (const ShotPlace &place : places)
             pictures.push_back(scanner.radiograph(m_specimen, place));
         return pictures;
     }
@@ -134,7 +134,7 @@ private slots:
         axis.z = (kSize[2] - 1) / 2.0 - 5.2;
         axis.column = 3.5;
         for (double degrees : {0.0, 33.0, 90.0, -128.0}) {
-            const ViewPlace place{degrees * M_PI / 180, 1.5, -2.25};
+            const ShotPlace place{degrees * M_PI / 180, 1.5, -2.25};
             const std::vector<float> right = scanner.radiograph(m_specimen, place);
             const PixelPart part{4, 7, 70, 60, 2};
             const std::vector<float> made = shadowOf(m_scan, scanner.view(), axis, place, part, 1, 4);
@@ -178,7 +178,7 @@ private slots:
         const auto places = round(9);
         Scanner scanner;
         std::vector<std::vector<float>> other;
-        for (const ViewPlace &place : places)
+        for (const ShotPlace &place : places)
             other.push_back(scanner.radiograph(Specimen(8), place));
         const AxisFound wrong = findAxis(m_scan, scanner.view(), other, places, 8);
         QVERIFY2(wrong.trouble.contains("does not match"), qPrintable(QStringLiteral("%1 %2 %3 %4 %5").arg(wrong.trouble).arg(wrong.match).arg(wrong.leftAcross).arg(wrong.leftAlong).arg(wrong.used)));

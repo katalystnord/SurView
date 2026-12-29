@@ -22,7 +22,7 @@ RadiographVisit visit(const std::vector<Blob> &blobs, const Moved &moved, double
 {
     RadiographVisit v;
     v.view = view();
-    v.places = {ViewPlace{first * M_PI / 180, 1.5, -2}, ViewPlace{second * M_PI / 180, -2.25, 3}};
+    v.places = {ShotPlace{first * M_PI / 180, 1.5, -2}, ShotPlace{second * M_PI / 180, -2.25, 3}};
     for (size_t j = 0; j < 2; j++)
         v.pictures[j] = radiograph(blobs, moved, v.places[j], unsigned(5 + j));
     return v;

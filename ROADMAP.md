@@ -175,7 +175,7 @@ Asked before the card was put into SurView, and it changed the order of work. Wh
    With two cameras and in scans too, and as a map, since 2026-12-28: at 37 of 37 points in a band and 0 of 272 away
    (two cameras), 0.7 of what was lost; at 16 of 16 in a layer and 0 of 48 away (scans), 0.4 of it where the layer was
    narrow against the radius, 0.5 where not. Open: the average of several photographs of a visit.
-6. Movement between two scans told from single radiographs. Large.
+6. Done 2026-12-30: strain between a scan and two radiographs of a later visit (*Analysis > Strain from Two Radiographs*).
 
 **What it cost:** changes upstream makes to its ICGN and IC-LM files can no longer be merged, only
 read and done again by hand.
@@ -1605,7 +1605,7 @@ as a backlog with everything in it.
 
 ## Later
 
-- **Strain between two CT states from two radiographs of the later one: works on a real bar, not built into SurView.**
+- **Strain between two CT states from two radiographs of the later one: works on a real bar, and in SurView since 2026-12-30.**
   With the first state scanned, radiographs of a later one are matched by moving the scan
   (`tools/measure/radiograph_strain.py`, simulated, 0.5 per cent noise, one even strain for the whole specimen). Two
   at right angles gave every strain to about 0.0001; along the specimen's axis, 0.00001 to 0.00003. That is two
@@ -1634,7 +1634,7 @@ as a backlog with everything in it.
   - The scanner's files give all that is needed: angles, distances, and the jitter it added to each picture, which
     explains where the shadows lie to 0.2 px across and 0.3 to 0.8 along. ⚑ The axis must be put right in the scan and
     not in the shadow alone: 10 voxels nearer the source read as 0.1 per cent of stretch.
-  - Building it into SurView: `docs/specs/radiograph-strain-design.md`. All but the window is done, 2026-12-30.
+  - Building it into SurView: `docs/specs/radiograph-strain-design.md`. done, 2026-12-30.
     ⚑ Found by it: a scan in one TIFF that asks to be shown turned was read turned. Movements along y had the other sign than
     out of a folder of slices, and boxes or landmarks saved in a project over such a file lie mirrored now.
   - Open: visits weeks apart, the 0.04 on the second bar, and other scanners' files.

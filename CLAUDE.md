@@ -740,8 +740,9 @@ workspace has a third direction. Manual chapter 20.
 
 ### Strain from two radiographs of a visit (2026-12-30)
 
-`core/RadiographSeries.h` over `RadiographStrain`, `Shadow` and `RadiographFile`; not on screen yet. Design, rules and what
-it is worth: `docs/specs/radiograph-strain-design.md`. For long tests in a CT scanner: one scan, then two pictures a visit.
+*Analysis > Strain from Two Radiographs*: `core/RadiographSeries.h` over `RadiographStrain`, `Shadow` and `RadiographFile`,
+`gui/RadiographWindow`. Manual chapter 23; design, rules and what it is worth: `docs/specs/radiograph-strain-design.md`.
+For long tests in a CT scanner: one scan, then two pictures a visit.
 
 - ⚑ **The scan is moved until its shadows fit; no radiograph is resampled.** The scanner's axis is put right in the scan.
 - ⚑ **The scan's own radiographs must read nothing.** What they read is taken off, its scatter is the uncertainty

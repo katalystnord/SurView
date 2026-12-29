@@ -8,6 +8,7 @@
 #include "core/ReferenceUpdate.h"
 #include "core/Roi.h"
 #include "core/Series.h"
+#include "core/RadiographSeries.h"
 #include "core/VolumeSeries.h"
 
 #include <QString>
@@ -92,6 +93,8 @@ struct Project
 
     // The scans of the inside of a specimen, with their own settings. As the landmarks.
     VolumeSession volumes;
+    // One scan and two radiographs of each visit. As above.
+    RadiographSession radiographs;
 
     // The line probe, if one is placed (invalid otherwise), for the same reason.
     LineProbe probe;

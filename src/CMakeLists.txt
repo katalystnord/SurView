@@ -214,6 +214,8 @@ add_library(surview_gui STATIC
     gui/MarksWindow.h
     gui/VolumeWindow.cpp
     gui/VolumeWindow.h
+    gui/RadiographWindow.cpp
+    gui/RadiographWindow.h
     gui/DotPicture.cpp
     gui/DotPicture.h
     gui/CollapsibleSection.cpp

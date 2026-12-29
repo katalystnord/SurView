@@ -101,7 +101,7 @@ Matter matterOf(const Volume &scan, std::array<int, 3> from, std::array<int, 3> 
     return m;
 }
 
-std::vector<float> shadowOf(const Matter &matter, const ScannerView &view, const ScannerAxis &axis, const ViewPlace &place,
+std::vector<float> shadowOf(const Matter &matter, const ScannerView &view, const ScannerAxis &axis, const ShotPlace &place,
                             const PixelPart &part, double along, int threads, const Movement *moved)
 {
     std::vector<float> shadow(size_t(part.columns) * size_t(part.rows), 0.f);
@@ -154,7 +154,7 @@ std::vector<float> shadowOf(const Matter &matter, const ScannerView &view, const
 }
 
 AxisFound findAxis(const Matter &matter, const ScannerView &view, const std::vector<std::vector<float>> &radiographs,
-                   const std::vector<ViewPlace> &places, int threads, const std::atomic<bool> *stop)
+                   const std::vector<ShotPlace> &places, int threads, const std::atomic<bool> *stop)
 {
     AxisFound found;
     const size_t n = radiographs.size();

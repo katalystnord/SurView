@@ -6,73 +6,15 @@
 // past a full turn; another file in a visit's place; the scan's distances taken for the visit's; the difference of
 // two pictures measured; the visit's own empty picture not used; no reading written as zero; the material cut too close.
 
-#include "compound_writer.h"
 #include "core/RadiographSeries.h"
-#include "shadow_photos.h"
+#include "radiograph_files.h"
 
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include <cmath>
 
-using namespace shadow_photos;
-
-namespace {
-
-constexpr double kVoxelUm = 4;
-constexpr float kEmpty = 40000;
-constexpr int kBefore[2] = {23, 31};        // air round the material in the scan
-
-struct Shot { double angle; Moved moved = still; };
-
-struct Kind { bool empty = true; double source = kSource; double odd = 0; bool difference = false; };
-
-QByteArray file(const std::vector<Blob> &blobs, const std::vector<Shot> &shots, const Kind &kind)
-{
-    using namespace compound_writer;
-    Contents c;
-    const auto each = [&](const std::function<float(size_t)> &f) {
-        QByteArray raw(qsizetype(shots.size()) * 4, 0);
-        for (size_t i = 0; i < shots.size(); i++)
-            put(raw, qint64(i) * 4, f(i));
-        return raw;
-    };
-    // a detector is not even: each pixel has its own share, the same in the picture without a specimen
-    const auto share = [](int i) { return 1.f + 0.2f * float((i * 7919) % 101) / 101.f; };
-    c["ImageInfo/ImageWidth"] = whole(kWidth);
-    c["ImageInfo/ImageHeight"] = whole(kHeight);
-    c["ImageInfo/NoOfImages"] = c["ImageInfo/ImagesTaken"] = whole(int(shots.size()));
-    c["ImageInfo/DataType"] = whole(10);
-    c["ImageInfo/Angles"] = each([&](size_t i) { return float(shots[i].angle); });
-    c["ImageInfo/StoRADistance"] = each([&](size_t) { return float(-kind.source * kVoxelUm / 1000); });
-    c["ImageInfo/DtoRADistance"] = each([](size_t) { return 9.f; });
-    c["ImageInfo/PixelSize"] = numbers({float(kPixel * kVoxelUm)});
-    c["Alignment/X-Shifts"] = each([](size_t i) { return 0.5f * float(i % 7); });
-    c["Alignment/Y-Shifts"] = each([](size_t i) { return -0.75f * float(i % 5); });
-    QByteArray empty(kWidth * kHeight * 4, 0);
-    for (int i = 0; i < kWidth * kHeight; i++)
-        put(empty, 4 * i, kEmpty * share(i));
-    for (size_t s = 0; s < shots.size(); s++) {
-        const ViewPlace place{double(float(shots[s].angle)) * M_PI / 180, 0.5 * double(s % 7), -0.75 * double(s % 5)};
-        const std::vector<float> deep = radiograph(blobs, shots[s].moved, place, unsigned(100 * shots[s].angle + 9000 + kind.odd));
-        QByteArray raw(kWidth * kHeight * 4, 0);
-        for (int i = 0; i < kWidth * kHeight; i++)
-            put(raw, 4 * i, kEmpty * share(i) * std::exp(-deep[size_t(i)] / 1500) - (kind.difference ? 20000.f : 0.f));
-        c[QStringLiteral("ImageData1/Image%1").arg(s + 1)] = raw;
-    }
-    if (kind.empty) {
-        c["ReferenceData/Image"] = empty;
-        c["ReferenceData/DataType"] = whole(10);
-    }
-    return compound(c, 4096);
-}
-
-Moved stretched(double by)
-{
-    return [by](const cv::Vec3d &p) { return cv::Vec3d(p[0] * (1 - by / 3) + 2.5, p[1] * (1 - by / 3) - 1.5, p[2] * (1 + by) + 3); };
-}
-
-} // namespace
+using namespace radiograph_files;
 
 class TestRadiographSeries : public QObject
 {
@@ -109,23 +51,8 @@ private slots:
     void initTestCase()
     {
         m_settings.voxelUm = kVoxelUm;
-        const Matter m = scanOf(m_blobs);
-        m_scan = Volume::of(kX + kBefore[0] + 14, kY + kBefore[1] + 9, kZ, {});
-        std::mt19937 dice(2);
-        const VolumeRecord &r = m_scan.record();
-        for (int z = 0; z < r.z; z++)
-            for (int y = 0; y < r.y; y++)
-                for (int x = 0; x < r.x; x++) {
-                    const int i = x - kBefore[0], j = y - kBefore[1];
-                    const bool in = i >= 0 && j >= 0 && i < kX && j < kY;
-                    m_scan.set(x, y, z, 500 + float(dice() % 9) + (in ? 20 * m.much[(size_t(z) * kY + size_t(j)) * kX + size_t(i)] : 0.f));
-                }
-        std::vector<Shot> shots;
-        for (double angle = -30; angle < 150; angle += 13)
-            shots.push_back({angle});
-        for (double angle : {18.5, 19.25, 21., 21.5, 110., 111.25, 112.5, 113.})
-            shots.push_back({angle});
-        m_own = write("own.txrm", shots);
+        m_scan = scanInAir(m_blobs);
+        m_own = write("own.txrm", ownShots());
     }
 
     void the_material_is_found_in_the_air_round_it()
@@ -150,6 +77,9 @@ private slots:
             QVERIFY2(std::abs(r.visits[v].strain - right[v]) < 2e-4, qPrintable(said));
             // what lies below a quarter of the material is taken for air, and these blobs have soft edges
             QVERIFY2(std::abs(r.atRest[v]) < 5e-4, qPrintable(QString::number(r.atRest[v])));
+            // thinner by a third of what it is longer
+            for (const HeightReading &h : r.visits[v].heights)
+                QVERIFY2(std::abs((h.widerX + h.widerY) / 2 + right[v] / 3) < 4e-3, qPrintable(QStringLiteral("%1 %2").arg(h.widerX).arg(h.widerY)));
             QVERIFY2(r.visits[v].across() < 2e-4, qPrintable(QString::number(r.visits[v].across())));
         }
         // what the first pair of directions reads at rest is off by more than its readings scatter, so it has to be taken off

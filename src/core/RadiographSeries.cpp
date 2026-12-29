@@ -1,5 +1,7 @@
 #include "core/RadiographSeries.h"
 
+#include "core/VolumeSeries.h"
+
 #include <QFileInfo>
 #include <QObject>
 #include <QTextStream>
@@ -64,6 +66,93 @@ QString radiographPair(const QStringList &paths, RadiographPair *pair)
     if (best < 0.5)
         return QObject::tr("These radiographs were taken from almost the same direction. They need to be at least 30 degrees apart, and 90 is best.");
     return {};
+}
+
+QVector<RadiographPair> radiographVisits(const QStringList &paths, QString *why)
+{
+    QVector<RadiographPair> visits;
+    QStringList single, trouble;
+    for (const QString &path : paths) {
+        RadiographFile file;
+        if (const QString problem = file.open(path); !problem.isEmpty()) {
+            trouble << QObject::tr("%1: %2").arg(QFileInfo(path).fileName(), problem);
+        } else if (file.count() == 1) {
+            single << path;
+        } else {
+            RadiographPair pair;
+            if (const QString problem = radiographPair({path}, &pair); problem.isEmpty())
+                visits << pair;
+            else
+                trouble << QObject::tr("%1: %2").arg(QFileInfo(path).fileName(), problem);
+        }
+    }
+    if (single.size() == 2) {
+        RadiographPair pair;
+        if (const QString problem = radiographPair(single, &pair); problem.isEmpty())
+            visits << pair;
+        else
+            trouble << problem;
+    } else if (!single.isEmpty()) {
+        trouble << QObject::tr("Files with one radiograph each are added two at a time, the two of one visit; these were %1.").arg(single.size());
+    }
+    *why = trouble.join(QLatin1Char(' '));
+    return visits;
+}
+
+RadiographOwn radiographOwn(const QString &path)
+{
+    RadiographOwn own;
+    own.path = path;
+    RadiographFile file;
+    own.problem = file.open(path);
+    if (!own.problem.isEmpty())
+        return own;
+    own.count = file.count();
+    own.pixelUm = file.pixelUm();
+    own.from = own.to = file.at(0).angle;
+    own.began = file.at(0).taken;
+    for (int i = 0; i < file.count(); i++) {
+        own.from = std::min(own.from, file.at(i).angle);
+        own.to = std::max(own.to, file.at(i).angle);
+        if (file.at(i).taken.isValid() && (!own.began.isValid() || file.at(i).taken < own.began))
+            own.began = file.at(i).taken;
+    }
+    if (!file.hasEmpty())
+        own.problem = QObject::tr("It holds no picture without a specimen, which the radiographs have to be held against.");
+    else if (own.count < 5 || own.to - own.from < 90)
+        own.problem = QObject::tr("It holds %1 radiographs over %2 degrees. The file the scan was made from is needed, which has them from all round.")
+                          .arg(own.count).arg(own.to - own.from, 0, 'f', 0);
+    return own;
+}
+
+FrameTimes radiographTimes(const QVector<RadiographPair> &visits)
+{
+    FrameTimes times;
+    times.reference = {true, 0.0};
+    for (const RadiographPair &visit : visits)
+        times.frames << FrameTime{visit.seconds.has_value(), visit.seconds.value_or(0.0)};
+    if (times.known() > 0)
+        times.statement = QObject::tr("From the scan's first radiograph, by the scanner's clock or as typed by the user.");
+    return times;
+}
+
+FrameForces radiographForces(const QVector<RadiographPair> &visits)
+{
+    QVector<VolumeScan> scans;
+    for (const RadiographPair &visit : visits)
+        scans << VolumeScan{{}, visit.seconds, visit.newtons};
+    return volumeForces({}, scans);
+}
+
+QVector<StretchPiece> stretchAlong(const RadiographReading &reading)
+{
+    QVector<StretchPiece> pieces;
+    for (size_t i = 1; i < reading.heights.size(); i++) {
+        const HeightReading &a = reading.heights[i - 1], &b = reading.heights[i];
+        if (b.height > a.height)
+            pieces << StretchPiece{a.height, b.height, (b.along - a.along) / (b.height - a.height)};
+    }
+    return pieces;
 }
 
 std::array<std::array<int, 3>, 2> materialWithin(const Volume &scan)
@@ -135,7 +224,7 @@ RadiographSeriesResult measureRadiographSeries(const Volume &scan, const QString
         const double pixel = file.pixelUm() > 0 ? file.pixelUm() : first.file.pixelUm();
         return ScannerView{file.at(i).sourceMm * 1000 / result.voxelUm, pixel / result.voxelUm, file.width(), file.height()};
     };
-    const auto placeOf = [](const Radiograph &r) { return ViewPlace{r.angle * M_PI / 180, r.shiftX, r.shiftY}; };
+    const auto placeOf = [](const Radiograph &r) { return ShotPlace{r.angle * M_PI / 180, r.shiftX, r.shiftY}; };
     const auto picture = [&](RadiographFile &file, int i, const std::vector<float> &empty) {
         const std::vector<float> raw = file.picture(i, &why);
         if (raw.empty())
@@ -155,7 +244,7 @@ RadiographSeriesResult measureRadiographSeries(const Volume &scan, const QString
     say(0.02, QObject::tr("Finding where the scanner's axis stood"));
     {
         std::vector<std::vector<float>> pictures;
-        std::vector<ViewPlace> places;
+        std::vector<ShotPlace> places;
         const int some = std::min(21, first.file.count());
         for (int k = 0; k < some; k++) {
             const int i = some > 1 ? int(qint64(k) * (first.file.count() - 1) / (some - 1)) : 0;
@@ -219,7 +308,8 @@ RadiographSeriesResult measureRadiographSeries(const Volume &scan, const QString
             const RadiographPlace &place = visits.at(v).places[j];
             RadiographFile file;
             reading.trouble = file.open(place.path);
-            if (reading.trouble.isEmpty() && (place.picture >= file.count() || std::abs(file.at(place.picture).angle - place.angle) > 1e-3))
+            if (reading.trouble.isEmpty() && (place.picture >= file.count() || std::abs(file.at(place.picture).angle - place.angle) > 1e-3
+                                              || file.at(place.picture).taken != place.taken))
                 reading.trouble = QObject::tr("The file is no longer the one that was added.");
             if (!reading.trouble.isEmpty())
                 break;
@@ -277,6 +367,8 @@ RadiographSeriesResult measureRadiographSeries(const Volume &scan, const QString
                         reading.heights[h].along -= part * r.heights[h].along;
                         reading.heights[h].x -= part * r.heights[h].x;
                         reading.heights[h].y -= part * r.heights[h].y;
+                        reading.heights[h].widerX -= part * r.heights[h].widerX;
+                        reading.heights[h].widerY -= part * r.heights[h].widerY;
                     }
             }
         }
@@ -332,8 +424,8 @@ QString radiographReport(const RadiographSeriesResult &result)
 Series radiographCurve(const RadiographSeriesResult &result)
 {
     Series curve;
-    curve.scans = true;
-    curve.name = QObject::tr("Strain from radiographs");
+    curve.scans = curve.visits = true;
+    curve.name = QObject::tr("Strain along the specimen");
     curve.quantity = QObject::tr("Strain along the specimen");
     curve.unit = QStringLiteral("dimensionless");
     for (int v = 0; v < result.visits.size(); v++) {

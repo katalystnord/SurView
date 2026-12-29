@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "VolumeWindow.h"
+#include "RadiographWindow.h"
 #include "MarksWindow.h"
 #include "ImageViewport.h"
 #include "PlotPanel.h"
@@ -116,6 +117,8 @@ Project MainWindow::currentProject() const
     }
     if (m_volumes)
         project.volumes = m_volumes->session();
+    if (m_radiographs)
+        project.radiographs = m_radiographs->session();
     return project;
 }
 
@@ -264,6 +267,8 @@ void MainWindow::clearSession(bool insideToo)
     m_resultsItem->takeChildren();
     if (m_volumes && insideToo)
         m_volumes->setSession({});
+    if (m_radiographs && insideToo)
+        m_radiographs->setSession({});
     // It describes the images that have just gone, so it goes with them.
     applyFrameTimeSettings(FrameTimeSettings());
     applyFrameForceSettings(FrameForceSettings());
@@ -391,6 +396,8 @@ bool MainWindow::openProjectFrom(const QString &path)
         marksWindow()->setMarks(loaded.project.marks, loaded.project.markGauges);
     if (!loaded.project.volumes.isEmpty())
         volumeWindow()->setSession(loaded.project.volumes);
+    if (!loaded.project.radiographs.isEmpty())
+        radiographWindow()->setSession(loaded.project.radiographs);
     showLandmarks();
     updateScale();
 
@@ -411,7 +418,7 @@ bool MainWindow::openProjectFrom(const QString &path)
         log(tr("  The test record has changed since this project was saved: %1")
                 .arg(loaded.recordChanged));
     for (const QString &away : loaded.volumesAway)
-        log(tr("  A scan of the inside is not where it was: %1. It stays in the list, and is measured when it is back.").arg(away));
+        log(tr("  A scan or radiograph is not where it was: %1. It stays in the list, and is measured when it is back.").arg(away));
     for (const QString &changed : loaded.changed)
         log(tr("  Changed since this project was saved: %1").arg(changed));
 

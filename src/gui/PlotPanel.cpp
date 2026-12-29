@@ -263,7 +263,7 @@ void PlotPanel::rebuildChoices()
             PlotChoice choice;
             choice.source = source;
             choice.curveIndex = i;
-            m_choice->addItem((source == int(Source::Marks) ? tr("Marks: %1") : tr("Inside: %1")).arg(curves.at(i).name),
+            m_choice->addItem((source == int(Source::Marks) ? tr("Marks: %1") : source == int(Source::Volumes) ? tr("Inside: %1") : tr("Radiographs: %1")).arg(curves.at(i).name),
                               QVariant::fromValue(choice));
         }
     }
@@ -409,7 +409,7 @@ void PlotPanel::redraw()
         bottom->SetPrecision(2);
         bottom->SetBehavior(vtkAxis::AUTO);
     } else if (!m_series.points.isEmpty()) {
-        bottom->SetTitle(qPrintable(m_series.scans ? tr("Scan") : tr("Frame")));
+        bottom->SetTitle(qPrintable(m_series.visits ? tr("Visit") : m_series.scans ? tr("Scan") : tr("Frame")));
         const int frames = m_series.points.size();
         bottom->SetBehavior(vtkAxis::FIXED);
         bottom->SetRange(0.5, frames + 0.5);
@@ -609,6 +609,11 @@ void PlotPanel::updateNote()
         return;
     }
 
+    if (m_series.visits) {
+        setNote(tr("%1, at %2 of %3 visits.").arg(m_series.name).arg(measured).arg(total)
+                + (measured < total ? QLatin1Char(' ') + tr("The breaks are visits without a reading.") : QString()) + more);
+        return;
+    }
     if (m_series.scans) {
         setNote(tr("%1, in %2 of %3 scans.").arg(m_series.name).arg(measured).arg(total)
                 + (measured < total ? QLatin1Char(' ') + tr("The breaks are scans without a reading.") : QString()) + more);

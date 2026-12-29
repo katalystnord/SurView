@@ -180,6 +180,13 @@ Project sampleProject(const QString &dir)
     project.volumes.settings.box = {{1, 2, 3}, {4, 5, 6}};
     project.volumes.voxelMm = 0.0041;
     project.volumes.landmarks = {{QStringLiteral("pin"), {3.25, 41, 1}}, {QStringLiteral("notch"), {7, 8.5, 0}}};
+    project.radiographs.scan = scan;
+    project.radiographs.own = QStringLiteral("/scans/own.txrm");
+    project.radiographs.settings.one = {13, 40, 210};
+    project.radiographs.settings.voxelUm = 4.125;
+    const QDateTime taken(QDate(2026, 11, 3), QTime(9, 41, 7, 250));
+    project.radiographs.visits = {{{RadiographPlace{QStringLiteral("/scans/a.txrm"), 3, 20.25, taken}, RadiographPlace{QStringLiteral("/scans/b.xrm"), 0, -70.5, taken.addSecs(60)}}, 86400.5, 19.5},
+                                  {{RadiographPlace{QStringLiteral("/scans/c.txrm"), 0, 1, {}}, RadiographPlace{QStringLiteral("/scans/c.txrm"), 1, 91, {}}}, {}, {}}};
     project.landmarks = {{QStringLiteral("left hole"), 31.25, 118.5},
                          {QStringLiteral("corner"), 170.0, 4.0}};
 
@@ -379,12 +386,23 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QVERIFY(volumes.settings.box == were.settings.box);
     QCOMPARE(volumes.voxelMm, 0.0041);
     QCOMPARE(volumes.landmarks.size(), 2);
+    const RadiographSession &shots = loaded.project.radiographs, &before = saved.radiographs;
+    QVERIFY(shots.scan.sha256 == before.scan.sha256 && shots.scan.files == before.scan.files && shots.own == before.own);
+    QVERIFY(shots.settings.one.heights == 13 && shots.settings.one.from == 40 && shots.settings.one.to == 210 && shots.settings.voxelUm == 4.125);
+    QCOMPARE(shots.visits.size(), 2);
+    for (int i = 0; i < 2; i++) {
+        QVERIFY(shots.visits[i].seconds == before.visits[i].seconds && shots.visits[i].newtons == before.visits[i].newtons);
+        for (size_t j = 0; j < 2; j++) {
+            const RadiographPlace &a = shots.visits[i].places[j], &b = before.visits[i].places[j];
+            QVERIFY(a.path == b.path && a.picture == b.picture && a.angle == b.angle && a.taken == b.taken);
+        }
+    }
     for (int i = 0; i < 2; i++) {
         QCOMPARE(volumes.landmarks.at(i).name, were.landmarks.at(i).name);
         QCOMPARE(volumes.landmarks.at(i).at, were.landmarks.at(i).at);
     }
     // the files are not there, which costs none of what was typed
-    QCOMPARE(loaded.volumesAway.size(), 3);
+    QCOMPARE(loaded.volumesAway.size(), 8);
     for (int i = 0; i < 2; i++) {
         QCOMPARE(loaded.project.landmarks.at(i).name, saved.landmarks.at(i).name);
         QCOMPARE(loaded.project.landmarks.at(i).x, saved.landmarks.at(i).x);

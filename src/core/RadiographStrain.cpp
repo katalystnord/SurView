@@ -101,7 +101,7 @@ RadiographReading measureRadiographs(const Matter &scan, const ScannerView &scan
     std::array<cv::Mat, 2> seen;
     const auto rowOf = [&](size_t j, double z) { return (view.height - 1) / 2.0 - visit.places[j].shiftY + axis.down * (z - axis.z) / view.pixel; };
     for (size_t j = 0; j < 2; j++) {
-        const ViewPlace &place = visit.places[j];
+        const ShotPlace &place = visit.places[j];
         const double turn = axis.sense * place.angle;
         const double middle = (view.width - 1) / 2.0 + axis.column - place.shiftX
             + (std::cos(turn) * (moved.middleX - axis.x) + std::sin(turn) * (moved.middleY - axis.y)) / view.pixel;

@@ -209,6 +209,7 @@ PARTS = [
         ("inside-a-specimen", "20. Measuring inside a specimen"),
         ("separate-marks", "21. Following separate marks"),
         ("one-camera-in-3d", "22. In 3D with one camera"),
+        ("strain-from-radiographs", "23. Strain from two radiographs"),
     ]),
     ("appendix", "Appendix", None),
 ]
@@ -338,6 +339,7 @@ index_body = """
       inside of a solid from tomography data, is Chapter 20. Following single
       dots and markers, where there is no pattern all over, is Chapter 21, and
       one camera carried around a specimen that stands still is Chapter 22.
+      Strain from two radiographs of each visit to a CT scanner is Chapter 23.
       <a href="part-1-what-dic-measures.html#two-dimensional-and-three">Chapter 1
       explains the difference</a>, because it decides which questions a
       measurement can answer at all.
@@ -3432,6 +3434,92 @@ part5_body = """
     <li>Where the camera stood is found from the same photographs, and how
     unsure that is, is part of the stated errors. The board's own size is not:
     that is the check lengths'.</li>
+  </ul>
+
+  <h1 id="strain-from-radiographs">23. Strain from two radiographs</h1>
+  <p class="lede">
+    A long test in a CT scanner need not be scanned at every visit. One scan at
+    the start and two radiographs at each later visit give the strain along
+    the specimen: minutes of scanner time and not hours.
+  </p>
+  <div class="status-note">
+    Tried on NIST's published scans of a printed metal bar in tension
+    (doi.org/10.18434/mds2-3127): 3.02 per cent of strain from two radiographs, where
+    two whole scans gave 3.04. Nobody has tried it with weeks between the visits
+    yet.
+  </div>
+
+  <h2>What to take</h2>
+  <ul>
+    <li><strong>At the first visit</strong>, scan the specimen, standing along
+    the axis it turns about. Keep the scan and the file of radiographs it was made
+    from.</li>
+    <li><strong>At each later visit</strong>, take two radiographs about 90
+    degrees apart: the same two directions every time, with the source, the
+    detector and the lens where they were for the scan. Choose directions the scan
+    has too.</li>
+    <li>The specimen needs something inside it, or on it, that shows in a
+    radiograph: pores, grains of another kind, a rough surface or powder. A
+    smooth, even bar has nothing to follow.</li>
+    <li>Files of Zeiss scanners are read (<code>.txrm</code> and
+    <code>.xrm</code>). A later visit's file may have no picture without the
+    specimen in it; the scan's own is then used, and the report says so.</li>
+  </ul>
+
+  <h2>Measuring</h2>
+  <ol>
+    <li>Choose <strong>Analysis &gt; Strain from Two Radiographs</strong>, and open
+    the scan and then its own radiographs.</li>
+    <li>Add the visits. A file with both radiographs in it is one visit, and
+    many can be added at once. Two files with one radiograph each are added
+    together.</li>
+    <li>Times come from the scanner's clock, counted from the scan's first
+    radiograph. They can be typed over, and forces typed in.</li>
+    <li>Leave the voxel size as it is, unless the scan was worked out with
+    voxels of another size than the radiographs' pixels.</li>
+    <li>Press <strong>Measure</strong>. The first visit takes a minute or two on
+    a large scan, for the scanner's axis is found first.</li>
+  </ol>
+  <figure class="plate">
+    <img src="../assets/radiographs.png" alt="A window with a list of three visits after 9.5, 30 and 60 days with strains of 0.398, 1.199 and 2.000 per cent. To the right, eight bars of nearly equal length show how much each piece of the specimen stretched at the third visit, over a table of heights and a report.">
+    <figcaption>
+      <b>A simulated specimen, stretched by 0.4, 1.2 and 2 per cent.</b>
+      The bars are drawn to one scale for all visits, so choosing another visit
+      shows how much more it stretched.
+    </figcaption>
+  </figure>
+  <p>
+    The Plot panel draws the strain against time, force or visit.
+    <strong>Save Table</strong> writes every visit and every height as a
+    <code>.csv</code> file. All of it is saved with the project.
+  </p>
+
+  <h2>What is measured, and what is not</h2>
+  <ul>
+    <li><strong>One figure for the specimen's length</strong>, along its middle,
+    and the movement at each of a few heights. Two shadows do not show what
+    happened at a point inside. For that, both states have to be scanned
+    (Chapter 20).</li>
+    <li>If the specimen bent, one side stretched more than the other. The report
+    says by how much the strain changes across it.</li>
+    <li>Twisting is not told, and a stretch of ten per cent or more is mostly
+    refused.</li>
+  </ul>
+
+  <h2>How far to trust it</h2>
+  <ul>
+    <li>The scan's own radiographs are measured as if they were a visit. Nothing
+    had stretched yet, so what they read is taken off, and how much they scatter
+    is <strong>the least</strong> a reading is uncertain by. On the metal bar that
+    was 0.006 per cent. Taking the specimen out and putting it back weeks later adds
+    to it, by how much is not known.</li>
+    <li>To learn it for your own scanner, take the specimen out and back once
+    before the load is hung, and add that as a visit. It should read
+    nothing.</li>
+    <li>If the scan's own radiographs read more than 0.1 per cent, nothing is
+    measured. The voxel size is then usually wrong.</li>
+    <li>Radiographs of another specimen, or a scan that is not the one these
+    radiographs made, are refused.</li>
   </ul>
 
   {nav}

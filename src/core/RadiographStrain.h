@@ -12,7 +12,7 @@ struct RadiographVisit
 {
     ScannerView view;
     std::array<std::vector<float>, 2> pictures;     // attenuation, whole
-    std::array<ViewPlace, 2> places;
+    std::array<ShotPlace, 2> places;
 };
 
 struct RadiographSettings

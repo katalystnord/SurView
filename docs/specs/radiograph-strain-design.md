@@ -86,8 +86,8 @@ Each step is of use by itself, and is stopped at if the one after it does not ho
    ⚑ A wrong voxel size gives a strain that looks right. The scan's own radiographs then read one where there was none: refused.
    ⚑ A scan may be a mirror image of the specimen. It fits in the middle and not toward the ends, and read 0.9 per cent at rest.
    Both ways are followed to the end, for before the axis is found they are too alike to choose by.
-6. **On screen**, in a window of its own, for none of the volume window's settings apply; with the curve on the Plot
-   panel, the saved file, the project and the manual.
+6. **Done 2026-12-30. On screen** (`gui/RadiographWindow.h`), in a window of its own, for none of the volume window's settings
+   apply; with the curve on the Plot panel, the saved table, the project and the manual (chapter 23).
 
 ## Not known
 

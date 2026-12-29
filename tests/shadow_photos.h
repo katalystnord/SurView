@@ -50,7 +50,7 @@ inline Matter scanOf(const std::vector<Blob> &blobs)
     return m;
 }
 
-inline std::vector<float> radiograph(std::vector<Blob> blobs, const Moved &moved, const ViewPlace &place, unsigned noise)
+inline std::vector<float> radiograph(std::vector<Blob> blobs, const Moved &moved, const ShotPlace &place, unsigned noise)
 {
     for (Blob &b : blobs)
         b.at = moved(b.at) + kAside;

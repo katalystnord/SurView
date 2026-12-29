@@ -36,6 +36,7 @@
 #include "gui/MainWindow.h"
 #include "gui/MarksWindow.h"
 #include "gui/ReliefWindow.h"
+#include "gui/RadiographWindow.h"
 #include "gui/VolumeWindow.h"
 #include "volume_scans.h"
 #include "mark_photos.h"
@@ -43,6 +44,7 @@
 #include "roi_helpers.h"
 #include "speckle_photos.h"
 
+#include "radiograph_files.h"
 #include <opencv2/imgcodecs.hpp>
 
 #include <QAction>
@@ -478,6 +480,7 @@ private slots:
     void with_a_wide_font_no_panel_is_cut_off_at_the_right();
     void separate_marks_are_drawn_against_force_and_come_back_with_the_project();
     void scans_of_the_inside_are_drawn_against_time_and_come_back_with_the_project();
+    void strain_from_radiographs_is_drawn_against_time_and_comes_back_with_the_project();
     void the_printed_size_of_code_markers_gives_the_scale();
     void a_mark_is_placed_on_the_reference_and_goes_with_it();
     void a_test_record_gives_each_frame_its_force_by_time();
@@ -3348,7 +3351,7 @@ void TestWorkspaceWalkthrough::with_a_wide_font_no_panel_is_cut_off_at_the_right
     MainWindow window;
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
-    for (const char *title : {"Follow Separate Marks…", "Measure Inside a Specimen…", "Calibrate Two Cameras…"})
+    for (const char *title : {"Follow Separate Marks…", "Measure Inside a Specimen…", "Strain from Two Radiographs…", "Calibrate Two Cameras…"})
         actionLabelled(&window, QString::fromUtf8(title))->trigger();
     for (CollapsibleSection *section : window.findChildren<CollapsibleSection *>())
         section->setCollapsed(false);
@@ -3581,6 +3584,75 @@ void TestWorkspaceWalkthrough::scans_of_the_inside_are_drawn_against_time_and_co
     QTRY_VERIFY_WITH_TIMEOUT(!inside->isBusy(), 30000);
     QVERIFY(inside->results().at(0).solved > 0);
     QVERIFY(!inside->results().at(1).failure.isEmpty());
+}
+
+void TestWorkspaceWalkthrough::strain_from_radiographs_is_drawn_against_time_and_comes_back_with_the_project()
+{
+    namespace rf = radiograph_files;
+    QTemporaryDir dir;
+    const auto blobs = rf::specimen(4);
+    const auto write = [&](const char *name, const std::vector<rf::Shot> &shots) {
+        QFile out(dir.filePath(QLatin1String(name)));
+        if (!out.open(QIODevice::WriteOnly) || out.write(rf::file(blobs, shots, {})) < 0)
+            qFatal("cannot write");
+        return out.fileName();
+    };
+    const Volume v = rf::scanInAir(blobs);
+    std::vector<cv::Mat> pages;
+    for (int z = 0; z < v.record().z; z++) {
+        pages.emplace_back(v.record().y, v.record().x, CV_16U);
+        for (int y = 0; y < v.record().y; y++)
+            for (int x = 0; x < v.record().x; x++)
+                pages.back().at<ushort>(y, x) = cv::saturate_cast<ushort>(v.at(x, y, z));
+    }
+    const QString tiff = dir.filePath(QStringLiteral("scan.tif"));
+    QVERIFY(cv::imwritemulti(tiff.toStdString(), pages));
+    const QString own = write("own.txrm", rf::ownShots(QStringLiteral("08/02/2022 18:00:00.000")));
+    QStringList visits;
+    const QString days[] = {QStringLiteral("08/12/2022 18:00:00.000"), QStringLiteral("09/01/2022 18:00:00.000")};
+    for (int i = 0; i < 2; i++)
+        visits << write(i ? "second.txrm" : "first.txrm", {{20, rf::stretched(0.004 * (i + 1)), days[i]}, {112, rf::stretched(0.004 * (i + 1)), days[i]}});
+
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    actionLabelled(&window, QStringLiteral("Strain from Two Radiographs…"))->trigger();
+    auto *shadows = window.findChild<RadiographWindow *>();
+    QVERIFY(shadows && shadows->isVisible());
+    shadows->openScan({tiff});
+    QTRY_VERIFY(!shadows->isBusy());
+    shadows->openOwn(own);
+    controlLabelled<QDoubleSpinBox>(shadows, QStringLiteral("Voxel size"))->setValue(rf::kVoxelUm);
+    shadows->addVisits(visits);
+    byVisibleText<QPushButton>(shadows, QStringLiteral("Measure"))->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!shadows->isBusy(), 60000);
+
+    auto *plot = window.findChild<PlotPanel *>();
+    QComboBox *offered = comboOffering(plot, QStringLiteral("Radiographs: Strain along the specimen"));
+    QVERIFY(offered);
+    chooseText(offered, QStringLiteral("Radiographs: Strain along the specimen"));
+    chooseText(comboOffering(plot, QStringLiteral("Time")), QStringLiteral("Time"));
+    const Series curve = plot->currentSeries();
+    QCOMPARE(curve.drawnCount(), 2);
+    QCOMPARE(curve.points.at(1).time.seconds, 30 * 86400.0);
+    QVERIFY(std::abs(curve.points.at(1).value - 0.008) < 2e-4);
+    QVERIFY(somethingOnScreenSays(&window, QStringLiteral("at 2 of 2 visits")));
+
+    const QString path = dir.filePath(QStringLiteral("s.svproj"));
+    QVERIFY(window.saveProjectTo(path));
+    actionLabelled(&window, QStringLiteral("New Project"))->trigger();
+    QVERIFY(shadows->visits().isEmpty());
+    QVERIFY(!comboOffering(plot, QStringLiteral("Radiographs: Strain along the specimen")));
+    QVERIFY(QFile::rename(visits.at(0), dir.filePath(QStringLiteral("elsewhere.txrm"))));
+    QVERIFY(window.openProjectFrom(path));
+    QTRY_VERIFY(!shadows->isBusy());
+    QCOMPARE(shadows->visits().size(), qsizetype(2));
+    QVERIFY(logView(&window)->toPlainText().contains(QStringLiteral("not where it was: first.txrm")));
+    // the visit that is away costs only itself
+    byVisibleText<QPushButton>(shadows, QStringLiteral("Measure"))->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!shadows->isBusy(), 60000);
+    QVERIFY(!shadows->result().visits.at(0).trouble.isEmpty());
+    QVERIFY(std::abs(shadows->result().visits.at(1).strain - 0.008) < 2e-4);
 }
 
 void TestWorkspaceWalkthrough::a_creep_test_counts_from_the_hung_weight_and_carries_it()

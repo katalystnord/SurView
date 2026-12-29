@@ -52,7 +52,7 @@ struct ScannerAxis
 };
 
 // One radiograph's own place: the direction, in radians, and how far the scanner had moved it, in pixels.
-struct ViewPlace
+struct ShotPlace
 {
     double angle = 0, shiftX = 0, shiftY = 0;
 };
@@ -72,7 +72,7 @@ struct PixelPart
 };
 
 // The sum along each ray, looked at every `along` voxels; as large as the part.
-std::vector<float> shadowOf(const Matter &matter, const ScannerView &view, const ScannerAxis &axis, const ViewPlace &place,
+std::vector<float> shadowOf(const Matter &matter, const ScannerView &view, const ScannerAxis &axis, const ShotPlace &place,
                             const PixelPart &part, double along, int threads, const Movement *moved = nullptr);
 
 struct AxisFound
@@ -86,4 +86,4 @@ struct AxisFound
 
 // From radiographs of the scan itself, as attenuation() gives them (RadiographFile.h), whole.
 AxisFound findAxis(const Matter &matter, const ScannerView &view, const std::vector<std::vector<float>> &radiographs,
-                   const std::vector<ViewPlace> &places, int threads, const std::atomic<bool> *stop = nullptr);
+                   const std::vector<ShotPlace> &places, int threads, const std::atomic<bool> *stop = nullptr);

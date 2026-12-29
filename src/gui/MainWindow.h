@@ -38,6 +38,7 @@ class QTreeWidget;
 class QTreeWidgetItem;
 class CalibrationWindow;
 class VolumeWindow;
+class RadiographWindow;
 class MarksWindow;
 class ComparisonWindow;
 class SurfaceWindow;
@@ -663,9 +664,11 @@ private:
     // gets the same window rather than a second one.
     CalibrationWindow *m_calibration = nullptr;
     VolumeWindow *m_volumes = nullptr;
+    RadiographWindow *m_radiographs = nullptr;
     // Made when first asked for, by the menu or by a project that has marks.
     MarksWindow *marksWindow();
     VolumeWindow *volumeWindow();
+    RadiographWindow *radiographWindow();
     void updateMarks();         // the project's photographs, for the marks window
     void updateMarkCurves();    // its curves, on the Plot panel
     MarksWindow *m_marks = nullptr;
