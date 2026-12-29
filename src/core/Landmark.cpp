@@ -5,12 +5,15 @@
 #include <algorithm>
 #include <cmath>
 
-QString nextLandmarkName(const QVector<Landmark> &landmarks)
+namespace {
+
+template <typename One>
+QString firstFreeName(const QVector<One> &landmarks)
 {
     for (int n = 1;; n++) {
         const QString name = QObject::tr("L%1").arg(n);
         const bool taken =
-            std::any_of(landmarks.cbegin(), landmarks.cend(), [&name](const Landmark &mark) {
+            std::any_of(landmarks.cbegin(), landmarks.cend(), [&name](const One &mark) {
                 return mark.name.compare(name, Qt::CaseInsensitive) == 0;
             });
         if (!taken)
@@ -18,10 +21,9 @@ QString nextLandmarkName(const QVector<Landmark> &landmarks)
     }
 }
 
-QString landmarkProblem(const QVector<Landmark> &landmarks, int index,
-                        const Landmark &candidate, const QSize &image)
+template <typename One>
+QString nameProblem(const QVector<One> &landmarks, int index, const QString &name)
 {
-    const QString name = candidate.name.simplified();
     if (name.isEmpty())
         return QObject::tr("A landmark needs a name: another program finds it by that.");
     for (int i = 0; i < landmarks.size(); i++) {
@@ -31,6 +33,35 @@ QString landmarkProblem(const QVector<Landmark> &landmarks, int index,
                                "could not tell the two apart.").arg(landmarks.at(i).name);
         }
     }
+    return QString();
+}
+
+}  // namespace
+
+QString nextLandmarkName(const QVector<Landmark> &landmarks) { return firstFreeName(landmarks); }
+QString nextLandmarkName(const QVector<VolumeLandmark> &landmarks) { return firstFreeName(landmarks); }
+
+QString landmarkProblem(const QVector<VolumeLandmark> &landmarks, int index, const VolumeLandmark &candidate,
+                        const std::array<int, 3> &size)
+{
+    const QString name = candidate.name.simplified();
+    if (const QString why = nameProblem(landmarks, index, name); !why.isEmpty())
+        return why;
+    for (size_t d = 0; d < 3; d++) {
+        if (!(candidate.at[d] >= 0.0 && candidate.at[d] <= size[d] - 1.0)) {
+            return QObject::tr("%1 has to be in the volume: x from 0 to %2, y from 0 to %3, z from 0 to %4.")
+                .arg(name).arg(size[0] - 1).arg(size[1] - 1).arg(size[2] - 1);
+        }
+    }
+    return QString();
+}
+
+QString landmarkProblem(const QVector<Landmark> &landmarks, int index,
+                        const Landmark &candidate, const QSize &image)
+{
+    const QString name = candidate.name.simplified();
+    if (const QString why = nameProblem(landmarks, index, name); !why.isEmpty())
+        return why;
     // Written so that a not-a-number is refused as well.
     const bool inside = candidate.x >= 0.0 && candidate.x <= image.width() - 1.0
                         && candidate.y >= 0.0 && candidate.y <= image.height() - 1.0;

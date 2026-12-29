@@ -100,6 +100,8 @@ private:
     void findTheMaterial();
     void setMaterial(const VolumeMaterial &material);
     void setGround(const QVector<VolumeBox> &ground);
+    void setLandmarks(const QVector<VolumeLandmark> &landmarks);
+    void landmarkEdited(int row, int column);
     VolumeMaterial material() const;
     void showVolumes();
     void showMap();
@@ -150,6 +152,10 @@ private:
     NoteLabel *m_materialNote = nullptr;
     QFormLayout *m_form = nullptr;
     QDoubleSpinBox *m_voxel = nullptr;
+    QVector<VolumeLandmark> m_landmarks;    // in the reference; no part of the measurement
+    QTableWidget *m_landmarkList = nullptr;
+    QPushButton *m_addLandmark = nullptr, *m_removeLandmark = nullptr;
+    NoteLabel *m_landmarkNote = nullptr;
     NoteLabel *m_plan = nullptr;
     QPushButton *m_measure = nullptr, *m_stopButton = nullptr, *m_save = nullptr;
     QLabel *m_stage = nullptr;

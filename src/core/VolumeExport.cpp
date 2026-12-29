@@ -199,6 +199,19 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
         number<vtkFloatArray>(grid, "mm_per_voxel", {float(provenance.voxelMm)});
     if (const auto &shape = result.reference.voxelShape; !result.reference.cubes())
         number<vtkFloatArray>(grid, "voxel_shape", {float(shape[0]), float(shape[1]), float(shape[2])});
+    if (!provenance.landmarks.isEmpty()) {
+        vtkNew<vtkStringArray> names;
+        names->SetName("landmark_names");
+        vtkNew<vtkDoubleArray> at;
+        at->SetName("landmark_voxels");
+        at->SetNumberOfComponents(3);
+        for (const VolumeLandmark &mark : provenance.landmarks) {
+            names->InsertNextValue(mark.name.toStdString());
+            at->InsertNextTuple(mark.at.data());
+        }
+        grid->GetFieldData()->AddArray(names);
+        grid->GetFieldData()->AddArray(at);
+    }
     if (provenance.scan > 0) {
         number<vtkIntArray>(grid, "scan_number", {provenance.scan});
         state(grid, "followed_through",

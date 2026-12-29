@@ -728,6 +728,8 @@ workspace has a third direction. Manual chapter 20.
   something that did not deform and taken out as one shift, turn and scale. ⚑ No more than those: what
   else is fitted would take the specimen's strain. ⚑ Cubes lie wholly on it. Ground that did not move as
   one ends the run.
+- **Landmarks** (`VolumeLandmark`, 2026-12-29) are marked where the three slices meet, in the reference only, and change
+  nothing measured.
 - **Voxels that are not cubes**: places and movements are put on one scale, the side
   along x, before strain is fitted. Counted in voxels, a turn alone reads as strain.
 

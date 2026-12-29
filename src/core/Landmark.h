@@ -6,6 +6,8 @@
 #include <QString>
 #include <QVector>
 
+#include <array>
+
 // What ties a measured field to the physical part, for a program that sets it
 // beside something else: how long a pixel is, and where named places are.
 //
@@ -32,6 +34,16 @@ QString nextLandmarkName(const QVector<Landmark> &landmarks);
 // of the same name, told apart only by a space or a capital, are refused.
 QString landmarkProblem(const QVector<Landmark> &landmarks, int index,
                         const Landmark &candidate, const QSize &image);
+
+// The same inside a scan: in voxels of the reference volume, the first one's middle at 0, 0, 0.
+struct VolumeLandmark
+{
+    QString name;
+    std::array<double, 3> at{};
+};
+QString nextLandmarkName(const QVector<VolumeLandmark> &landmarks);
+QString landmarkProblem(const QVector<VolumeLandmark> &landmarks, int index, const VolumeLandmark &candidate,
+                        const std::array<int, 3> &size);
 
 // What the panel says about the landmarks marked.
 QString landmarksNote(int marked);

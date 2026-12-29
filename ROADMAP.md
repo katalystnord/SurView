@@ -719,7 +719,8 @@ Understood well enough to start, large enough to need their own care.
      Left open: `.cine` timestamps, which need `.cine` import first, and the
      Plot panel, which still draws its curves against the frame number.
   3. ~~**A physical scale** from the known length, and **named landmarks**.~~
-     DONE 2026-12-23, under *Scale and landmarks* on the Analysis panel. Left
+     DONE 2026-12-23, under *Scale and landmarks* on the Analysis panel, and landmarks
+     inside scans on 2026-12-29 (`landmark_voxels`, spec section 6.1). Left
      open: typing a pixel size directly, for a calibrated lens or a microscope,
      and reading displacements in mm on screen.
   4. ~~**A force for each frame**, from the TenSense test record or typed.~~

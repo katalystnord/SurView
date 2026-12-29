@@ -437,6 +437,11 @@ with `scanner_scale_error`, `scanner_movement` (three rows of four, x' = A x + b
 of the reference) and `still_ground_voxels`, six numbers for each box: from x, y, z, to x, y, z.
 Without them nothing was taken out.
 
+Where the user marked landmarks (section 3.1), `landmark_names` and `landmark_voxels` (x, y, z, one
+row each, in the same order) are places in the reference volume, fractions allowed. Like the points they
+are in voxels of their own direction: a side in millimeters is `mm_per_voxel` times `voxel_shape`. A part
+is placed by three or more that are not in one line. Absent when there are none.
+
 One scan of a series also has `scan_number` (from 1), the point array `scans_between` (how
 many other scans a point was followed through; 0 is measured against the reference itself),
 and, where the user gave them, `frame_time_s`, `frame_force_N` and `reference_force_N` with

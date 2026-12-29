@@ -736,7 +736,9 @@ private slots:
         r.points[r.index(1, 2, 1)].solved = false;      // one that was not found
         QTemporaryDir dir;
         const QString path = dir.filePath("inside.vtu");
-        QCOMPARE(writeVolumeResult(path, r, {"9.9", "abc123", 0.02}), QString());
+        VolumeProvenance provenance{"9.9", "abc123", 0.02};
+        provenance.landmarks = {{QStringLiteral("v\u00e4nster pin"), {3.25, 17, 40.5}}, {QStringLiteral("notch"), {61, 5, 2}}};
+        QCOMPARE(writeVolumeResult(path, r, provenance), QString());
 
         vtkNew<vtkXMLUnstructuredGridReader> reader;
         reader->SetFileName(path.toLocal8Bit().constData());
@@ -780,6 +782,15 @@ private slots:
         QCOMPARE(said->GetArray("grid_step_voxels")->GetComponent(0, 0), 7.0);
         QCOMPARE(said->GetArray("subset_radius_voxels")->GetComponent(0, 0), 8.0);
         QCOMPARE(float(said->GetArray("mm_per_voxel")->GetComponent(0, 0)), 0.02f);
+        QCOMPARE(text("landmark_names"), QStringLiteral("v\u00e4nster pin"));
+        QCOMPARE(QString::fromStdString(vtkStringArray::SafeDownCast(said->GetAbstractArray("landmark_names"))->GetValue(1)),
+                 QStringLiteral("notch"));
+        vtkDataArray *marked = said->GetArray("landmark_voxels");
+        QVERIFY(marked && marked->GetNumberOfTuples() == 2 && marked->GetNumberOfComponents() == 3);
+        const double where[2][3] = {{3.25, 17, 40.5}, {61, 5, 2}};
+        for (int i = 0; i < 2; i++)
+            for (int d = 0; d < 3; d++)
+                QCOMPARE(marked->GetComponent(i, d), where[i][d]);
 
         r.settings.strain = false;
         QCOMPARE(writeVolumeResult(path, r, {}), QString());
@@ -788,6 +799,8 @@ private slots:
         plain->Update();
         QVERIFY(!plain->GetOutput()->GetPointData()->GetArray("strain_exx"));
         QVERIFY(!plain->GetOutput()->GetFieldData()->GetArray("mm_per_voxel"));
+        QVERIFY(!plain->GetOutput()->GetFieldData()->GetAbstractArray("landmark_names"));
+        QVERIFY(!plain->GetOutput()->GetFieldData()->GetArray("landmark_voxels"));
         QVERIFY(!plain->GetOutput()->GetFieldData()->GetArray("voxel_shape"));
 
         r.reference.voxelShape = {1, 1, 2.5};

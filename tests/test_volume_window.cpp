@@ -14,6 +14,9 @@
 // through; what was chosen kept for another volume, lost with a session or not given to a run;
 // points outside it called lost, or counted; no line in the slices, or another slice's; air
 // between the specimen and the end of the scan taken for a gap.
+// Landmarks (2026-12-29): drawn on or marked in a later scan; the cross in every slice, or its two directions
+// exchanged; kept for another volume; lost by a run or from the file; a refused edit left standing; a bad one
+// from a project kept.
 // Still ground (2026-12-28), red before the fix: a box drawn while a later scan is shown, where none is seen.
 
 #include "gui/NoteLabel.h"
@@ -35,6 +38,12 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <vtkDataArray.h>
+#include <vtkFieldData.h>
+#include <vtkNew.h>
+#include <vtkUnstructuredGrid.h>
+#include <vtkXMLUnstructuredGridReader.h>
 
 namespace {
 constexpr std::array<int, 3> kSize{72, 60, 54};
@@ -648,6 +657,163 @@ private slots:
         for (const auto &call : said)
             told = told || call.first().toString().contains(QStringLiteral("Everything counts as the specimen again"));
         QVERIFY(told);
+    }
+
+    static QTableWidget *landmarks(QWidget &w)
+    {
+        for (auto *table : w.findChildren<QTableWidget *>())
+            if (table->columnCount() == 4 && table->horizontalHeaderItem(0)->text() == QStringLiteral("Landmark"))
+                return table;
+        return nullptr;
+    }
+    // Pixels of a landmark's color within 12 of where a voxel is drawn.
+    static int drawnAt(SliceView *view, double right, double down)
+    {
+        const QImage shown = view->grab().toImage();
+        const QPointF at = view->toWidget(right, down) * shown.devicePixelRatio();
+        int found = 0;
+        for (int y = int(at.y()) - 12; y <= int(at.y()) + 12; y++)
+            for (int x = int(at.x()) - 12; x <= int(at.x()) + 12; x++)
+                if (shown.rect().contains(x, y)) {
+                    const QColor c = shown.pixelColor(x, y);
+                    found += c.red() > 200 && c.green() < 130 && c.blue() > 200;
+                }
+        return found;
+    }
+    static bool wasTold(const QSignalSpy &said, const QString &text)
+    {
+        return std::any_of(said.begin(), said.end(), [&](const auto &call) { return call.first().toString().contains(text); });
+    }
+
+private slots:
+    void a_landmark_is_marked_where_the_slices_meet_named_and_typed_finer()
+    {
+        VolumeWindow w;
+        w.show();
+        QVERIFY(!button(w, "Mark Landmark")->isEnabled());
+        w.openReference(m_before);
+        QVERIFY(idle(w));
+        QSignalSpy said(&w, &VolumeWindow::said);
+        w.goTo({20, 31, 12});
+        button(w, "Mark Landmark")->click();
+        w.goTo({50, 10, 40});
+        button(w, "Mark Landmark")->click();
+        QTableWidget *table = landmarks(w);
+        QCOMPARE(table->rowCount(), 2);
+        QCOMPARE(table->item(0, 0)->text(), QStringLiteral("L1"));
+        table->item(0, 0)->setText(QStringLiteral(" left  pin "));
+        table->item(0, 3)->setText(QStringLiteral("12.5"));
+        const QVector<VolumeLandmark> kept = w.session().landmarks;
+        QCOMPARE(kept.at(0).name, QStringLiteral("left pin"));
+        QCOMPARE(kept.at(0).at, (std::array<double, 3>{20, 31, 12.5}));
+        QCOMPARE(kept.at(1).at, (std::array<double, 3>{50, 10, 40}));
+
+        // refused, said, and what was there put back
+        table->item(1, 0)->setText(QStringLiteral("Left Pin"));
+        QCOMPARE(table->item(1, 0)->text(), QStringLiteral("L2"));
+        QVERIFY(wasTold(said, QStringLiteral("already a landmark named left pin")));
+        table->item(1, 2)->setText(QStringLiteral("60"));
+        QCOMPARE(table->item(1, 2)->text(), QStringLiteral("10"));
+        table->item(1, 1)->setText(QStringLiteral("here"));
+        QCOMPARE(table->item(1, 1)->text(), QStringLiteral("50"));
+        QCOMPARE(w.session().landmarks.at(1).at, (std::array<double, 3>{50, 10, 40}));
+
+        // choosing one in the list goes there; removing takes that one
+        table->setCurrentCell(1, 0);
+        table->setCurrentCell(0, 0);
+        QVERIFY(slice(w, "x to the right, y down")->caption().contains(QStringLiteral("z = 13 of")));
+        button(w, "Remove Landmark")->click();
+        QCOMPARE(w.session().landmarks.size(), 1);
+        QCOMPARE(w.session().landmarks.at(0).name, QStringLiteral("L2"));
+    }
+
+    void a_landmark_is_drawn_in_the_slices_through_it_and_on_the_reference_only()
+    {
+        VolumeWindow w;
+        openBoth(w);
+        QVERIFY(!button(w, "Mark Landmark")->isEnabled());      // the scan just added is shown
+        QVERIFY(says(w, "Show the reference volume to mark one"));
+        labelled<QComboBox>(w, "Show")->setCurrentIndex(0);
+        w.goTo({20, 31, 12});
+        button(w, "Mark Landmark")->click();
+        w.goTo({60, 50, 45});       // the lines of the slices out of the way
+        SliceView *xy = slice(w, "x to the right, y down");
+        const int beside = drawnAt(xy, 20, 31);
+        w.goTo({60, 50, 12});
+        QVERIFY2(drawnAt(xy, 20, 31) > 20, qPrintable(QString::number(drawnAt(xy, 20, 31))));
+        QVERIFY2(beside < drawnAt(xy, 20, 31) / 2, qPrintable(QString::number(beside)));
+        QCOMPARE(drawnAt(xy, 31, 20), 0);
+        w.grab().save(qEnvironmentVariable("SURVIEW_TEST_PICTURE", m_dir.filePath("window.png")));
+        w.goTo({20, 50, 45});
+        QVERIFY(drawnAt(slice(w, "z to the right, y down"), 12, 31) > 20);
+
+        // the later scan shows the specimen where it moved to
+        labelled<QComboBox>(w, "Show")->setCurrentIndex(1);
+        QVERIFY(idle(w));
+        w.goTo({60, 50, 12});
+        QCOMPARE(drawnAt(xy, 20, 31), 0);
+        QVERIFY(!button(w, "Mark Landmark")->isEnabled());
+        QVERIFY(says(w, "Show the reference volume to mark one"));
+        landmarks(w)->setCurrentCell(-1, -1);
+        landmarks(w)->setCurrentCell(0, 0);
+        QVERIFY(idle(w));
+        QCOMPARE(labelled<QComboBox>(w, "Show")->currentIndex(), 0);
+    }
+
+    void landmarks_go_into_the_saved_file_even_when_marked_after_the_run()
+    {
+        VolumeWindow w;
+        openBoth(w);
+        labelled<QComboBox>(w, "Show")->setCurrentIndex(0);
+        w.goTo({8, 9, 10});
+        button(w, "Mark Landmark")->click();
+        button(w, "Measure")->click();
+        QVERIFY(idle(w));
+        QVERIFY(w.result().solved > 0);
+        w.goTo({20, 31, 12});
+        button(w, "Mark Landmark")->click();
+        QVERIFY(w.result().solved > 0);
+        const QString path = m_dir.filePath("marked.vtu");
+        w.save(path);
+        vtkNew<vtkXMLUnstructuredGridReader> reader;
+        reader->SetFileName(path.toLocal8Bit().constData());
+        reader->Update();
+        vtkDataArray *marked = reader->GetOutput()->GetFieldData()->GetArray("landmark_voxels");
+        QVERIFY(marked && marked->GetNumberOfTuples() == 2);
+        QCOMPARE(marked->GetComponent(0, 1), 9.0);
+        QCOMPARE(marked->GetComponent(1, 1), 31.0);
+    }
+
+    void landmarks_stay_with_their_volume_and_their_project()
+    {
+        VolumeWindow w;
+        w.show();
+        w.openReference(m_before);
+        QVERIFY(idle(w));
+        w.goTo({20, 31, 12});
+        button(w, "Mark Landmark")->click();
+        VolumeSession kept = w.session();
+        kept.landmarks << VolumeLandmark{QStringLiteral("outside"), {20, 31, 54}};
+
+        VolumeWindow again;
+        again.show();
+        QSignalSpy told(&again, &VolumeWindow::said);
+        again.setSession(kept);
+        QVERIFY(idle(again));
+        QCOMPARE(again.session().landmarks.size(), 1);
+        QCOMPARE(landmarks(again)->rowCount(), 1);
+        QVERIFY(wasTold(told, QStringLiteral("left out")));
+
+        QSignalSpy said(&w, &VolumeWindow::said);
+        w.openReference(m_after);
+        QVERIFY(idle(w));
+        QVERIFY(w.session().landmarks.isEmpty());
+        QCOMPARE(landmarks(w)->rowCount(), 0);
+        QVERIFY(wasTold(said, QStringLiteral("landmarks were taken off")));
+        w.setSession(kept);
+        QVERIFY(idle(w));
+        w.setSession({});
+        QCOMPARE(landmarks(w)->rowCount(), 0);
     }
 };
 

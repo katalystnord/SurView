@@ -55,6 +55,12 @@ void SliceView::setGround(const QVector<VolumeBox> &ground)
     update();
 }
 
+void SliceView::setLandmarks(const QVector<VolumeLandmark> &landmarks)
+{
+    m_landmarks = landmarks;
+    update();
+}
+
 void SliceView::setMap(const VolumeResult *result, VolumeChannel channel, std::array<double, 3> movement, Colors colors)
 {
     m_result = result;
@@ -272,6 +278,23 @@ void SliceView::paintEvent(QPaintEvent *)
     }
     if (box.isValid())
         outline(box, QColor(0xff, 0xd6, 0x3d));
+    painter.setClipRect(f);
+    for (const VolumeLandmark &mark : m_landmarks) {
+        const QPointF at = toWidget(mark.at[r], mark.at[d]);
+        const QColor color(0xff, 0x5c, 0xf0);
+        // a dot alone where this slice passes beside it
+        if (std::abs(mark.at[size_t(through())] - m_place[size_t(through())]) > 0.5) {
+            painter.fillRect(QRectF(at - QPointF(2, 2), QSizeF(4, 4)), color);
+            continue;
+        }
+        painter.setPen(QPen(color, 2));
+        painter.drawLine(at - QPointF(7, 0), at + QPointF(7, 0));
+        painter.drawLine(at - QPointF(0, 7), at + QPointF(0, 7));
+        const QRectF text = painter.boundingRect(QRectF(at + QPointF(9, 3), QSizeF(1, 1)), Qt::AlignLeft | Qt::AlignTop | Qt::TextDontClip, mark.name);
+        painter.fillRect(text.adjusted(-2, 0, 2, 0), QColor(0, 0, 0, 150));
+        painter.drawText(text, Qt::AlignLeft | Qt::AlignTop | Qt::TextDontClip, mark.name);
+    }
+    painter.setClipping(false);
 }
 
 void SliceView::mousePressEvent(QMouseEvent *event)

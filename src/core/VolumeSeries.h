@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Landmark.h"
 #include "core/Series.h"
 #include "core/VolumeCorrelation.h"
 
@@ -48,6 +49,7 @@ struct VolumeSession
     QVector<VolumeScan> scans;
     VolumeSettings settings;
     double voxelMm = 0;     // 0: not given
+    QVector<VolumeLandmark> landmarks;      // in the reference
 
     bool isEmpty() const { return !reference.record.isValid() && scans.isEmpty(); }
 };

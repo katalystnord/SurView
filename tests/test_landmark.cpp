@@ -64,10 +64,28 @@ private slots:
     }
     void a_new_landmark_takes_the_first_free_name()
     {
-        QCOMPARE(nextLandmarkName({}), QStringLiteral("L1"));
+        QCOMPARE(nextLandmarkName(QVector<Landmark>{}), QStringLiteral("L1"));
         // L2 taken off and L1 renamed: the count would say L2 twice over.
-        QCOMPARE(nextLandmarkName({{QStringLiteral("l1"), 1, 1}, {QStringLiteral("L3"), 2, 2}}),
+        QCOMPARE(nextLandmarkName(QVector<Landmark>{{QStringLiteral("l1"), 1, 1}, {QStringLiteral("L3"), 2, 2}}),
                  QStringLiteral("L2"));
+    }
+    void a_place_inside_a_scan_has_to_be_in_it_and_has_a_name_of_its_own()
+    {
+        const std::array<int, 3> size{40, 50, 60};
+        const QVector<VolumeLandmark> list{{QStringLiteral("left pin"), {1, 2, 3}}, {QStringLiteral("L1"), {4, 5, 6}}};
+        QCOMPARE(nextLandmarkName(list), QStringLiteral("L2"));
+        QVERIFY(landmarkProblem(list, -1, {QStringLiteral("top"), {39, 49, 59}}, size).isEmpty());
+        QVERIFY(landmarkProblem(list, -1, {QStringLiteral("top"), {0, 0, 0}}, size).isEmpty());
+        // one side too far in each direction, where another side would still have room
+        const std::array<std::array<double, 3>, 7> off{{{39.5, 1, 1}, {1, 49.5, 1}, {1, 1, 59.5}, {-0.1, 1, 1}, {1, -0.1, 1},
+                                                        {1, 1, -0.1}, {1, std::nan(""), 1}}};
+        for (const auto &at : off) {
+            const QString why = landmarkProblem(list, -1, {QStringLiteral("top"), at}, size);
+            QVERIFY2(why.contains(QStringLiteral("x from 0 to 39, y from 0 to 49, z from 0 to 59")), qPrintable(why));
+        }
+        QVERIFY(landmarkProblem(list, -1, {QStringLiteral("Left  Pin"), {1, 1, 1}}, size).contains(QStringLiteral("already")));
+        QVERIFY(landmarkProblem(list, 0, {QStringLiteral("Left Pin"), {1, 1, 1}}, size).isEmpty());
+        QVERIFY(landmarkProblem(list, 0, {QStringLiteral(" "), {1, 1, 1}}, size).contains(QStringLiteral("needs a name")));
     }
     void two_landmarks_cannot_share_a_name()
     {

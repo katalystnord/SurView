@@ -179,6 +179,7 @@ Project sampleProject(const QString &dir)
     project.volumes.settings.strainMeasure = StrainMeasure::Cauchy;
     project.volumes.settings.box = {{1, 2, 3}, {4, 5, 6}};
     project.volumes.voxelMm = 0.0041;
+    project.volumes.landmarks = {{QStringLiteral("pin"), {3.25, 41, 1}}, {QStringLiteral("notch"), {7, 8.5, 0}}};
     project.landmarks = {{QStringLiteral("left hole"), 31.25, 118.5},
                          {QStringLiteral("corner"), 170.0, 4.0}};
 
@@ -377,6 +378,11 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QVERIFY(volumes.settings.strainMeasure == StrainMeasure::Cauchy);
     QVERIFY(volumes.settings.box == were.settings.box);
     QCOMPARE(volumes.voxelMm, 0.0041);
+    QCOMPARE(volumes.landmarks.size(), 2);
+    for (int i = 0; i < 2; i++) {
+        QCOMPARE(volumes.landmarks.at(i).name, were.landmarks.at(i).name);
+        QCOMPARE(volumes.landmarks.at(i).at, were.landmarks.at(i).at);
+    }
     // the files are not there, which costs none of what was typed
     QCOMPARE(loaded.volumesAway.size(), 3);
     for (int i = 0; i < 2; i++) {

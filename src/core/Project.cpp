@@ -555,6 +555,11 @@ QString saveProject(const QString &path, const Project &project)
         }
         if (project.volumes.voxelMm > 0)
             volumes[QStringLiteral("voxelMm")] = project.volumes.voxelMm;
+        QJsonArray landmarks;
+        for (const VolumeLandmark &mark : project.volumes.landmarks)
+            landmarks.append(QJsonObject{{QStringLiteral("name"), mark.name}, {QStringLiteral("at"), QJsonArray{mark.at[0], mark.at[1], mark.at[2]}}});
+        if (!landmarks.isEmpty())
+            volumes[QStringLiteral("landmarks")] = landmarks;
         root[QStringLiteral("volumes")] = volumes;
     }
 
@@ -772,6 +777,12 @@ ProjectLoad loadProject(const QString &path)
             }
         }
         session.voxelMm = std::max(0.0, volumes[QStringLiteral("voxelMm")].toDouble());
+        for (const QJsonValue &value : volumes[QStringLiteral("landmarks")].toArray()) {
+            const QJsonArray at = value.toObject()[QStringLiteral("at")].toArray();
+            // off the volume where there are not three, so that the window refuses it by name
+            session.landmarks << VolumeLandmark{value.toObject()[QStringLiteral("name")].toString(),
+                                                {at.at(0).toDouble(-1), at.at(1).toDouble(-1), at.at(2).toDouble(-1)}};
+        }
     }
 
     out.project.extensometers = gaugesFromJson(root[QStringLiteral("extensometers")].toArray());

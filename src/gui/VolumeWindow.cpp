@@ -322,6 +322,54 @@ VolumeWindow::VolumeWindow(QWidget *parent)
     m_report = new NoteLabel;
     runColumn->addWidget(m_report);
     column->addWidget(run);
+
+    auto *places = new QGroupBox(tr("4. Landmarks, for another program"));
+    auto *placeColumn = new QVBoxLayout(places);
+    auto *placeButtons = new QHBoxLayout;
+    m_addLandmark = new QPushButton(tr("Mark Landmark"));
+    m_addLandmark->setToolTip(tr("Marks the place where the three slices meet"));
+    connect(m_addLandmark, &QPushButton::clicked, this, [this] {
+        const VolumeLandmark mark{nextLandmarkName(m_landmarks), {double(m_place[0]), double(m_place[1]), double(m_place[2])}};
+        setLandmarks(m_landmarks + QVector<VolumeLandmark>{mark});
+        m_landmarkList->selectRow(int(m_landmarks.size()) - 1);
+        emit said(tr("Marked landmark %1 at x %2, y %3, z %4 of the reference volume.").arg(mark.name)
+                      .arg(m_place[0]).arg(m_place[1]).arg(m_place[2]));
+    });
+    m_removeLandmark = new QPushButton(tr("Remove Landmark"));
+    connect(m_removeLandmark, &QPushButton::clicked, this, [this] {
+        const int row = m_landmarkList->currentRow();
+        if (row < 0 || row >= m_landmarks.size())
+            return;
+        emit said(tr("Removed landmark %1.").arg(m_landmarks.at(row).name));
+        QVector<VolumeLandmark> left = m_landmarks;
+        left.removeAt(row);
+        setLandmarks(left);
+    });
+    placeButtons->addWidget(m_addLandmark);
+    placeButtons->addWidget(m_removeLandmark);
+    placeButtons->addStretch(1);
+    placeColumn->addLayout(placeButtons);
+    m_landmarkList = new QTableWidget(0, 4);
+    m_landmarkList->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_landmarkList->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_landmarkList->verticalHeader()->hide();
+    m_landmarkList->setHorizontalHeaderLabels({tr("Landmark"), tr("x, voxels"), tr("y, voxels"), tr("z, voxels")});
+    m_landmarkList->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_landmarkList->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_landmarkList->setMinimumHeight(110);
+    connect(m_landmarkList, &QTableWidget::cellChanged, this, &VolumeWindow::landmarkEdited);
+    connect(m_landmarkList, &QTableWidget::currentCellChanged, this, [this](int row) {
+        if (m_filling || row < 0 || row >= m_landmarks.size())
+            return;
+        const auto at = m_landmarks.at(row).at;
+        m_shown->setCurrentIndex(0);
+        goTo({int(std::lround(at[0])), int(std::lround(at[1])), int(std::lround(at[2]))});
+        updateButtons();
+    });
+    placeColumn->addWidget(m_landmarkList);
+    m_landmarkNote = new NoteLabel;
+    placeColumn->addWidget(m_landmarkNote);
+    column->addWidget(places);
     column->addStretch(1);
 
     auto *scroll = new PanelScrollArea;
@@ -670,6 +718,9 @@ void VolumeWindow::openReference(const QStringList &files)
         if (!m_ground.isEmpty())
             emit said(tr("The still ground is no longer marked: it belonged to the volume before."));
         setGround({});
+        if (!m_landmarks.isEmpty())
+            emit said(tr("The landmarks were taken off: they were marked in the volume before."));
+        setLandmarks({});
         m_place = {r.x / 2, r.y / 2, r.z / 2};
         {
             const QSignalBlocker quiet(m_shown);
@@ -736,7 +787,7 @@ void VolumeWindow::addScans(const QStringList &files)
 
 VolumeSession VolumeWindow::session() const
 {
-    VolumeSession kept{m_first, m_scans, settings(), m_voxel->value()};
+    VolumeSession kept{m_first, m_scans, settings(), m_voxel->value(), m_landmarks};
     const VolumeRecord &r = m_reference.record();
     if (kept.settings.box == VolumeBox{{0, 0, 0}, {r.x - 1, r.y - 1, r.z - 1}})
         kept.settings.box = {};
@@ -780,6 +831,7 @@ void VolumeWindow::setSession(const VolumeSession &session)
     }
     setMaterial(s.material);
     setGround(s.ground);
+    setLandmarks(session.landmarks);
     fillScans();
     setBox({});
     showVolumes();
@@ -798,6 +850,14 @@ void VolumeWindow::setSession(const VolumeSession &session)
         m_reference = *volume;
         const VolumeRecord &r = volume->record();
         setBox(box);
+        QVector<VolumeLandmark> good;
+        for (const VolumeLandmark &mark : std::as_const(m_landmarks)) {
+            if (const QString problem = landmarkProblem(good, -1, mark, {r.x, r.y, r.z}); problem.isEmpty())
+                good << mark;
+            else
+                emit said(tr("A landmark in the project was left out: %1").arg(problem));
+        }
+        setLandmarks(good);
         materialChanged();
         m_place = {r.x / 2, r.y / 2, r.z / 2};
         showVolumes();
@@ -1013,6 +1073,7 @@ void VolumeWindow::save(const QString &path)
     provenance.applicationVersion = QCoreApplication::applicationVersion();
     provenance.enginePin = QStringLiteral(SURVIEW_OPENCORR_PIN);
     provenance.voxelMm = m_voxel->value();
+    provenance.landmarks = m_landmarks;
     QString said_ = tr("Saved %1.").arg(QFileInfo(path).fileName());
     const QString why = m_results.size() > 1 ? writeVolumeSeries(path, m_results, times(), forces(), provenance, &said_)
                                              : writeVolumeResult(path, m_results.first(), provenance);
@@ -1041,6 +1102,49 @@ void VolumeWindow::setGround(const QVector<VolumeBox> &ground)
 {
     m_ground = ground;
     describe();
+}
+
+void VolumeWindow::setLandmarks(const QVector<VolumeLandmark> &landmarks)
+{
+    m_landmarks = landmarks;
+    const bool filling = std::exchange(m_filling, true);
+    QLocale numbers;
+    numbers.setNumberOptions(QLocale::OmitGroupSeparator);
+    m_landmarkList->setRowCount(int(m_landmarks.size()));
+    for (int row = 0; row < m_landmarks.size(); row++) {
+        const VolumeLandmark &mark = m_landmarks.at(row);
+        for (int c = 0; c < 4; c++) {
+            // rewritten, never replaced, as in the list of scans
+            if (!m_landmarkList->item(row, c))
+                m_landmarkList->setItem(row, c, new QTableWidgetItem);
+            m_landmarkList->item(row, c)->setText(c == 0 ? mark.name : numbers.toString(mark.at[size_t(c - 1)], 'g', 9));
+        }
+    }
+    m_filling = filling;
+    describe();
+}
+
+void VolumeWindow::landmarkEdited(int row, int column)
+{
+    if (m_filling || row < 0 || row >= m_landmarks.size())
+        return;
+    QVector<VolumeLandmark> all = m_landmarks;
+    VolumeLandmark &edited = all[row];
+    const QString text = m_landmarkList->item(row, column)->text().simplified();
+    const VolumeRecord &r = m_reference.record();
+    QString problem;
+    if (column == 0)
+        edited.name = text;
+    else if (!readNumber(text, edited.at[size_t(column - 1)]))
+        problem = tr("%1 is not a number.").arg(text);
+    if (problem.isEmpty())
+        problem = landmarkProblem(m_landmarks, row, edited, {r.x, r.y, r.z});
+    if (!problem.isEmpty())
+        emit said(tr("Landmark %1 was not changed: %2").arg(m_landmarks.at(row).name, problem));
+    // either way: shown as it was taken, or put back
+    setLandmarks(problem.isEmpty() ? all : m_landmarks);
+    if (!problem.isEmpty())
+        m_landmarkNote->setText(problem);
 }
 
 void VolumeWindow::dropResult()
@@ -1135,9 +1239,21 @@ void VolumeWindow::describe()
         const bool there = m_reference.isValid() && m_shown->currentIndex() == 0;
         view->setBox(there ? s.box : VolumeBox{});
         view->setGround(there ? m_ground : QVector<VolumeBox>{});
+        view->setLandmarks(there ? m_landmarks : QVector<VolumeLandmark>{});
         view->setCube(there ? s.subsetRadius : 0);
         view->setMaterial(there ? m_material : nullptr);
     }
+    m_landmarkNote->setText(
+        m_reference.isValid() && m_shown->currentIndex() != 0
+            ? tr("Landmarks are marked in the reference volume. Show the reference volume to mark one.")
+        : m_landmarks.isEmpty()
+            ? tr("Places you can also find on the part, such as the end of a pin or a corner: click in the slices until all "
+                 "three meet there. They are saved by name with the result, so another program can lay it in a model of the "
+                 "part. They change nothing that is measured.")
+        : m_landmarks.size() < 3
+            ? tr("Three landmarks, not in one line, say how the part is turned; fewer do not. Double-click a name or a number to "
+                 "change it, fractions too.")
+            : tr("%1 landmarks, saved by name with the result. Double-click a name or a number to change it.").arg(m_landmarks.size()));
     m_measure->setProperty("possible", possible);
     updateButtons();
 }
@@ -1155,6 +1271,9 @@ void VolumeWindow::updateButtons()
     m_measure->setEnabled(!busy && !m_scans.isEmpty() && m_measure->property("possible").toBool());
     m_stopButton->setEnabled(busy);
     m_save->setEnabled(!busy && anythingFound());
+    m_addLandmark->setEnabled(!busy && m_reference.isValid() && m_shown->currentIndex() == 0);
+    m_landmarkList->setEnabled(!busy && m_reference.isValid());
+    m_removeLandmark->setEnabled(!busy && m_landmarkList->currentRow() >= 0);
 }
 
 bool VolumeWindow::anythingFound() const

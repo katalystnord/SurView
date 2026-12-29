@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Landmark.h"
 #include "core/VolumeSeries.h"
 
 struct VolumeProvenance
@@ -12,6 +13,7 @@ struct VolumeProvenance
     int scan = 0;
     FrameTime time;
     FrameForce force, referenceForce;
+    QVector<VolumeLandmark> landmarks;
 };
 
 // The measured inside of a specimen as a VTK unstructured grid: a point where the

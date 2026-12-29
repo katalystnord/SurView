@@ -2837,6 +2837,14 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     <code>.vtu</code> for each scan and a <code>.pvd</code> file that opens them all as a
     film, in seconds if every scan has a time.
   </p>
+  <p>
+    To lay the result in a model of the part, name places that can be found in both, such
+    as the end of a pin or a corner. Show the reference volume, click in the slices until all
+    three meet there, and press <strong>Mark Landmark</strong>. Double-click its name to give it
+    the one the part uses, or a number to place it more finely. Three that are not in one line
+    say how the part is turned. They are saved with the result and change nothing that is
+    measured, so they can be marked after a run.
+  </p>
 
   <h1 id="separate-marks">21. Following separate marks</h1>
   <p class="lede">
@@ -3215,7 +3223,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
       <tr><td>Say what force each frame was taken at</td><td><strong>Analysis</strong> panel, "Frame forces" group</td></tr>
       <tr><td>Give the exported field a scale in millimeters</td><td><strong>Analysis</strong> panel, "Scale and landmarks" group: <strong>Mark Known Length</strong>, then type its real length</td></tr>
       <tr><td>Take that scale from printed code markers on the specimen</td><td><strong>Analysis</strong> panel, "Scale and landmarks" group: type the side of their black square under "Or code marker side". Every sharp marker that is not on ground is measured and the mean taken; the note says how far they agree. Measure a printed one, since many printers fit the page and change its size.</td></tr>
-      <tr><td>Name places to lay the field over the part by</td><td><strong>Analysis</strong> panel, "Scale and landmarks" group: <strong>Mark Landmark</strong></td></tr>
+      <tr><td>Name places to lay the field over the part by</td><td><strong>Analysis</strong> panel, "Scale and landmarks" group: <strong>Mark Landmark</strong>. For scans, the same button in <strong>Measure Inside a Specimen</strong></td></tr>
       <tr><td>Say when each frame was taken</td><td><strong>Analysis</strong> panel, "Frame times" group</td></tr>
       <tr><td>Measure a target photographed after the camera moved</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Reference and target from separate sessions</strong></td></tr>
       <tr><td>Fit a camera that also tilted between the sessions</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Camera tilted between the sessions (perspective)</strong></td></tr>
