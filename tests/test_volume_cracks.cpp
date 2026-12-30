@@ -116,21 +116,25 @@ private slots:
         }
     }
 
-    void neither_strain_that_rises_steeply_nor_an_even_movement_is_one()
+    // Two, since one took longer than Qt lets a case run, under the sanitizers.
+    void neither_strain_that_rises_steeply_nor_an_even_movement_is_one() { noneIsMadeUp(7); }
+    void nor_is_it_in_another_material() { noneIsMadeUp(21); }
+
+private:
+    void noneIsMadeUp(unsigned seed)
     {
-        for (unsigned seed : {7u, 21u}) {
-            const Volume first = before(seed);
-            for (const auto &[steep, over] : {std::pair(0.0, 8.0), {1.5, 8.0}, {0.5, 8.0}, {3.0, 14.0}, {2.0, 20.0}}) {
-                Way way;
-                way.steep = steep, way.over = over, way.seed = seed;
-                const VolumeResult r = measureVolume(first, later(way), settings());
-                QVERIFY(r.cracksLookedFor);
-                QVERIFY2(r.cracks.isEmpty(), qPrintable(QStringLiteral("%1 over %2, seed %3: %4").arg(steep).arg(over).arg(seed).arg(volumeReport(r))));
-                QVERIFY(!volumeReport(r).contains(QStringLiteral("jumps")));
-            }
+        const Volume first = before(seed);
+        for (const auto &[steep, over] : {std::pair(0.0, 8.0), {1.5, 8.0}, {0.5, 8.0}, {3.0, 14.0}, {2.0, 20.0}}) {
+            Way way;
+            way.steep = steep, way.over = over, way.seed = seed;
+            const VolumeResult r = measureVolume(first, later(way), settings());
+            QVERIFY(r.cracksLookedFor);
+            QVERIFY2(r.cracks.isEmpty(), qPrintable(QStringLiteral("%1 over %2, seed %3: %4").arg(steep).arg(over).arg(seed).arg(volumeReport(r))));
+            QVERIFY(!volumeReport(r).contains(QStringLiteral("jumps")));
         }
     }
 
+private slots:
     void where_voxels_are_not_cubes_it_is_told_on_the_same_scale_as_the_movement()
     {
         Way way;
