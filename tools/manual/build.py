@@ -23,7 +23,8 @@ import subprocess
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUT = os.path.join(REPO, "docs", "manual") + os.sep
+# MANUAL_OUT=folder builds it somewhere else, to be looked at before it goes on the site.
+OUT = os.environ.get("MANUAL_OUT", os.path.join(REPO, "docs", "manual")).rstrip(os.sep) + os.sep
 
 # The manual carries SurView's own version, not a number of its own: it
 # documents one state of one application, and two independent version numbers
@@ -711,11 +712,11 @@ part1_body = """
   </p>
 
   <figure class="plate">
-    <img src="../assets/strain-rotation.png" alt="A strain field over a speckled specimen that was rotated rather than deformed. The map is near-uniform on a diverging scale centred on zero, running from -0.000457 to 0.000116.">
+    <img src="../assets/strain-rotation.png" alt="A strain field over a speckled specimen that was rotated rather than deformed. The map is near-uniform on a diverging scale centred on zero, running from -0.000475 to 0.000107.">
     <figcaption>
       <b>A rotation is not a strain.</b> This specimen was turned, not
       stretched, and the correct answer is zero strain everywhere. The
-      fitted field reads -0.000457 to 0.000116 across the whole specimen:
+      fitted field reads -0.000475 to 0.000107 across the whole specimen:
       zero, to within the method's own noise. A shape function that
       mistook rotation for strain would read around 0.017 here, the sine
       of the angle, and it would look entirely plausible on a colour map.
@@ -1290,9 +1291,9 @@ part2_body = """
   </p>
 
   <figure class="plate">
-    <img src="../assets/repair-map.png" alt="A map showing which points a second pass repaired on a real dogbone specimen. Most of the field is one flat colour for points measured on the first solve, with patches of a second colour around the two holes, along the edges, and in a band across the gauge length.">
+    <img src="../assets/repair-map.png" alt="A map showing which points a second pass repaired on a real dogbone specimen. Most of the field is one flat colour for points measured on the first solve, with patches of a second colour around the two holes, and along the edges.">
     <figcaption>
-      <b>Where the repairs fell.</b> 2531 of 9044 measured points on this
+      <b>Where the repairs fell.</b> 982 of 6675 measured points on this
       real specimen were recovered by the second pass. The map answers what
       the count cannot: they cluster around the holes and along the edges,
       which is the specimen talking, rather than scattering evenly, which
@@ -1546,7 +1547,7 @@ part3_body = """
   </p>
 
   <figure class="plate tight">
-    <img src="../assets/point-readout.png" alt="A point readout panel listing the reference pixel, displacement, magnitude, correlation, noise floor sigma, match conditioning beta, and fitted strain for one measured point, each with a sentence beneath it saying what it cannot tell you.">
+    <img src="../assets/point-readout.png" alt="A point readout panel listing the reference pixel, displacement, magnitude, correlation, noise floor, expected error, match conditioning and fitted strain for one measured point beside a hole, each with a sentence beneath it saying what it cannot tell you.">
     <figcaption>
       <b>One point, and what each of its numbers is not.</b> Every channel
       carries a sentence stating its own limits, next to the number rather
@@ -1625,7 +1626,7 @@ part3_body = """
     turn it. It follows the frame and the map chosen in the main window.
   </p>
   <figure class="plate">
-    <img src="../assets/strain-relief.png" alt="A window with a lattice of thin lines on dark blue. It rises to a red peak beside each of two holes. Words in the picture say: a graph of strain, not a shape, 0.01 of strain stands 100 px tall.">
+    <img src="../assets/strain-relief.png" alt="A window with a lattice of thin lines on dark blue. It has two holes, and is higher and redder beside them. Words in the picture say: a graph of strain, not a shape, 0.01 of strain stands 100 px tall.">
     <figcaption>
       <b>A strip with two holes, pulled lengthwise.</b> The strain rises
       beside each hole. The strip itself is flat.
@@ -2199,13 +2200,13 @@ part4_body = """
   </p>
 
   <figure class="plate">
-    <img src="../assets/separate-sessions.png" alt="A speckled rig with a specimen disc on it. Two tall blue rectangles at the left and right edges mark stationary ground; a green ellipse marks the region measured on the disc, which carries a displacement field coloured from blue to red, 1.04 to 1.92 px.">
+    <img src="../assets/separate-sessions.png" alt="A speckled rig with a specimen disc on it. Two tall blue rectangles at the left and right edges mark stationary ground; a green ellipse marks the region measured on the disc, which carries a displacement field coloured from blue to red, 1.05 to 1.92 px.">
     <figcaption>
       <b>A target from a second session, aligned on ground.</b> The target
       was photographed 7 per cent closer, turned 3.5 degrees and shifted,
       in an image of another size. The two blue rectangles are ground
       marked on the rig; the field on the disc is the specimen's own
-      movement, 1.04 to 1.92 px, in the reference's pixels, with the
+      movement, 1.05 to 1.92 px, in the reference's pixels, with the
       camera move taken out.
     </figcaption>
   </figure>
@@ -2722,8 +2723,8 @@ part5_body = """
   <figure class="plate">
     <img src="../assets/calibrate-two-cameras.png" alt="The calibration window. At the left the board, a list of eight photograph pairs with their tilt, error, check and size, and the numbers of both cameras with their uncertainties; at the right a left and a right photograph of a tilted board of dots with a cross drawn on every dot found.">
     <figcaption>
-      <b>Eight simulated pairs.</b> The cross on each dot is where it was
-      found. The cameras that took these pictures had focal lengths of 2400
+      <b>Eight simulated pairs.</b> One was knocked and is left out by hand, and in
+      one a ring of the board is hidden. The cross on each dot is where it was found. The cameras that took these pictures had focal lengths of 2400
       and 2430 px.
     </figcaption>
   </figure>
@@ -2803,10 +2804,10 @@ part5_body = """
 
   <h2>What comes back</h2>
   <figure class="plate">
-    <img src="../assets/two-cameras.png" alt="The main window after a run with two cameras. The project list shows each left image with its right partner; the picture shows part of a speckled cylinder colored by height, highest along its middle; the Cameras section says two pairs of target images are ready.">
+    <img src="../assets/two-cameras.png" alt="The main window after a run with two cameras. The project list shows each left image with its right partner; the picture shows part of a speckled cylinder colored by strain, with a red band across its middle; the Cameras section says three pairs of target images are ready.">
     <figcaption>
-      <b>A simulated cylinder, 60 mm in radius, moved 4 mm toward the
-      cameras.</b> The map is its height above a flat plane.
+      <b>A simulated cylinder, 60 mm in radius, that stretches most in a band
+      across its middle.</b> The map is the strain along it.
     </figcaption>
   </figure>
   <p>
@@ -2834,10 +2835,9 @@ part5_body = """
     window: choose another frame or another map there and it changes here.
   </p>
   <figure class="plate">
-    <img src="../assets/surface-3d.png" alt="The 3D window: a curved, speckled surface colored by height, seen a little from one side, with axes in millimeters and a color scale. The words above it say that shape and movement are at their true size and that 15 of 3364 points were not measured.">
+    <img src="../assets/surface-3d.png" alt="The 3D window: a curved, speckled surface colored by strain, seen a little from one side, with a red band across it, axes in millimeters and a color scale.">
     <figcaption>
-      <b>The same cylinder, seen from one side.</b> The notches at its edge
-      are points that were not measured.
+      <b>The same cylinder, seen from one side.</b>
     </figcaption>
   </figure>
   <p>
