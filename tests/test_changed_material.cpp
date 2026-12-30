@@ -5,8 +5,11 @@
 // cube changed asked itself; its own idea of what is usual; voxels near a point without an answer
 // judged by none; light not evened out; a limit of 1.5 times the usual; no share of the contrast
 // asked for; the voxels next to a changed one kept; slopes forgotten; a series without it.
+// 2026-12-30, rows read whole: a row that runs out of the scan left empty, and voxels outside the specimen counted, both only by
+// the case that counts them; the slope along a row forgotten; the first voxel of a line smoothed without the next.
 // Not caught: single voxels judged without those around them; a point solved again from its own
 // place and not its neighbor's, which the retry of lost points makes good.
+#include "core/ChangedMaterial.h"
 #include "core/VolumeCorrelation.h"
 #include "core/VolumeExport.h"
 #include "core/VolumeSeries.h"
@@ -19,6 +22,8 @@
 #include <vtkPointData.h>
 #include <vtkUnstructuredGrid.h>
 #include <vtkXMLUnstructuredGridReader.h>
+
+#include "opencorr.h"
 
 #include <QTemporaryDir>
 #include <QtTest>
@@ -133,6 +138,40 @@ private slots:
     }
 
     // ⚑ Another brightness, contrast and noise are not another material.
+    // One cube of 17 voxels, moved 4 toward the scan's end: six of its columns come from beyond where a value can be read.
+    void what_lies_in_both_scans_and_in_the_specimen_is_looked_at_and_nothing_else()
+    {
+        const int n = 40, radius = 8;
+        const auto gray = [](int x, int y, int z) { return float(100 + 40 * std::sin(0.9 * x + 0.3 * y) + 30 * std::cos(0.7 * y - 0.8 * z)); };
+        Volume first = Volume::of(n, n, n, {});
+        opencorr::Image3D second(n, n, n);
+        std::vector<uint8_t> in(size_t(n) * n * n);
+        for (int z = 0; z < n; z++)
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++) {
+                    first.set(x, y, z, gray(x, y, z));
+                    second.vol_mat[z][y][x] = gray(x - 4, y, z);
+                    in[(size_t(z) * n + size_t(y)) * n + size_t(x)] = x < 28;
+                }
+        opencorr::TricubicBspline moved(second);
+        moved.prepare();
+        std::vector<opencorr::POI3D> points{opencorr::POI3D(31, 20, 20)};
+        points[0].deformation.u = 4;
+        points[0].result.zncc = 0.99f;
+        VolumeGrid grid;
+        grid.first = {31, 20, 20};
+        grid.count = {1, 1, 1};
+        grid.step = 20;
+        const opencorr::ValidVoxelMask3D specimen(in, n, n, n, 0);
+        const std::vector<char> measured{1};
+        for (const opencorr::ValidVoxelMask3D *mask : {static_cast<const opencorr::ValidVoxelMask3D *>(nullptr), &specimen}) {
+            ChangedMaterial look(first, points, measured, grid, radius, mask, nullptr);
+            look.learn({0}, moved, {0, 0, 0}, 2);
+            QCOMPARE(look.judged(), qint64((mask ? 5 : 11) * 17 * 17));     // from 23 to 27, and to 33
+            QCOMPARE(look.changed(), qint64(0));
+        }
+    }
+
     void where_nothing_changed_the_answer_is_the_same_to_the_last_digit()
     {
         const Volume after = later({}, true, 1, 1.4);

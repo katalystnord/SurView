@@ -138,7 +138,8 @@ Asked before the card was put into SurView, and it changed the order of work. Wh
 - A pair is given to the card 3 GB at a time, in blocks where it is larger: a card does not say how much memory it has.
 - What the card cannot do the processor does, from there on, and the report says why.
 - **On the RX 9070** (2026-12-29), a whole run on the aluminum foam, 16,272 cubes of 25 voxels: 52 s became 15. What is
-  left is mostly the processor's: looking for changed material takes 5.5 of it.
+  left is mostly the processor's: looking for changed material took 5.5 of it. Since 2026-12-30 it reads whole rows as the solver
+  does: 3 s less on the same foam on the processor, every answer the same to the last digit. Not timed beside the card.
 - ⚑ **Leaving out changed material makes rounding visible.** Without it 1 point of 9,052 was over 0.01 voxel from the
   processor's answer. With it 352 of 11,420 were, the worst 0.96; 67 by more than their stated error, 11 by more than three times it. The
   processor against itself in blocks does the same: 305 points, the same worst. The averages agree to 0.0001 voxel and 0.00002 of strain.

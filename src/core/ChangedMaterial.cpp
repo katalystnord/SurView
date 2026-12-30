@@ -26,6 +26,22 @@ struct ChangedMaterial::Laid
     std::vector<float> smooth, sum, many;
 
     explicit Laid(int side) : n(side), was(size_t(n) * n * n), is(was), counts(was), smooth(was), sum(was), many(was) {}
+    // To each voxel the one before it and the one after it, `step` away.
+    void addNeighbors(std::vector<float> &of, size_t step)
+    {
+        const size_t line = step * size_t(n);
+        for (size_t start = 0; start < of.size(); start += line) {
+            const float *from = &of[start];
+            float *to = &smooth[start];
+            for (size_t i = 0; i < step; i++)
+                to[i] = from[i] + from[i + step];
+            for (size_t i = step; i < line - step; i++)
+                to[i] = from[i] + from[i - step] + from[i + step];
+            for (size_t i = line - step; i < line; i++)
+                to[i] = from[i] + from[i - step];
+        }
+        std::swap(of, smooth);
+    }
     // The difference over 3 by 3 by 3 voxels; -1 where there is none.
     void differences(const Usual &usual)
     {
@@ -33,16 +49,9 @@ struct ChangedMaterial::Laid
             sum[i] = counts[i] * float((double(is[i]) - usual.isMean) * usual.gain - (double(was[i]) - usual.wasMean));
             many[i] = counts[i];
         }
-        for (std::vector<float> *of : {&sum, &many}) {
-            for (int step : {1, n, n * n}) {
-                std::vector<float> &from = *of;
-                for (int i = 0; i < int(from.size()); i++) {
-                    const int at = i / step % n;
-                    smooth[size_t(i)] = from[size_t(i)] + (at > 0 ? from[size_t(i - step)] : 0.f) + (at + 1 < n ? from[size_t(i + step)] : 0.f);
-                }
-                std::swap(from, smooth);
-            }
-        }
+        for (std::vector<float> *of : {&sum, &many})
+            for (size_t step : {size_t(1), size_t(n), size_t(n) * size_t(n)})
+                addNeighbors(*of, step);
         for (size_t i = 0; i < was.size(); i++)
             smooth[i] = counts[i] > 0.f ? std::abs(sum[i] / many[i]) : -1.f;
     }
@@ -119,27 +128,49 @@ void ChangedMaterial::lay(const POI3D &poi, TricubicBspline &second, const std::
 {
     const VolumeRecord &size = m_first.record();
     const DeformationVector3D &m = poi.deformation;
-    size_t i = 0;
+    const int n = laid.n, left = int(poi.x) - m_radius;
+    std::fill(laid.was.begin(), laid.was.end(), 0.f);
+    std::fill(laid.is.begin(), laid.is.end(), 0.f);
+    std::fill(laid.counts.begin(), laid.counts.end(), 0.f);
+    std::vector<float> along(static_cast<size_t>(n));
+    for (int a = 0; a < n; a++)
+        along[size_t(a)] = float(a - m_radius);
+    size_t start = 0;
     for (int c = -m_radius; c <= m_radius; c++)
-        for (int b = -m_radius; b <= m_radius; b++)
-            for (int a = -m_radius; a <= m_radius; a++, i++) {
-                const int x = int(poi.x) + a, y = int(poi.y) + b, z = int(poi.z) + c;
-                laid.was[i] = laid.is[i] = laid.counts[i] = 0;
-                if (x < 0 || y < 0 || z < 0 || x >= size.x || y >= size.y || z >= size.z)
-                    continue;
+        for (int b = -m_radius; b <= m_radius; b++, start += size_t(n)) {
+            const int y = int(poi.y) + b, z = int(poi.z) + c;
+            if (y < 0 || z < 0 || y >= size.y || z >= size.z)
+                continue;
+            float *was = &laid.was[start], *is = &laid.is[start], *counts = &laid.counts[start];
+            int many = 0;
+            for (int a = std::max(0, -left); a < std::min(n, size.x - left); a++) {
                 // ⚑ Not beside it either, or a holder that moved shows through its edge.
-                if (m_specimen && !m_specimen->isValid(x, y, z))
+                if (m_specimen && !m_specimen->isValid(left + a, y, z))
                     continue;
-                Point3D there(float(x - from[0]) + m.u + m.ux * float(a) + m.uy * float(b) + m.uz * float(c),
-                              float(y - from[1]) + m.v + m.vx * float(a) + m.vy * float(b) + m.vz * float(c),
-                              float(z - from[2]) + m.w + m.wx * float(a) + m.wy * float(b) + m.wz * float(c));
+                was[a] = m_first.at(left + a, y, z);
+                counts[a] = 1;
+                many++;
+            }
+            if (many == 0)
+                continue;
+            const WarpedRow row = {{float(int(poi.x) - from[0]) + m.u + m.uy * float(b) + m.uz * float(c), 1 + m.ux, 0},
+                                   {float(y - from[1]) + m.v + m.vy * float(b) + m.vz * float(c), m.vx, 0},
+                                   {float(z - from[2]) + m.w + m.wy * float(b) + m.wz * float(c), m.wx}};
+            // a whole row at once, eight voxels at a time, unless it runs out of the scan
+            if (second.sampleRow(row, along.data(), n, counts, is))
+                continue;
+            for (int a = 0; a < n; a++) {
+                is[a] = 0;
+                if (counts[a] == 0.f)
+                    continue;
+                Point3D there(row.x[0] + along[size_t(a)] * row.x[1], row.y[0] + along[size_t(a)] * row.y[1], row.z[0] + along[size_t(a)] * row.z[1]);
                 const float value = second.compute(there);
                 if (value == TricubicBspline::OUT_OF_BOUNDS)
-                    continue;
-                laid.was[i] = m_first.at(x, y, z);
-                laid.is[i] = value;
-                laid.counts[i] = 1;
+                    was[a] = counts[a] = 0;
+                else
+                    is[a] = value;
             }
+        }
 }
 
 void ChangedMaterial::learn(const std::vector<size_t> &which, TricubicBspline &second, std::array<int, 3> from, int threads)
@@ -173,8 +204,9 @@ void ChangedMaterial::learn(const std::vector<size_t> &which, TricubicBspline &s
             was /= many;
             is /= many;
             for (size_t i = 0; i < fair.size(); i++) {
-                was2 += double(fair[i]) * std::pow(double(laid.was[i]) - was, 2);
-                is2 += double(fair[i]) * std::pow(double(laid.is[i]) - is, 2);
+                const double a = double(laid.was[i]) - was, b = double(laid.is[i]) - is;
+                was2 += double(fair[i]) * a * a;
+                is2 += double(fair[i]) * b * b;
             }
             if (!(was2 > 0) || !(is2 > 0))
                 continue;
