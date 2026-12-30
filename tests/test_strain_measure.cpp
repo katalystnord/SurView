@@ -253,6 +253,7 @@ void TestStrainMeasure::the_points_left_out_of_every_fit_are_the_ones_that_corre
     // was fixed, that pair had none below the floor.
     CorrelationSettings settings = baseSettings();
     settings.leaveOutChanged = false;   // or none of them correlates poorly
+    settings.followLight = false;
     settings.subsetRadius = 16;
     settings.gridStep = 8;
     const CorrelationResult result = runOccluded(settings);

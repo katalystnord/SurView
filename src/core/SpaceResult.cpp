@@ -36,8 +36,10 @@ CorrelationResult spaceBase(const CorrelationSettings &from, const RegionOfInter
     settings.minValidShare = from.minValidShare;
     settings.region = roi;
     settings.leaveOutChanged = from.leaveOutChanged;
+    settings.followLight = from.followLight;
     settings.camerasTurned = from.camerasTurned;
     base.changeLookedFor = from.leaveOutChanged;
+    base.lightLookedFor = from.followLight;
     if (roi.isValid() && roi.hasCuts()) {
         if (from.maskAtCuts) {
             settings.cuts = roi;
@@ -70,6 +72,7 @@ CorrelationResult spaceResult(const CorrelationResult &base, const PoiGrid &grid
     result.twoCameras.stretchUncertain = seen.stretchUncertain;
     result.leastFlatteningSeen = seen.leastFlatteningSeen;
     result.changedPattern = seen.changedPattern;
+    result.changedLight = seen.changedLight;
     result.cracksLookedFor = seen.cracksLookedFor;
     result.cracks = seen.cracks;
     result.changedPoints = seen.changedPoints;

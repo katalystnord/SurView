@@ -34,11 +34,6 @@ POI2D movedWith(const POI2D &poi, const POI2D &other)
     return moved;
 }
 
-namespace {
-
-// For each point the nearest one that correlates far better, within twice a subset's radius:
-// at the edge of a painted patch the one beside it may be astray as well.
-// For one given up any that was not will do.
 std::vector<int> betterBeside(const std::vector<POI2D> &points, int radius, int width, int height, const std::vector<char> *givenUp,
                               int threads)
 {
@@ -77,8 +72,6 @@ std::vector<int> betterBeside(const std::vector<POI2D> &points, int radius, int 
     }
     return better;
 }
-
-} // namespace
 
 ChangedPixels changedPixels(const Eigen::MatrixXf &reference, QuinticBspline &target, const std::vector<POI2D> &points, int radius,
                             int shapeOrder, const ValidPixelMask2D *valid, int threads, const std::vector<char> *givenUp)

@@ -70,9 +70,13 @@ struct CorrelationSettings
 
     // Find where the pattern itself changed, paint that came off or a stain, and
     // measure the subsets that reach it again without those pixels
-    // (core/ChangedPattern.h). One camera only so far. Does nothing where
-    // nothing changed, to the last digit.
+    // (core/ChangedPattern.h). Does nothing where nothing changed, to the last digit.
     bool   leaveOutChanged = true;
+
+    // Where light or color changed within a subset, a stain with soft edges or an edge of shade,
+    // measure on the reference as it would look in the target's light (core/ChangedLight.h).
+    // Does nothing where it did not, to the last digit.
+    bool   followLight = true;
 
     // How many photographs each visit has, the reference's own counted (core/Visits.h). 1: every
     // target image is a moment of its own.
@@ -371,6 +375,11 @@ struct CorrelationResult
     double changedPattern = 0.0;
     int    changedPoints = 0;
     int    changedTooMuch = 0;
+
+    // Whether light that changed within the subsets was looked for (followLight), and at what
+    // share of the points it had. Above zero, all of them were measured in the target's light.
+    bool   lightLookedFor = false;
+    double changedLight = 0.0;
 
     // Why masking was asked for and not applied, in a reader's words; empty
     // when it was applied or not asked for.

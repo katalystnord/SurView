@@ -106,6 +106,36 @@ QString changedPatternStatement(const CorrelationResult &result)
            + QLatin1Char(' ') + QObject::tr("changed_share is the share, 0 to 1, of each point's subset left out for it.");
 }
 
+QString followLightLabel()
+{
+    return QObject::tr("Follow light that changed within a subset");
+}
+
+QString followLightNote(bool on)
+{
+    return on ? QObject::tr("A stain with soft edges, a bleached place or an edge of shade pulls at every subset it lies "
+                            "in. How the light changed is told from the photographs, and the reference is given the "
+                            "same before the points are measured again. Where nothing changed, nothing is done.")
+              : QObject::tr("Off: brightness and contrast are evened out over each whole subset and no finer.");
+}
+
+QStringList changedLightReport(const CorrelationResult &result)
+{
+    if (!result.lightLookedFor || result.changedLight <= 0.0)
+        return {};
+    return {QObject::tr("Light or color had changed within the subsets at %1 % of the points, by a stain, bleaching or shade. "
+                        "The points were measured on the reference as it would look in that light, and their "
+                        "correlation is with that.")
+                .arg(QString::number(100.0 * result.changedLight, 'g', 2))};
+}
+
+QString changedLightStatement(const CorrelationResult &result)
+{
+    if (!result.lightLookedFor)
+        return {};
+    return result.changedLight > 0.0 ? changedLightReport(result).join(QLatin1Char(' ')) : QObject::tr("looked for, and found nowhere.");
+}
+
 QStringList maskingReport(const CorrelationResult &result)
 {
     QStringList lines;

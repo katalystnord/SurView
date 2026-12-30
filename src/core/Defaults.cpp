@@ -156,6 +156,7 @@ QVector<SettingLine> settingLines(const RunDefaults &defaults)
          QObject::tr("%1 %").arg(qRound(s.minValidShare * 100.0)),
          QObject::tr("%1 %").arg(qRound(o.minValidShare * 100.0))},
         {correlation, leaveOutChangedLabel(), onOff(s.leaveOutChanged), onOff(o.leaveOutChanged)},
+        {correlation, followLightLabel(), onOff(s.followLight), onOff(o.followLight)},
         {strain, QObject::tr("Fit strain from the displacement field"),
          onOff(s.strainEnabled), onOff(o.strainEnabled)},
         {strain, QObject::tr("Subregion radius"),
@@ -207,6 +208,7 @@ QJsonObject correlationSettingsToJson(const CorrelationSettings &s)
     settings[QStringLiteral("maskAtCuts")] = s.maskAtCuts;
     settings[QStringLiteral("minValidShare")] = s.minValidShare;
     settings[QStringLiteral("leaveOutChanged")] = s.leaveOutChanged;
+    settings[QStringLiteral("followLight")] = s.followLight;
     settings[QStringLiteral("photographsPerVisit")] = s.photographsPerVisit;
     settings[QStringLiteral("camerasTurned")] = s.camerasTurned;
     settings[QStringLiteral("separateSessions")] = s.separateSessions;
@@ -237,6 +239,7 @@ CorrelationSettings correlationSettingsFromJson(const QJsonObject &settings)
     s.maskAtCuts = settings[QStringLiteral("maskAtCuts")].toBool(s.maskAtCuts);
     s.minValidShare = settings[QStringLiteral("minValidShare")].toDouble(s.minValidShare);
     s.leaveOutChanged = settings[QStringLiteral("leaveOutChanged")].toBool(s.leaveOutChanged);
+    s.followLight = settings[QStringLiteral("followLight")].toBool(s.followLight);
     s.camerasTurned = settings[QStringLiteral("camerasTurned")].toBool(s.camerasTurned);
     s.photographsPerVisit = std::max(1, settings[QStringLiteral("photographsPerVisit")].toInt(s.photographsPerVisit));
     s.separateSessions =

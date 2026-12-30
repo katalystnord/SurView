@@ -1431,8 +1431,16 @@ part3_body = """
     day; without this it was 64.
   </p>
   <p>
-    It has limits too. A stain with soft edges is not seen as a change, though it pulls at the points
-    it darkens; the expected error does see it, and rises with it. It does not see out-of-plane motion or a lens that bends the
+    <strong>Follow light that changed within a subset</strong> is for changes without an edge: a stain that
+    spreads, wood or plastic that bleaches or darkens, a shadow. Brightness is otherwise evened out over
+    whole subsets only. SurView tells from the photographs how the light changed from place to place, gives the
+    reference the same, and measures again. In a simulated creep test with stains that took
+    half the light, the strain of single points was 81 microstrain off on the last day where it had been 452.
+    It is on unless you switch it off, for one camera and for two fixed ones. The report says when it was used. The correlation
+    shown is then with the reference in that light, so it is higher than it would have been. Neither photograph's file is changed.
+  </p>
+  <p>
+    The expected error has limits too. It does not see out-of-plane motion or a lens that bends the
     picture, because those move the pattern without changing it. And where a single speckle is nearly
     as large as the subset, it comes out too small, by up to a half in our trials.
   </p>
@@ -3655,6 +3663,7 @@ appendix_body = """
       <tr><td>Choose the settings a new project starts from</td><td>File menu: <strong>Settings</strong></td></tr>
       <tr><td>Leave cuts out of the subsets beside them, and the least share kept</td><td>Analysis panel, <strong>Correlation</strong> section</td></tr>
       <tr><td>Leave out where paint came off or a stain appeared</td><td>Analysis panel, <strong>Correlation</strong> section</td></tr>
+      <tr><td>Follow stains with soft edges, bleaching and shade</td><td>Analysis panel, <strong>Correlation</strong> section</td></tr>
       <tr><td>Start or stop measuring</td><td>Toolbar: <strong>Run Correlation</strong>, <strong>Stop</strong></td></tr>
       <tr><td>Read a value at one point of the field</td><td><strong>Point</strong> panel; hover the field, click to pin</td></tr>
       <tr><td>Switch between displacement, strain, and reliability channels</td><td>The "Showing" selector above the field</td></tr>

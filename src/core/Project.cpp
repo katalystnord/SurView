@@ -61,7 +61,8 @@ constexpr const char *kMagic = "SurView DIC project";
 // them to stand where they were calibrated.
 // 15 since 2026-12-28, and only with several photographs of each visit: an older SurView would show
 // each as a moment of its own.
-constexpr int kVersion = 16;           // two cameras that turned
+constexpr int kVersion = 17;           // light followed within the subsets
+constexpr int kVersionTurned = 16;     // two cameras that turned
 constexpr int kVersionVisits = 15;
 constexpr int kVersionMovedCameras = 14;
 constexpr int kVersionStillScans = 13;
@@ -384,7 +385,8 @@ QString saveProject(const QString &path, const Project &project)
     root[QStringLiteral("format")] = QString::fromLatin1(kMagic);
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
     const VolumeSettings &scans = project.volumes.settings;
-    root[QStringLiteral("version")] = !project.carried && !oneCamera && project.settings.camerasTurned ? kVersion
+    root[QStringLiteral("version")] = !project.carried && !project.referencePath.isEmpty() && project.settings.followLight ? kVersion
+        : !project.carried && !oneCamera && project.settings.camerasTurned ? kVersionTurned
         : !project.carried && project.settings.photographsPerVisit > 1 ? kVersionVisits
         : !project.carried && !oneCamera && project.roi.hasGround() ? kVersionMovedCameras
         : !scans.ground.isEmpty() || (!project.volumes.isEmpty() && scans.leaveOutChanged) ? kVersionStillScans
@@ -698,6 +700,8 @@ ProjectLoad loadProject(const QString &path)
     // ⚑ A file from before it existed was measured without, and must measure so again.
     if (!root[QStringLiteral("settings")].toObject().contains(QStringLiteral("leaveOutChanged")))
         out.project.settings.leaveOutChanged = false;
+    if (!root[QStringLiteral("settings")].toObject().contains(QStringLiteral("followLight")))
+        out.project.settings.followLight = false;
     out.project.referenceUpdate =
         referencePolicyFromJson(root[QStringLiteral("referenceUpdate")].toObject());
 

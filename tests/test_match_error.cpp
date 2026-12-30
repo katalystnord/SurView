@@ -55,6 +55,7 @@ class TestMatchError : public QObject
         s.convergence = 0.001;
         s.strainEnabled = false;
         s.leaveOutChanged = false;   // what it says of a pattern that is not left out
+        s.followLight = false;
         CorrelationRunner runner(s, region, a, b);
         CorrelationResult result;
         connect(&runner, &CorrelationRunner::finished, this, [&](const CorrelationResult &r) { result = r; });

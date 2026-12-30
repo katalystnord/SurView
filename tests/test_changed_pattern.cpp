@@ -52,6 +52,7 @@ class TestChangedPattern : public QObject
         s.gridStep = 12;
         s.maxIterations = 20;
         s.leaveOutChanged = leaveOut;
+        s.followLight = false;       // has cases of its own (test_changed_light)
         CorrelationRunner runner(s, region, a, b);
         CorrelationResult result;
         connect(&runner, &CorrelationRunner::finished, this, [&](const CorrelationResult &r) { result = r; });

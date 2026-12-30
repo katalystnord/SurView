@@ -139,6 +139,7 @@ void MainWindow::applySettings(const CorrelationSettings &settings,
     m_convergence->setValue(settings.convergence);
     m_maskAtCuts->setChecked(settings.maskAtCuts);
     m_leaveOutChanged->setChecked(settings.leaveOutChanged);
+    m_followLight->setChecked(settings.followLight);
     m_perVisit->setValue(settings.photographsPerVisit);
     m_camerasTurned->setChecked(settings.camerasTurned);
     m_minValidShare->setValue(qRound(settings.minValidShare * 100.0));

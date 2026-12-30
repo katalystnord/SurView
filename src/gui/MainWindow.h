@@ -481,6 +481,8 @@ private:
     NoteLabel *m_maskingNote = nullptr;
     QCheckBox *m_leaveOutChanged = nullptr;
     NoteLabel *m_leaveOutChangedNote = nullptr;
+    QCheckBox *m_followLight = nullptr;
+    NoteLabel *m_followLightNote = nullptr;
 
     QCheckBox *m_strainEnabled = nullptr;
     QDoubleSpinBox *m_strainRadius = nullptr;

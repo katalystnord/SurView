@@ -68,6 +68,7 @@ CorrelationSettings settings()
 {
     CorrelationSettings s;
     s.leaveOutChanged = false;   // which finds a hole by itself; these cases are about the cuts drawn
+    s.followLight = false;
     s.subsetRadius = 16;
     s.gridStep = 8;
     s.maxIterations = 20;

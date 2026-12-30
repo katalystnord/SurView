@@ -252,6 +252,15 @@ QWidget *MainWindow::createAnalysisPanel()
     connect(m_leaveOutChanged, &QCheckBox::toggled, this,
             [this](bool on) { m_leaveOutChangedNote->setText(leaveOutChangedNote(on)); });
 
+    m_followLight = new QCheckBox(followLightLabel());
+    m_followLight->setChecked(CorrelationSettings().followLight);
+    form->addRow(QString(), m_followLight);
+    m_followLightNote = new NoteLabel;
+    m_followLightNote->setStyleSheet(QStringLiteral("color: #55616d; font-size: 11px;"));
+    m_followLightNote->setText(followLightNote(m_followLight->isChecked()));
+    form->addRow(QString(), m_followLightNote);
+    connect(m_followLight, &QCheckBox::toggled, this, [this](bool on) { m_followLightNote->setText(followLightNote(on)); });
+
     connect(m_maskAtCuts, &QCheckBox::toggled, this, &MainWindow::updateMaskingNote);
     connect(m_maskAtCuts, &QCheckBox::toggled, this, &MainWindow::updateSectionSummaries);
     connect(m_minValidShare, &QSpinBox::valueChanged, this, &MainWindow::updateMaskingNote);
@@ -1021,6 +1030,7 @@ CorrelationSettings MainWindow::currentSettings() const
     settings.maskAtCuts = m_maskAtCuts->isChecked();
     settings.minValidShare = m_minValidShare->value() / 100.0;
     settings.leaveOutChanged = m_leaveOutChanged->isChecked();
+    settings.followLight = m_followLight->isChecked();
     settings.photographsPerVisit = m_perVisit->value();
     settings.camerasTurned = m_camerasTurned->isChecked();
     settings.separateSessions = m_separateSessions && m_separateSessions->isChecked();

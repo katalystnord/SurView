@@ -278,9 +278,12 @@ const StereoMatching &StereoMeasurer::setReference(const QString &leftPath, cons
         d->inRight(*right, known, nullptr, seen, places, result.mismatch, result.rounds,
                                       part(goOn, 0.4, 0.9), d->surface);
 
-        const std::vector<POI2D> queue = d->judged(*right, seen);
+        const Private::Measured byRight = d->again(*right, seen, nullptr, false);
+        if (byRight.light.reference)
+            d->locateAll(d->surface, nullptr, seen, places, result.mismatch);
+        const std::vector<POI2D> queue = d->judged(*right, seen, &byRight);
         result.noise = Uncertainty2D::noiseStdDev(*d->left);
-        d->rightPulls = d->pullsIn(*right, seen);
+        d->rightPulls = d->pullsIn(*right, seen, &byRight);
         // What the two cameras see differently already, which is no change of the pattern.
         if (d->settings.leaveOutChanged) {
             QuinticBspline there(*right);
@@ -346,14 +349,11 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
             rightFeatures = Private::featuresOf(*right);
         }
         d->inLeft(*left, leftFeatures, inLeft, frame.rounds, part(goOn, 0.2, 0.5));
-        WithoutChanged leftRest, rightRest;
-        leftRest.without.assign(inLeft.size(), 0);
-        rightRest.without.assign(inLeft.size(), 0);
-        if (d->settings.leaveOutChanged)
-            leftRest = d->leaveOut(*left, inLeft, nullptr);
+        const Private::Measured byLeft = d->again(*left, inLeft, nullptr, d->settings.leaveOutChanged);
+        const WithoutChanged &leftRest = byLeft.rest;
         if (d->settings.lattice.columns > 0) {
             // The left photographs alone show it: what opens on the specimen opens there.
-            frame.cracks = d->cracksIn(*left, inLeft);
+            frame.cracks = d->cracksIn(*left, inLeft, &byLeft);
             frame.cracksLookedFor = true;
         }
 
@@ -374,8 +374,10 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
         }
         std::vector<SpacePoint> places(inLeft.size());
         d->inRight(*right, known, &inLeft, inRight, places, frame.mismatch, frame.rounds, part(goOn, 0.6, 0.85), surface);
-        if (d->settings.leaveOutChanged)
-            rightRest = d->leaveOut(*right, inRight, &d->differed);
+        const Private::Measured byRight = d->again(*right, inRight, d->settings.leaveOutChanged ? &d->differed : nullptr,
+                                                   d->settings.leaveOutChanged);
+        const WithoutChanged &rightRest = byRight.rest;
+        frame.changedLight = std::max(byLeft.light.share, byRight.light.share);
         if (byGround) {
             QVector<GroundSight> ground;
             for (size_t i = size_t(d->asked); i < inRight.size(); i++) {
@@ -412,13 +414,13 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
             surface = StereoSurface(d->calibration, frame.cameras.left, frame.cameras.right);
         }
         // by where the cameras stand, and those found only without what changed
-        if (byGround || bySpeckle || d->settings.leaveOutChanged)
+        if (byGround || bySpeckle || d->settings.leaveOutChanged || d->settings.followLight)
             d->locateAll(surface, &inLeft, inRight, places, frame.mismatch);
         frame.changedPattern = std::max(leftRest.share, rightRest.share);
-        const std::vector<POI2D> leftJudged = d->judged(*left, inLeft, &leftRest),
-                                 rightJudged = d->judged(*right, inRight, &rightRest);
-        const std::vector<MatchPulls> leftPulls = d->pullsIn(*left, inLeft, &leftRest),
-                                      rightPulls = d->pullsIn(*right, inRight, &rightRest);
+        const std::vector<POI2D> leftJudged = d->judged(*left, inLeft, &byLeft),
+                                 rightJudged = d->judged(*right, inRight, &byRight);
+        const std::vector<MatchPulls> leftPulls = d->pullsIn(*left, inLeft, &byLeft),
+                                      rightPulls = d->pullsIn(*right, inRight, &byRight);
 
         std::vector<double> camerasAlong, camerasOut;
         for (size_t i = 0; i < size_t(d->asked); i++) {

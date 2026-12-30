@@ -51,6 +51,7 @@ CorrelationResult combineVisit(const QVector<CorrelationResult> &photographs, co
         result.secondsElapsed += one.secondsElapsed;
         result.cancelled |= one.cancelled;
         result.changedPattern = std::max(result.changedPattern, one.changedPattern);
+        result.changedLight = std::max(result.changedLight, one.changedLight);
         result.changedTooMuch = std::max(result.changedTooMuch, one.changedTooMuch);
         result.recoveryRounds = std::max(result.recoveryRounds, one.recoveryRounds);
         result.twoCameras.mismatch = std::max(result.twoCameras.mismatch, one.twoCameras.mismatch);

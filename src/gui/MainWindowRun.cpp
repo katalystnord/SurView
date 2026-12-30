@@ -527,7 +527,7 @@ void MainWindow::logFrameResult(int frame, QString name, const CorrelationResult
 
     // Whether subsets beside a cut were left out, and what that cost; or, with
     // masking off, how many points correlated over a cut (core/Masking.h).
-    for (const QString &line : visitReport(result) + maskingReport(result) + changedPatternReport(result) + crackReport(result))
+    for (const QString &line : visitReport(result) + maskingReport(result) + changedPatternReport(result) + changedLightReport(result) + crackReport(result))
         log(QStringLiteral("  ") + line);
 
     for (const QString &line : twoCameraReport(result))

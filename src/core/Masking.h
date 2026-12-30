@@ -39,6 +39,12 @@ QString leaveOutChangedNote(bool on);
 QStringList changedPatternReport(const CorrelationResult &result);
 QString changedPatternStatement(const CorrelationResult &result);
 
+// The same for light that changed within the subsets (CorrelationSettings::followLight).
+QString followLightLabel();
+QString followLightNote(bool on);
+QStringList changedLightReport(const CorrelationResult &result);
+QString changedLightStatement(const CorrelationResult &result);
+
 // What the exported files say about masking, in one sentence: whether it was
 // applied, with what pull-in and floor, and that the outer edge was not masked.
 QString maskingStatement(const CorrelationResult &result);

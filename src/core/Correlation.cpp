@@ -2,6 +2,7 @@
 #include "core/Correlation.h"
 #include "core/Clipping.h"
 #include "core/CodeMarkers.h"
+#include "core/ChangedLight.h"
 #include "core/ChangedPattern.h"
 #include "core/MatchError.h"
 #include "core/RetryReach.h"
@@ -868,10 +869,18 @@ void CorrelationRunner::run()
         // The new answers lie better and show more of it, hence the rounds.
         WithoutChanged rest;
         rest.without.assign(size_t(total), 0);
-        if (m_settings.leaveOutChanged && !m_cancelled) {
+        // another reference and the same target, whose spline costs more
+        const auto onReference = [](DIC &by) {
+            if (auto *quick = dynamic_cast<InverseCompositional2D *>(&by))
+                quick->prepareRef();
+            else
+                by.prepare();
+        };
+        std::unique_ptr<Image2D> inTheLight;    // the reference, where light changed within the subsets
+        const auto leaveOut = [&](Image2D &on) {
             result.changeLookedFor = true;
             const QString stageName = tr("leaving out what changed");
-            rest = leaveOutChanged(ref_img, tar_img, queue, radius, m_settings.shapeOrder, mask.get(), nullptr, threads,
+            rest = leaveOutChanged(on, tar_img, queue, radius, m_settings.shapeOrder, mask.get(), nullptr, threads,
                                    [&](const ValidPixelMask2D &kept, std::vector<POI2D> &again) {
                 solver->setValidPixels(&kept, minValidShare);
                 const int count = int(again.size());
@@ -887,12 +896,60 @@ void CorrelationRunner::run()
             result.changedPattern = rest.share;
             result.changedTooMuch = rest.tooMuch;
             solver->setValidPixels(mask.get(), minValidShare);
-            if (m_cancelled)
-                result.cancelled = true;
-        }
+        };
         const std::unique_ptr<ValidPixelMask2D> &unchanged = rest.kept;
         const std::vector<char> &withoutChanged = rest.without;
         const auto maskOf = [&](int i) { return withoutChanged[size_t(i)] ? unchanged.get() : mask.get(); };
+        const auto follow = [&] {
+            result.lightLookedFor = true;
+            int round = 0;
+            ChangedLight light = followLight(ref_img, tar_img, queue, radius, m_settings.shapeOrder, maskOf, threads,
+                                             [&](Image2D &made, const std::vector<int> &which, std::vector<POI2D> &again) {
+                const QString stageName = tr("following the light, round %1").arg(++round);
+                solver->setImages(made, tar_img);
+                onReference(*solver);
+                int done = 0;
+                for (const bool without : {false, true}) {
+                    std::vector<size_t> some;
+                    for (size_t k = 0; k < which.size(); k++)
+                        if (bool(withoutChanged[size_t(which[k])]) == without)
+                            some.push_back(k);
+                    solver->setValidPixels(without ? unchanged.get() : mask.get(), minValidShare);
+                    for (size_t start = 0; start < some.size() && !m_cancelled; start += size_t(m_chunkPoints)) {
+                        const size_t end = std::min(some.size(), start + size_t(m_chunkPoints));
+                        std::vector<POI2D> chunk;
+                        for (size_t k = start; k < end; k++)
+                            chunk.push_back(again[some[k]]);
+                        solver->compute(chunk);
+                        for (size_t k = start; k < end; k++)
+                            again[some[k]] = chunk[k - start];
+                        done += int(end - start);
+                        emit progress(done, int(which.size()), stageName);
+                    }
+                }
+                return !m_cancelled;
+            });
+            solver->setValidPixels(mask.get(), minValidShare);
+            if (!light.reference)
+                return false;
+            result.changedLight = light.share;
+            inTheLight = std::move(light.reference);
+            solver->setImages(*inTheLight, tar_img);
+            onReference(*solver);
+            return true;
+        };
+        if (m_settings.leaveOutChanged && !m_cancelled)
+            leaveOut(ref_img);
+        // What wore off shows better once the light is the same, and the light once that is left out.
+        if (m_settings.followLight && !m_cancelled && follow() && m_settings.leaveOutChanged && !m_cancelled) {
+            leaveOut(*inTheLight);
+            if (!m_cancelled)
+                follow();
+        }
+        if (m_cancelled)
+            result.cancelled = true;
+        // What the points were measured on, and are judged on.
+        Image2D &onWhat = inTheLight ? *inTheLight : ref_img;
 
         QuinticBspline moved(tar_img);
         if (!m_cancelled)
@@ -903,7 +960,7 @@ void CorrelationRunner::run()
         // places that are not the reference's, so it is not looked for there.
         if (!m_cancelled && m_referenceIsTheOriginal) {
             emit progress(0, total, tr("looking for cracks"));
-            result.cracks = findCracks(ref_img.eg_mat, moved, queue, gridIndex,
+            result.cracks = findCracks(onWhat.eg_mat, moved, queue, gridIndex,
                                        {result.gridColumns, result.gridRows, result.step, result.originX, result.originY},
                                        radius, m_roi, threads);
             result.cracksLookedFor = true;
@@ -919,14 +976,14 @@ void CorrelationRunner::run()
         std::vector<float> errors;
         if (!m_cancelled) {
             Uncertainty2D reliability(radius, radius, threads);
-            reliability.setImages(ref_img, tar_img);
+            reliability.setImages(onWhat, tar_img);
             reliability.setValidPixels(mask.get(), minValidShare);
             reliability.prepare();
             // Another for the points measured without what changed: it holds one mask.
             std::unique_ptr<Uncertainty2D> onTheRest;
             if (unchanged) {
                 onTheRest = std::make_unique<Uncertainty2D>(radius, radius, threads);
-                onTheRest->setImages(ref_img, tar_img);
+                onTheRest->setImages(onWhat, tar_img);
                 onTheRest->setValidPixels(unchanged.get(), minValidShare);
                 onTheRest->prepare();
             }
@@ -948,7 +1005,7 @@ void CorrelationRunner::run()
                     POI2D &poi = queue[size_t(i)];
                     (withoutChanged[size_t(i)] ? *onTheRest : reliability).compute(&poi);
                     if (!isFailureStatus(poi.result.zncc)) {
-                        errors[size_t(i)] = float(matchError(ref_img.eg_mat, moved, poi, radius,
+                        errors[size_t(i)] = float(matchError(onWhat.eg_mat, moved, poi, radius,
                                                              m_settings.shapeOrder, maskOf(i)));
                     }
                 }
@@ -957,7 +1014,7 @@ void CorrelationRunner::run()
 
             // The one number every noise floor in the field was scaled by. A
             // map of noise floors cannot be read without it.
-            result.referenceNoise = Uncertainty2D::noiseStdDev(ref_img);
+            result.referenceNoise = Uncertainty2D::noiseStdDev(onWhat);
         }
 
         // --- back to where each followed point is ---------------------------

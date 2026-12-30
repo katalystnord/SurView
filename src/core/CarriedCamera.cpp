@@ -135,6 +135,7 @@ CorrelationSettings carriedCameraSettings(CorrelationSettings settings)
 {
     settings = twoCameraSettings(settings);
     settings.leaveOutChanged = false;
+    settings.followLight = false;           // not tried on what is seen from the side
     settings.photographsPerVisit = 1;       // a state has many as it is
     return settings;
 }

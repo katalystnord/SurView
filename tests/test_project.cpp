@@ -78,6 +78,7 @@ Project sampleProject(const QString &dir)
     project.settings.perspective = true;
     project.settings.tiltAutomatic = false;
     project.settings.leaveOutChanged = false;
+    project.settings.followLight = false;
 
     // Deliberately every field different from its default, so a field the
     // writer forgot cannot pass by coming back as the default it never left.
@@ -265,6 +266,7 @@ private slots:
     void a_known_length_is_kept_from_a_surview_that_would_ignore_it();
     void a_tilted_camera_is_kept_from_a_surview_that_would_fit_a_similarity();
     void a_project_from_before_changed_patterns_were_left_out_measures_as_it_did();
+    void a_project_from_before_the_light_was_followed_measures_as_it_did();
     void a_project_from_before_tilts_were_looked_for_measures_as_it_did();
 
 #ifndef Q_OS_WIN
@@ -822,6 +824,31 @@ void TestProject::a_project_from_before_changed_patterns_were_left_out_measures_
     file.write(QJsonDocument(root).toJson());
     file.close();
     QVERIFY(!loadProject(path).project.settings.leaveOutChanged);
+}
+
+void TestProject::a_project_from_before_the_light_was_followed_measures_as_it_did()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("stained.svproj"));
+    Project project = sampleProject(dir.path());
+    project.settings.followLight = true;
+    QVERIFY(saveProject(path, project).isEmpty());
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+    file.close();
+    // A SurView that would not follow it refuses the file.
+    QCOMPARE(root[QStringLiteral("version")].toInt(), 17);
+    QVERIFY(loadProject(path).project.settings.followLight);
+
+    QJsonObject settings = root[QStringLiteral("settings")].toObject();
+    settings.remove(QStringLiteral("followLight"));
+    root[QStringLiteral("settings")] = settings;
+    root[QStringLiteral("version")] = 12;
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QJsonDocument(root).toJson());
+    file.close();
+    QVERIFY(!loadProject(path).project.settings.followLight);
 }
 
 void TestProject::a_project_from_before_tilts_were_looked_for_measures_as_it_did()

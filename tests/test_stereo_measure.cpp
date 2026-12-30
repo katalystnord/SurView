@@ -638,6 +638,39 @@ private slots:
         QVERIFY(report("place, mm", inSpace) < 0.02);
         QVERIFY(frame.measured > 0.99 * points.size());
     }
+
+    // A stain some 10 mm across that took up to half the light, seen by both cameras.
+    void light_that_changed_within_the_patches_is_followed_in_both_photographs()
+    {
+        Surface after = kFlat;
+        after.middle += cv::Vec3d(0.6, -0.4, 0.5);
+        after.stretchY = 0.004;
+        const Pair a = take("clean", kFlat);
+        m_drawing = pattern();
+        for (int y = 0; y < m_drawing.rows; y++)
+            for (int x = 0; x < m_drawing.cols; x++) {
+                const double much = 0.5 + 0.5 * std::sin(x / kPxPerMm / 1.9 + 1) * std::sin(y / kPxPerMm / 2.3);
+                m_drawing.at<uchar>(y, x) = cv::saturate_cast<uchar>(m_drawing.at<uchar>(y, x) * (1 - 0.5 * much));
+            }
+        const Pair b = take("stained", after);
+        m_drawing = pattern();
+        double rms[2][3], stated[2][3];
+        for (int follow = 0; follow < 2; follow++) {
+            StereoMatchSettings settings = wide(StrainMeasure::Cauchy);
+            settings.leaveOutChanged = true;
+            settings.followLight = follow == 1;
+            StereoMeasurer measurer(m_rig.c, grid(60, 24), settings);
+            QVERIFY(measurer.setReference(a.left, a.right).problem.isEmpty());
+            const StereoFrame frame = measurer.measure(b.left, b.right);
+            QVERIFY2(frame.problem.isEmpty(), qPrintable(frame.problem));
+            QVERIFY(movementError(measurer, frame, kFlat, after, rms[follow], stated[follow]) > 0.95 * measurer.reference().matched);
+            QVERIFY(follow ? frame.changedLight > 0.9 : frame.changedLight == 0.0);
+        }
+        const QByteArray said = QStringLiteral("%1 %2 %3 mm off, followed %4 %5 %6").arg(rms[0][0]).arg(rms[0][1]).arg(rms[0][2])
+                                    .arg(rms[1][0]).arg(rms[1][1]).arg(rms[1][2]).toUtf8();
+        qInfo() << said.constData();
+        QVERIFY2(rms[1][0] < rms[0][0] / 2 && rms[1][1] < rms[0][1] / 3 && rms[1][2] < 1.1 * rms[0][2], said);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestStereoMeasure)

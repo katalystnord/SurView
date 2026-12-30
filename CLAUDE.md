@@ -214,6 +214,10 @@ the report remarks on. Banked errors add over re-anchors.
   laying the target back over the reference, and the subsets that reach it solved again without it. ⚑ Whether
   a second answer is better cannot be told by the correlation, which always rises when pixels are left out.
   `tools/measure/surview_creep*.cpp` are creep tests of half a year with a known answer: one camera, two, scans.
+- **Light that changed within a subset is followed** (`core/ChangedLight.h`, 2026-12-30): told around every pixel, and given
+  to the reference, never the target. ⚑ A point that matches far worse than its
+  neighbor is not asked: it would make its wrong answer look right. ⚑ Steep strain and cracks look like a change of light
+  unless looked at 6 px wide: followed, they made a crack out of none.
 - ⚑ **A point is not given up before that** (two cameras, `GivenUp`): one that matched too poorly or never
   settled is tried again without what changed, by the word of its nearest found neighbor and never its own.
 - **Strain has one too** (`core/StrainError.h`), for photographs, two cameras and scans. ⚑ Points whose subsets

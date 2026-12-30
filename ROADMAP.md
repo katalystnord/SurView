@@ -44,11 +44,23 @@ worn off was left out of it.
 
 Open, from the same photographs:
 
-- **Stains with soft edges** (half the light gone, patches some millimeters across): points 460 microstrain off, 930 stated.
-  Not seen as a change, because light is evened out over a whole subset only.
+- ~~Stains with soft edges~~ **followed since 2026-12-30** (`core/ChangedLight.h`), one camera or two fixed ones:
+
+  | two cameras, last day unless said | before | after |
+  |---|---|---|
+  | half the light gone in patches: strain of single points off by | 452 microstrain | 81 |
+  | the same, movement along the specimen | 0.013 mm | 0.002 |
+  | everything wrong at once, day 90: strain of single points | 665 microstrain | 196 |
+  | the same, day 150: points found | 18 % | 64 % |
+
+  With everything wrong at once, movement out of the specimen on the first day came out worse, 0.0125 mm for 0.0087; not explained.
+  On a stained specimen a crack opened by a quarter of a pixel is now found, 3 of 3 where it was none, and one made-up crack is gone.
+  Changes finer than a speckle or two are followed only in part (0.135 px became 0.084). Where a whole region shows another
+  pattern a few points still go astray and do not say so, 7 of 527 where it was 5.
 - **Lenses focused anew**, 0.2 per cent of the focal length: the average strain up to 160 microstrain off, and nothing
   says so: the ground fits as well as ever (0.013 to 0.015 px either way). Ground at more than one distance could tell.
-- With wear, fading, stains, blur and knocks together nearly every point is lost from day 150.
+- With wear, fading, stains, blur and knocks together a third of the points is lost on day 150 and nearly all on day 180. They
+  are given up before the light is followed.
 
 **In scans** (`surview_creep_scan`), a specimen between two platens, up to 0.8 per cent shorter. No fault found.
 

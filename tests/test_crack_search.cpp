@@ -56,12 +56,16 @@ class TestCrackSearch : public QObject
     QTemporaryDir m_dir;
 
     CorrelationResult measure(cv::Point2d (*by)(double, double), const RegionOfInterest &region = {}, int step = 8, unsigned seed = 3,
-                              const std::vector<Speckle> *given = nullptr)
+                              const std::vector<Speckle> *given = nullptr, bool stained = false)
     {
         const QString a = m_dir.filePath(QStringLiteral("a.png")), b = m_dir.filePath(QStringLiteral("b.png"));
         const std::vector<Speckle> all = given ? *given : pattern(seed);
         cv::imwrite(a.toStdString(), drawn(all, false, seed + 1));
-        cv::imwrite(b.toStdString(), drawn(all, true, seed + 2, by));
+        cv::Mat after = drawn(all, true, seed + 2, by);
+        for (int y = 0; stained && y < after.rows; y++)
+            for (int x = 0; x < after.cols; x++)
+                after.at<uchar>(y, x) = uchar(after.at<uchar>(y, x) * (0.75 + 0.25 * std::sin(x / 8.0) * std::sin(y / 9.6)));
+        cv::imwrite(b.toStdString(), after);
         CorrelationSettings s;
         s.gridStep = step;
         CorrelationRunner runner(s, region, a, b);
@@ -159,6 +163,25 @@ private slots:
                 QCOMPARE(r.cracks.size(), 0);
                 QCOMPARE(crackStatement(r), QStringLiteral("none found"));
             }
+    }
+
+    // Where the light changed too, the reference is given that light, which must neither make a crack nor hide one.
+    void on_a_stained_specimen_a_crack_is_told_from_steep_strain_all_the_same()
+    {
+        for (auto by : {steep, steepSmall, notch, speckle_photos::moved}) {
+            const CorrelationResult r = measure(by, {}, 8, 3, nullptr, true);
+            QVERIFY(r.changedLight > 0.5);
+            QCOMPARE(r.cracks.size(), 0);
+        }
+        for (auto by : {openedOne, openedHair}) {
+            const CorrelationResult r = measure(by, {}, 8, 3, nullptr, true);
+            QVERIFY(r.changedLight > 0.5);
+            // a hair's width may come out in two pieces; without the light followed it was not found at all
+            double length = 0, off = 0;
+            for (const CrackLine &line : r.cracks)
+                length += line.length(), off = std::max(off, farthestOff(line));
+            QVERIFY2(length > 250 && off < 6, qPrintable(QStringLiteral("%1 px long, %2 off. %3").arg(length).arg(off).arg(crackStatement(r))));
+        }
     }
 
     void cut_along_it_the_points_beside_it_are_right_and_it_is_not_found_again()

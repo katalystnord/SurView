@@ -61,6 +61,12 @@ inline constexpr float kNearNeighbor = 1.f;
 // How many times more of its pattern a point must miss than its neighbor for that.
 inline constexpr float kFarBetter = 3.f;
 
+// For each point the nearest one that correlates far better, within twice a subset's radius:
+// at the edge of a painted patch the one beside it may be astray as well.
+// For one given up any that was not will do.
+std::vector<int> betterBeside(const std::vector<opencorr::POI2D> &points, int radius, int width, int height,
+                              const std::vector<char> *givenUp, int threads);
+
 // How much farther a mask is pulled back from a changed pixel. One, not the two of a cut
 // (kMaskPullIn): the places are many and small, and a second pixel around each cost more
 // pattern than it kept out (0.017 px against 0.013).

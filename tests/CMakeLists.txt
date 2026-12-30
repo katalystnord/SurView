@@ -51,6 +51,7 @@ set(SURVIEW_UNIT_TESTS
     test_grid_margin
     test_strain_measure
     test_uncertainty_measure
+    test_changed_light
     test_changed_pattern
     test_crack_search
     test_match_error

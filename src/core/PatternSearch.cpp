@@ -367,7 +367,7 @@ std::vector<POI2D> PatternSearch::queueOf(const std::vector<Sighting> &seen) con
     return queue;
 }
 
-WithoutChanged PatternSearch::leaveOut(Image2D &target, std::vector<Sighting> &seen, const ChangedPixels *before)
+WithoutChanged PatternSearch::leaveOut(Image2D &on, Image2D &target, std::vector<Sighting> &seen, const ChangedPixels *before)
 {
     std::vector<POI2D> queue = queueOf(seen);
     GivenUp poor{std::vector<char>(seen.size(), 0), float(settings.leastCorrelation)};
@@ -379,10 +379,12 @@ WithoutChanged PatternSearch::leaveOut(Image2D &target, std::vector<Sighting> &s
             queue[i].result.zncc = std::max(zncc, 1e-6f);
         }
     }
-    solver->setImages(*left, target);
+    solver->setImages(on, target);
+    if (&on != left.get())
+        solver->prepareRef();
     solver->prepareTar();
     const float share = float(settings.minValidShare);
-    WithoutChanged rest = leaveOutChanged(*left, target, queue, settings.subsetRadius, 2, mask.get(), before, threads,
+    WithoutChanged rest = leaveOutChanged(on, target, queue, settings.subsetRadius, 2, mask.get(), before, threads,
                                           [&](const ValidPixelMask2D &kept, std::vector<POI2D> &again) {
         solver->setValidPixels(&kept, share);
         solver->compute(again);
@@ -398,17 +400,85 @@ WithoutChanged PatternSearch::leaveOut(Image2D &target, std::vector<Sighting> &s
             seen[i].problem.clear();
         }
     }
+    if (&on != left.get()) {
+        solver->setImages(*left, target);
+        solver->prepareRef();
+    }
     return rest;
 }
 
-std::vector<POI2D> PatternSearch::judged(Image2D &target, const std::vector<Sighting> &seen, const WithoutChanged *rest)
+PatternSearch::Measured PatternSearch::again(Image2D &target, std::vector<Sighting> &seen, const ChangedPixels *before, bool worn)
+{
+    Measured by;
+    by.rest.without.assign(seen.size(), 0);
+    if (worn)
+        by.rest = leaveOut(*left, target, seen, before);
+    if (!settings.followLight)
+        return by;
+    const float share = float(settings.minValidShare);
+    const auto follow = [&] {
+        std::vector<POI2D> queue = queueOf(seen);
+        solver->setImages(*left, target);
+        solver->prepareTar();
+        const auto without = [&](int i) { return bool(by.rest.without[size_t(i)]); };
+        ChangedLight light = followLight(*left, target, queue, settings.subsetRadius, 2,
+                                         [&](int i) { return without(i) ? by.rest.kept.get() : mask.get(); }, threads,
+                                         [&](Image2D &made, const std::vector<int> &which, std::vector<POI2D> &points) {
+            solver->setImages(made, target);
+            solver->prepareRef();
+            for (const bool worn_ : {false, true}) {
+                std::vector<size_t> some;
+                std::vector<POI2D> these;
+                for (size_t k = 0; k < which.size(); k++)
+                    if (without(which[k]) == worn_) {
+                        some.push_back(k);
+                        these.push_back(points[k]);
+                    }
+                solver->setValidPixels(worn_ ? by.rest.kept.get() : mask.get(), share);
+                solver->compute(these);
+                for (size_t k = 0; k < some.size(); k++)
+                    points[some[k]] = these[k];
+            }
+            return true;
+        });
+        solver->setValidPixels(mask.get(), share);
+        if (!light.reference)
+            return false;
+        solver->setImages(*left, target);
+        solver->prepareRef();
+        for (size_t i = 0; i < seen.size(); i++)
+            if (seen[i].found && queue[i].result.zncc > 0.f)
+                seen[i].poi = queue[i];
+        by.light = std::move(light);
+        return true;
+    };
+    // What wore off shows better once the light is the same, and the light once that is left out.
+    if (follow() && worn) {
+        by.rest = leaveOut(*by.light.reference, target, seen, before);
+        follow();
+    }
+    return by;
+}
+
+std::vector<POI2D> PatternSearch::judged(Image2D &target, const std::vector<Sighting> &seen, const Measured *by)
 {
     std::vector<POI2D> queue = queueOf(seen);
-    reliability->setImages(*left, target);
+    const WithoutChanged *rest = by ? &by->rest : nullptr;
+    Image2D *made = by ? by->light.reference.get() : nullptr;
+    reliability->setImages(made ? *made : *left, target);
+    if (made)
+        reliability->prepareRef();
     reliability->prepareTar();
+    const auto done = [&] {
+        if (made) {
+            reliability->setImages(*left, target);
+            reliability->prepareRef();
+        }
+        return queue;
+    };
     if (!rest || !rest->kept) {
         reliability->compute(queue);
-        return queue;
+        return done();
     }
     const float share = float(settings.minValidShare);
     for (const bool without : {false, true}) {
@@ -420,10 +490,10 @@ std::vector<POI2D> PatternSearch::judged(Image2D &target, const std::vector<Sigh
         }
     }
     reliability->setValidPixels(mask.get(), share);
-    return queue;
+    return done();
 }
 
-QVector<CrackLine> PatternSearch::cracksIn(Image2D &target, const std::vector<Sighting> &seen) const
+QVector<CrackLine> PatternSearch::cracksIn(Image2D &target, const std::vector<Sighting> &seen, const Measured *by) const
 {
     const PointLattice &lattice = settings.lattice;
     std::vector<POI2D> found;
@@ -439,20 +509,22 @@ QVector<CrackLine> PatternSearch::cracksIn(Image2D &target, const std::vector<Si
     }
     QuinticBspline spline(target);
     spline.prepare();
-    return findCracks(left->eg_mat, spline, found, index, lattice, settings.subsetRadius, settings.region, threads);
+    return findCracks((by && by->light.reference ? *by->light.reference : *left).eg_mat, spline, found, index, lattice, settings.subsetRadius, settings.region, threads);
 }
 
 std::vector<MatchPulls> PatternSearch::pullsIn(Image2D &target, const std::vector<Sighting> &seen,
-                                                const WithoutChanged *rest) const
+                                                const Measured *by) const
 {
+    const WithoutChanged *rest = by ? &by->rest : nullptr;
+    const Image2D &on = by && by->light.reference ? *by->light.reference : *left;
     std::vector<MatchPulls> pulls(seen.size());
     QuinticBspline spline(target);
     spline.prepare();
 #pragma omp parallel for schedule(dynamic, 64) num_threads(threads)
     for (size_t i = 0; i < seen.size(); i++) {
         if (seen[i].found)
-            pulls[i] = matchPulls(left->eg_mat, spline, seen[i].poi, settings.subsetRadius, 2,
-                                  rest && rest->without[i] ? rest->kept.get() : mask.get());
+            pulls[i] = matchPulls(on.eg_mat, spline, seen[i].poi, settings.subsetRadius, 2,
+                                  rest && rest->kept && rest->without[i] ? rest->kept.get() : mask.get());
     }
     return pulls;
 }

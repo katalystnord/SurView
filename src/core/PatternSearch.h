@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/MatchError.h"
+#include "core/ChangedLight.h"
 #include "core/ChangedPattern.h"
 #include "core/StereoMatch.h"
 
@@ -85,7 +86,14 @@ class PatternSearch
 public:
     // Measures again what `seen` found, without where the pattern changed (core/ChangedPattern.h),
     // and what it gave up for matching too poorly or not settling.
-    WithoutChanged leaveOut(opencorr::Image2D &target, std::vector<Sighting> &seen, const ChangedPixels *before);
+    WithoutChanged leaveOut(opencorr::Image2D &on, opencorr::Image2D &target, std::vector<Sighting> &seen, const ChangedPixels *before);
+    // And in the light of that photograph (core/ChangedLight.h): what they were measured on in the end.
+    struct Measured
+    {
+        WithoutChanged rest;
+        ChangedLight light;
+    };
+    Measured again(opencorr::Image2D &target, std::vector<Sighting> &seen, const ChangedPixels *before, bool worn);
     std::vector<opencorr::POI2D> queueOf(const std::vector<Sighting> &seen) const;
 
     QVector<QPoint> points;         // of the reference photograph
@@ -127,16 +135,16 @@ public:
                 const Step &step);
 
     // Lines the movement jumps across, by the points of `settings.lattice` found in this photograph.
-    QVector<CrackLine> cracksIn(opencorr::Image2D &target, const std::vector<Sighting> &seen) const;
+    QVector<CrackLine> cracksIn(opencorr::Image2D &target, const std::vector<Sighting> &seen, const Measured *by = nullptr) const;
 
     // How sharply each match is fixed (the engine's beta) in the photograph
     // just searched. The noise floor comes with it, and is the reference's.
     std::vector<opencorr::POI2D> judged(opencorr::Image2D &target, const std::vector<Sighting> &seen,
-                                         const WithoutChanged *rest = nullptr);
+                                         const Measured *by = nullptr);
 
     // How the parts of each subset disagree about the match in this photograph.
     std::vector<MatchPulls> pullsIn(opencorr::Image2D &target, const std::vector<Sighting> &seen,
-                                    const WithoutChanged *rest = nullptr) const;
+                                    const Measured *by = nullptr) const;
 
     // Of how much of the patch around a point ran out of the camera's range.
     float clipped(QPoint point) const;

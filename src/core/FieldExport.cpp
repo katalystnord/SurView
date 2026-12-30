@@ -637,6 +637,8 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     state(grid, "masking", maskingStatement(result));
     if (result.changeLookedFor)
         state(grid, "changed_pattern", changedPatternStatement(result));
+    if (result.lightLookedFor)
+        state(grid, "changed_light", changedLightStatement(result));
     if (result.cracksLookedFor)
         state(grid, "movement_jumps", crackStatement(result));
     state(grid, "frame_time", frameTimeStatement(provenance));
@@ -995,6 +997,8 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
     csvNote(out, QObject::tr("masking: %1").arg(maskingStatement(result)));
     if (result.changeLookedFor)
         csvNote(out, QObject::tr("changed pattern: %1").arg(changedPatternStatement(result)));
+    if (result.lightLookedFor)
+        csvNote(out, QObject::tr("changed light: %1").arg(changedLightStatement(result)));
     if (result.cracksLookedFor)
         csvNote(out, QObject::tr("movement jumps: %1").arg(crackStatement(result)));
     if (provenance.frame > 0)

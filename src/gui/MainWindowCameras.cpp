@@ -516,6 +516,7 @@ void MainWindow::updateCameras()
     m_solver->setEnabled(!inSpace());
     m_shape->setEnabled(!inSpace());
     m_leaveOutChanged->setEnabled(!carriedCamera());
+    m_followLight->setEnabled(!carriedCamera());
     m_perVisit->setEnabled(!carriedCamera());
     updateReferenceUpdateControls();
     updateRecoveryControls();

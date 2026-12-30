@@ -70,6 +70,8 @@ struct StereoMatchSettings
     double minValidShare = 0.25;
     // Where the pattern itself changed since the reference (core/ChangedPattern.h).
     bool leaveOutChanged = false;
+    // Where light changed within a patch (core/ChangedLight.h), between the two cameras as well.
+    bool followLight = false;
     // How the points asked for lie, where cracks are to be looked for (core/CrackSearch.h).
     PointLattice lattice;
     // The region measured, over which strain keeps to its own side of a crack
@@ -145,6 +147,7 @@ struct StereoFrame
     double mismatch = SpacePoint::kNone;    // px, the middle one, as in StereoMatching
     double changedPattern = 0.0;            // share of the pattern that changed, in the camera that saw more
     int changedPoints = 0, changedTooMuch = 0;
+    double changedLight = 0.0;              // share of the points whose light changed within the patch, the same way
     bool cracksLookedFor = false;
     QVector<CrackLine> cracks;              // in the left reference photograph
     // Where the cameras stood, by the still ground; and what that leaves uncertain in a movement,
