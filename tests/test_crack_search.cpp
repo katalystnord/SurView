@@ -7,6 +7,7 @@
 // along the line; planes laid through subsets over the crack; the two sides swapped; light not
 // evened out; the jump not held against its own error; a step at the very edge of its window
 // taken; a line on ground already cut (by the case in test_workspace_walkthrough); the cut not carried on to the region's edge; later frames of a series not looked at.
+// 2026-12-31: no evenly bending movement asked for (four of nine bands of strain became cracks).
 // NOT caught: ends joined however they point, since no case has two cracks near each other.
 #include "core/Correlation.h"
 #include "core/CrackSearch.h"
@@ -48,6 +49,11 @@ cv::Point2d waves(double x, double y) { return moved(x, y) + cv::Point2d(0, 1.2 
 cv::Point2d wavesWide(double x, double y) { return moved(x, y) + cv::Point2d(0, 2.5 * std::sin(below(x, y) / 25)); }
 // As beside a notch: strain that falls off with the distance from it.
 cv::Point2d notch(double x, double y) { const double r = std::hypot(x - 200, y - 150); return moved(x, y) + cv::Point2d(0, (y - 150) * 40 / (r + 25) * 0.12); }
+
+// A band that stretches by `kBandStrain` at its middle and half that `kBandHalf` px from it: the strain
+// goes on rising for farther than a window sees.
+double kBandStrain = 0.036, kBandHalf = 24;
+cv::Point2d band(double x, double y) { return moved(x, y) + cv::Point2d(0, kBandStrain * kBandHalf * std::atan(below(x, y) / kBandHalf)); }
 
 class TestCrackSearch : public QObject
 {
@@ -166,6 +172,26 @@ private slots:
     }
 
     // Where the light changed too, the reference is given that light, which must neither make a crack nor hide one.
+    void a_band_that_stretches_more_than_the_rest_is_not_a_crack_data()
+    {
+        QTest::addColumn<double>("strain");
+        QTest::addColumn<double>("half");
+        for (double strain : {0.02, 0.036, 0.06})
+            for (double half : {12.0, 24.0, 40.0})
+                QTest::addRow("%g over %g px", strain, half) << strain << half;
+    }
+    void a_band_that_stretches_more_than_the_rest_is_not_a_crack()
+    {
+        QFETCH(double, strain);
+        QFETCH(double, half);
+        kBandStrain = strain;
+        kBandHalf = half;
+        for (unsigned seed : {3u, 7u, 13u}) {
+            const CorrelationResult r = measure(band, {}, 5, seed);
+            QVERIFY2(r.cracks.isEmpty(), qPrintable(QStringLiteral("seed %1: %2").arg(seed).arg(crackStatement(r))));
+        }
+    }
+
     void on_a_stained_specimen_a_crack_is_told_from_steep_strain_all_the_same()
     {
         for (auto by : {steep, steepSmall, notch, speckle_photos::moved}) {

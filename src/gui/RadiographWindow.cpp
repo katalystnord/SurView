@@ -1,5 +1,7 @@
 #include "gui/RadiographWindow.h"
 
+#include "gui/Look.h"
+
 #include "gui/NoteLabel.h"
 #include "gui/PanelScrollArea.h"
 
@@ -71,7 +73,7 @@ void StretchView::paintEvent(QPaintEvent *)
     // the piece the strain is told for
     p.fillRect(QRectF(QPointF(kLeft, rowOf(m_reading.from)), QPointF(width() - kRight, rowOf(m_reading.to))), palette().alternateBase());
     p.drawText(QRectF(0, 4, width(), kTop - 6), Qt::AlignCenter, tr("Strain of each piece, %; slices of the scan on the left"));
-    QColor bar = palette().color(QPalette::Highlight);
+    const QColor bar = ember;
     const double zero = columnOf(0);
     for (const StretchPiece &piece : m_pieces) {
         const QRectF where = QRectF(QPointF(zero, rowOf(piece.from) + 1), QPointF(columnOf(piece.strain), rowOf(piece.to) - 1)).normalized();
@@ -80,7 +82,7 @@ void StretchView::paintEvent(QPaintEvent *)
         const double wide = p.fontMetrics().horizontalAdvance(text) + 8;
         // in the bar where it fits, and beside it where not
         const bool in = where.width() > wide;
-        p.setPen(palette().color(in ? QPalette::HighlightedText : QPalette::Text));
+        p.setPen(in ? QColor(Qt::white) : palette().color(QPalette::Text));
         const double left = in ? where.right() - wide : where.right();
         p.drawText(QRectF(left, where.top(), wide, where.height()), Qt::AlignCenter, text);
         p.setPen(palette().color(QPalette::Text));

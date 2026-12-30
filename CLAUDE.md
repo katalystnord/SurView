@@ -233,6 +233,8 @@ and drawn, never acted on: *Cut Along the Cracks Found* is the user's to choose.
 - ⚑ **The points say where to look, the photographs decide.** From the points alone a crack is as wide as a subset,
   just like steep strain. The target is laid back with steps 0 to 26 px wide, and a crack is where a narrow one
   leaves clearly less.
+- ⚑ **Strain that goes on rising beyond the window is fitted by no step, and best by a narrow one beside it**: a
+  crack must also beat a movement that bends evenly from one side to the other.
 - ⚑ **A place needs pattern along the line, onward and back**, or the line runs off along bare ground.
 - ⚑ Two lines whose ends face each other are one: a cut with a gap divides nothing.
 - It cannot tell a crack from the edge between two things, and says both.

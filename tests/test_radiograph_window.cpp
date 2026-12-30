@@ -6,6 +6,7 @@
 // caught. Two were not at first: the report was only looked for, and the force typed before measuring.
 
 #include "gui/NoteLabel.h"
+#include "gui/Look.h"
 #include "gui/RadiographWindow.h"
 #include "radiograph_files.h"
 
@@ -147,7 +148,7 @@ private slots:
         const auto reaches = [&](int row) {
             visits->setCurrentCell(row, 0);
             const QImage seen = view->grab().toImage().scaled(view->size());
-            const QRgb bar = view->palette().color(QPalette::Highlight).rgb();
+            const QRgb bar = ember.rgb();
             int last = 0;
             for (int x = 0; x < seen.width(); x++)
                 for (int y = int(view->rowOf(100)); y < int(view->rowOf(160)); y++)

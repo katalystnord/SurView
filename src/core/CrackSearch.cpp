@@ -121,10 +121,13 @@ struct Search : Beside
         return p;
     }
 
-    // What is left between the photographs with a step of this width, `off` px from the middle.
-    double left(const Pixels &p, const Sides &of, double x, double y, double angle, double off, double width) const
+    // What is left between the photographs with a step of this width, `off` px from the middle. ⚑ Or with
+    // no step: `smooth` px to either side of the line the movement leaves one plane, bending evenly,
+    // and arrives at the other with its slope.
+    double left(const Pixels &p, const Sides &of, double x, double y, double angle, double off, double width, double smooth = 0) const
     {
         const double s = std::sin(angle), c = std::cos(angle);
+        const Eigen::RowVector3d across1(0, -s, c);
         double n = 0, w = 0, i = 0, ww = 0, ii = 0, wi = 0;
         for (size_t k = 0; k < p.was.size(); k++) {
             const double dx = p.dx[k], dy = p.dy[k], across = -dx * s + dy * c;
@@ -132,7 +135,13 @@ struct Search : Beside
                 continue;
             const double share = width > 0 ? std::clamp((across - off) / width + 0.5, 0.0, 1.0) : double(across > off);
             const Eigen::RowVector3d row(1, dx, dy);
-            const Eigen::RowVector2d uv = share * (row * of.plus) + (1 - share) * (row * of.minus);
+            Eigen::RowVector2d uv = share * (row * of.plus) + (1 - share) * (row * of.minus);
+            if (smooth > 0 && std::abs(across) < smooth) {
+                const double t = (across + smooth) / (2 * smooth), u = 1 - t;
+                const Eigen::RowVector2d from = (row - (across + smooth) * across1) * of.minus, to = (row + (smooth - across) * across1) * of.plus;
+                uv = u * u * (1 + 2 * t) * from + t * t * (3 - 2 * t) * to
+                     + 2 * smooth * (t * u * u * (across1 * of.minus) - t * t * u * (across1 * of.plus));
+            }
             Point2D there(float(x + dx + uv(0)), float(y + dy + uv(1)));
             const float value = target.compute(there);
             if (value == QuinticBspline::OUT_OF_BOUNDS)
@@ -210,7 +219,13 @@ struct Search : Beside
         const double nx = x - narrow.off * std::sin(narrow.angle), ny = y + narrow.off * std::cos(narrow.angle);
         const Step wide = best(p, *of, x, y, angle, kWide, 18);
         const double pixels = double((2 * half + 1) * (2 * half + 1));
-        if (wide.left < 0 || !(pixels * (wide.left - narrow.left) > least * std::max(narrow.left, 1e-9)))
+        const auto clearlyMore = [&](double over) { return over >= 0 && pixels * (over - narrow.left) > least * std::max(narrow.left, 1e-9); };
+        if (!clearlyMore(wide.left))
+            return std::nullopt;
+        // ⚑ Strain that goes on rising beyond the window is fitted by no step, and best by a narrow one a
+        // little beside it. So it must be told from a movement that bends evenly between the middles of
+        // what the planes rest on.
+        if (!clearlyMore(left(p, *of, x, y, angle, 0, 0, gap + reach / 2)))
             return std::nullopt;
         if (!patternAlong(p, narrow.angle, narrow.off))
             return std::nullopt;
