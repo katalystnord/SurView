@@ -2,11 +2,13 @@
 
 #include "core/ImageRecord.h"
 #include "core/Marks.h"
+#include "core/MarkAgainstMap.h"
 #include "core/MarkStrain.h"
 #include "core/StereoMarks.h"
 
 #include <vtkSmartPointer.h>
 
+#include <QHash>
 #include <QWidget>
 
 #include <atomic>
@@ -76,6 +78,9 @@ public:
     const MarkTriangles &triangles() const { return m_triangles; }
     const QVector<QVector<MarkStrain>> &strains() const { return m_strains; }
     void saveStrain(const QString &path);
+    // The full maps measured in the main window, by the photograph each is of, whenever they change.
+    void setMaps(const QHash<QString, CorrelationResult> &maps);
+    const MapStrains &mapStrains() const { return m_mapStrains; }
 
 signals:
     void said(const QString &sentence);
@@ -95,6 +100,7 @@ private:
     void follow();
     void dropResult();
     void showStrain();
+    void holdAgainstMaps();
     void write(const QString &path, const QString &text, const QString &what);
     void fill();            // table, lengths and buttons from what is held
     void showPhotograph();
@@ -112,6 +118,9 @@ private:
     QVector<MarkFrame> m_frames;
     MarkTriangles m_triangles;
     QVector<QVector<MarkStrain>> m_strains;     // for each frame, of each triangle
+    QHash<QString, CorrelationResult> m_maps;
+    MapStrains m_mapStrains;
+    QString m_found;        // the report without what the maps say
     FrameTimes m_times;
     FrameForces m_forces;
     QThread *m_worker = nullptr;
@@ -131,6 +140,7 @@ private:
     QComboBox *m_shown = nullptr;
     QCheckBox *m_right = nullptr;       // the right camera's photograph instead
     QComboBox *m_map = nullptr;
+    QCheckBox *m_lessMap = nullptr;     // the difference instead
     QPushButton *m_saveStrain = nullptr;
     vtkSmartPointer<vtkLookupTable> m_colors;
     ColorScale *m_scale = nullptr;

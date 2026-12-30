@@ -781,6 +781,8 @@ forces. Marks and lengths are saved with the project. Manual chapter 21.
   refused, and the report states the distance for the user to check. Three still marks, not in a line.
 - **Strain between them is in triangles** (`core/MarkStrain.h`, 2026-12-28), without smoothing or turning. ⚑ One
   across a crack reads the opening as strain.
+- **Held against the full map** (`core/MarkAgainstMap.h`, 2026-12-30): ⚑ the map is read at the marks and its strain told the same
+  way; its own fitted strain is another quantity. The camera is taken out of both or of neither.
 - ⚑ **A change to the marks takes the result off**, and a run of photographs or
   marks that have since changed is dropped (`m_generation`).
 

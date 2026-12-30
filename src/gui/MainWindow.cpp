@@ -829,6 +829,7 @@ MarksWindow *MainWindow::marksWindow()
         connect(m_marks, &MarksWindow::said, this, [this](const QString &what) { log(what); });
         connect(m_marks, &MarksWindow::curvesChanged, this, &MainWindow::updateMarkCurves);
         updateMarks();
+        updateMarkMaps();
     }
     return m_marks;
 }

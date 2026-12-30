@@ -673,6 +673,7 @@ private:
     RadiographWindow *radiographWindow();
     void updateMarks();         // the project's photographs, for the marks window
     void updateMarkCurves();    // its curves, on the Plot panel
+    void updateMarkMaps();      // what was measured, for the marks to be held against
     MarksWindow *m_marks = nullptr;
     ComparisonWindow *m_comparison = nullptr;
     SurfaceWindow *m_surface = nullptr;

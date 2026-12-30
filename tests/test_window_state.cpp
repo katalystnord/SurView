@@ -441,6 +441,40 @@ private slots:
         QCOMPARE(forces->item(0, 1)->text(), QString("30"));
     }
 
+    // Marks followed first and the map measured afterwards, on a target that is the reference moved by 3 px.
+    void the_marks_are_held_against_the_map_as_soon_as_there_is_one_and_no_longer_than_that()
+    {
+        const QString fixtures = QStringLiteral(SURVIEW_TEST_FIXTURES) + '/';
+        MainWindow window;
+        window.openReferenceImage(fixtures + "shift_reference.tif");
+        window.addTargetImages({fixtures + "shift_target.tif"});
+        action(&window, "Follow Separate Marks")->trigger();
+        auto *marks = window.findChild<MarksWindow *>();
+        QVector<Mark> chosen;
+        for (const QPointF &at : {QPointF(60, 50), {170, 55}, {115, 105}}) {
+            Mark mark;
+            mark.name = nextMarkName(chosen);
+            mark.kind = Mark::Patch;
+            mark.at = at;
+            mark.radius = 12;
+            chosen.append(mark);
+        }
+        marks->setMarks(chosen, {});
+        showing<QPushButton>(marks, "Follow")->click();
+        QTRY_VERIFY(!marks->isBusy());
+        QVERIFY(showing<QLabel>(marks, "Strain between the marks, in 1 of 1"));
+        QVERIFY(!showing<QLabel>(marks, "full map"));
+        QAction *run = action(&window, "Run Correlation");
+        run->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(!marks->mapStrains().frames.isEmpty() && marks->mapStrains().any(), 60000);
+        QVERIFY(showing<QLabel>(marks, "Held against the full map, in one triangle of photograph 1"));
+        QVERIFY(showing<QLabel>(marks, "Nowhere is that more"));
+        QTRY_VERIFY_WITH_TIMEOUT(run->isEnabled(), 60000);
+        draw(window, {40, 30}, {150, 120});      // which throws the map away
+        QVERIFY(!showing<QLabel>(marks, "Held against the full map"));
+        QVERIFY(!marks->mapStrains().any());
+    }
+
     void separate_marks_outlast_a_look_at_another_side()
     {
         MainWindow window;

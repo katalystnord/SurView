@@ -354,6 +354,7 @@ void MainWindow::runCorrelation()
     m_hasResult = false;
     m_displayedFrame = -1;
     m_frames.clear();
+    updateMarkMaps();
     for (Side &side : m_sides)
         side.frames.clear();
     m_viewport->clearField();

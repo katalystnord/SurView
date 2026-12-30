@@ -3258,6 +3258,16 @@ part5_body = """
     gap reads the opening as strain, which SurView cannot tell. Marks that stand
     still take no part.
   </p>
+  <p>
+    Where the specimen is speckled as well, the full map measured in the main window
+    and the marks check each other. The map is read at the same marks and its strain
+    told in the same way, so a difference is an error of one of them. The
+    report says how large it is, and where it is more than the two state
+    of themselves. If they are all the triangles of one mark, that mark is named: it probably slipped or was
+    mistaken for another. <strong>Less the full map's</strong> colors the triangles by the
+    difference, and the saved table has both. What a lens did, or a camera nobody
+    took out, is in both alike and does not show here.
+  </p>
 
   <h2>Marks that stand still</h2>
   <p>

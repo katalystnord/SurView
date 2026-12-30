@@ -1,5 +1,7 @@
 #include "gui/MarksWindow.h"
 
+#include "core/Correlation.h"
+
 #include "core/PhotoLook.h"
 #include "gui/FieldColours.h"
 #include "gui/MarkView.h"
@@ -237,6 +239,10 @@ MarksWindow::MarksWindow(QWidget *parent) : QWidget(parent, Qt::Window), m_color
     m_map->setToolTip(tr("Colors each triangle between three neighboring marks by the strain in it. One scale for all photographs"));
     connect(m_map, &QComboBox::currentIndexChanged, this, [this] { showStrain(); });
     top->addWidget(m_map);
+    m_lessMap = new QCheckBox(tr("Less the full map's"));
+    m_lessMap->setToolTip(tr("Shows how far the strain between the marks is from the full map's, read at the same marks"));
+    connect(m_lessMap, &QCheckBox::toggled, this, [this] { showStrain(); });
+    top->addWidget(m_lessMap);
     rightColumn->addLayout(top);
     m_view = new MarkView;
     connect(m_view, &MarkView::clicked, this, &MarksWindow::clicked);
@@ -351,6 +357,8 @@ void MarksWindow::dropResult()
     m_pairs.reset();
     m_triangles = {};
     m_strains.clear();
+    m_mapStrains = {};
+    m_found.clear();
     m_report->clear();
 }
 
@@ -578,8 +586,10 @@ void MarksWindow::follow()
                 report += QLatin1Char(' ') + strain;
             if (m_frames.size() < m_targets.size())
                 report += QLatin1Char(' ') + tr("Stopped after %1 of %2 photographs.").arg(m_frames.size()).arg(m_targets.size());
-            m_report->setText(report + QLatin1Char(' ') + tr("The curves are in the main window's Plot panel."));
-            emit said(report);
+            m_found = report;
+            holdAgainstMaps();
+            const QString held = markAgainstMapReport(m_marks, m_triangles, m_strains, m_mapStrains);
+            emit said(held.isEmpty() ? report : report + QLatin1Char(' ') + held);
             m_shown->setCurrentIndex(int(m_frames.size()));
             fill();
             emit curvesChanged();
@@ -620,9 +630,37 @@ void MarksWindow::save(const QString &path)
           tr("Wrote %1 marks in %2 photographs to %3.").arg(m_marks.size()).arg(m_frames.size()).arg(path));
 }
 
+void MarksWindow::setMaps(const QHash<QString, CorrelationResult> &maps)
+{
+    m_maps = maps;
+    if (m_found.isEmpty())
+        return;
+    holdAgainstMaps();
+    showStrain();
+    updateButtons();
+}
+
+void MarksWindow::holdAgainstMaps()
+{
+    m_mapStrains = {};
+    for (const MarkFrame &frame : m_frames) {
+        const auto map = m_maps.constFind(frame.path);
+        const bool known = map != m_maps.constEnd() && !m_triangles.all.isEmpty();
+        const MarkFrame on = known ? marksOnMap(m_marks, frame, *map) : MarkFrame();
+        m_mapStrains.problems.append(on.problem);
+        m_mapStrains.frames.append(known && on.problem.isEmpty() ? markStrains(m_marks, m_triangles, on, m_pairs ? &*m_pairs : nullptr)
+                                                                : QVector<MarkStrain>());
+    }
+    QString report = m_found;
+    if (const QString held = markAgainstMapReport(m_marks, m_triangles, m_strains, m_mapStrains); !held.isEmpty())
+        report += QLatin1Char(' ') + held;
+    m_report->setText(report + QLatin1Char(' ') + tr("The curves are in the main window's Plot panel."));
+}
+
 void MarksWindow::saveStrain(const QString &path)
 {
-    write(path, markStrainCsv(m_marks, m_triangles, m_frames, m_strains, m_times, m_forces, m_pairs ? &*m_pairs : nullptr),
+    write(path, markStrainCsv(m_marks, m_triangles, m_frames, m_strains, m_times, m_forces, m_pairs ? &*m_pairs : nullptr,
+                              m_mapStrains.any() ? &m_mapStrains.frames : nullptr),
           tr("Wrote the strain in %1 triangles in %2 photographs to %3.").arg(m_triangles.all.size()).arg(m_frames.size()).arg(path));
 }
 
@@ -634,7 +672,9 @@ void MarksWindow::showStrain()
         m_view->setTriangles({}, {}, {});
         return;
     }
-    const double most = std::max(1e-6, markStrainRange(m_strains, MarkStrainKind(kind)));
+    const bool less = m_lessMap->isChecked() && m_mapStrains.any();
+    const QVector<QVector<MarkStrain>> strains = less ? strainDifferences(m_strains, m_mapStrains) : m_strains;
+    const double most = std::max(1e-6, markStrainRange(strains, MarkStrainKind(kind)));
     buildFieldColourTable(m_colors, true, false, -most, most);
     const auto colors = [table = m_colors](double value) {
         double c[3];
@@ -642,10 +682,10 @@ void MarksWindow::showStrain()
         return qRgb(int(255 * c[0]), int(255 * c[1]), int(255 * c[2]));
     };
     QVector<double> values;
-    for (const MarkStrain &strain : m_strains.at(shown))
+    for (const MarkStrain &strain : strains.at(shown))
         values.append(markStrainValue(strain, MarkStrainKind(kind)));
     m_view->setTriangles(m_triangles.all, values, colors);
-    m_scale->show(-most, most, tr("strain"), false, colors);
+    m_scale->show(-most, most, less ? tr("strain, less the map's") : tr("strain"), false, colors);
     m_scale->QWidget::show();
 }
 
@@ -780,4 +820,5 @@ void MarksWindow::updateButtons()
     m_save->setEnabled(!m_frames.isEmpty() && !busy);
     m_saveStrain->setEnabled(!m_triangles.all.isEmpty() && !busy);
     m_map->setEnabled(!m_triangles.all.isEmpty());
+    m_lessMap->setEnabled(m_mapStrains.any());
 }

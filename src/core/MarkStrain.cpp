@@ -241,7 +241,8 @@ QString markStrainReport(const MarkTriangles &triangles, const QVector<QVector<M
 }
 
 QString markStrainCsv(const QVector<Mark> &marks, const MarkTriangles &triangles, const QVector<MarkFrame> &frames,
-                      const QVector<QVector<MarkStrain>> &strains, const FrameTimes &times, const FrameForces &forces, const MarkPairs *pairs)
+                      const QVector<QVector<MarkStrain>> &strains, const FrameTimes &times, const FrameForces &forces, const MarkPairs *pairs,
+                      const QVector<QVector<MarkStrain>> *map)
 {
     QString text;
     QTextStream out(&text);
@@ -250,7 +251,9 @@ QString markStrainCsv(const QVector<Mark> &marks, const MarkTriangles &triangles
     out << (pairs ? "# x and y are the marks' own axes laid down on the triangle: " + pairs->axesNote + ".\n"
                   : QStringLiteral("# x is the reference photograph's, right, and y down.\n"));
     out << "# noise is one standard deviation, from how well the marks are placed. Empty where a corner was not found.\n";
-    out << "frame,photograph,time_s,force_N,mark_1,mark_2,mark_3,exx,eyy,exy,largest,noise\n";
+    if (map)
+        out << "# map_ is the same from the full map, read at the three marks. Empty where the map was not measured at one of them.\n";
+    out << "frame,photograph,time_s,force_N,mark_1,mark_2,mark_3,exx,eyy,exy,largest,noise" << (map ? ",map_exx,map_eyy,map_exy,map_largest,map_noise" : "") << '\n';
     const auto quoted = [](QString s) { return QLatin1Char('"') + s.replace(QLatin1Char('"'), QStringLiteral("\"\"")) + QLatin1Char('"'); };
     for (int f = 0; f < frames.size(); f++) {
         for (int t = 0; t < triangles.all.size(); t++) {
@@ -262,12 +265,16 @@ QString markStrainCsv(const QVector<Mark> &marks, const MarkTriangles &triangles
                 out << forces.frames.at(f).newtons;
             for (int i : triangles.all.at(t))
                 out << ',' << quoted(marks.at(i).name);
-            const MarkStrain &strain = strains.at(f).at(t);
-            for (double value : {strain.exx, strain.eyy, strain.exy, strain.largest, strain.noise}) {
-                out << ',';
-                if (value == value)
-                    out << value;
-            }
+            const auto write = [&](const MarkStrain &strain) {
+                for (double value : {strain.exx, strain.eyy, strain.exy, strain.largest, strain.noise}) {
+                    out << ',';
+                    if (value == value)
+                        out << value;
+                }
+            };
+            write(strains.at(f).at(t));
+            if (map)
+                write(map->value(f).value(t));
             out << '\n';
         }
     }

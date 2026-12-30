@@ -50,8 +50,8 @@ Open, from the same photographs:
   |---|---|---|
   | half the light gone in patches: strain of single points off by | 452 microstrain | 81 |
   | the same, movement along the specimen | 0.013 mm | 0.002 |
-  | everything wrong at once, day 90: strain of single points | 665 microstrain | 196 |
-  | the same, day 150: points found | 18 % | 64 % |
+  | everything wrong at once, day 90: strain of single points | 665 microstrain | 195 |
+  | the same, day 150: points found | 18 % | 61 % |
 
   With everything wrong at once, movement out of the specimen on the first day came out worse, 0.0125 mm for 0.0087; not explained.
   On a stained specimen a crack opened by a quarter of a pixel is now found, 3 of 3 where it was none, and one made-up crack is gone.
@@ -1608,6 +1608,9 @@ as a backlog with everything in it.
   **With two cameras, built 2026-12-26** (`core/StereoMarks.h`), so in millimeters and toward
   the cameras. On simulated photographs, 415 mm away at 5.7 px to the millimeter: 0.01 mm
   along the surface and 0.03 toward the cameras. Not on real ones.
+
+  **Held against the full map, built 2026-12-30** (`core/MarkAgainstMap.h`): dots stuck on simulated speckle and the map
+  agreed to 0.0002 in strain, 0 of 52 triangles said to differ; a sticker slipped by 1 px was named, 4 of 4.
 
   Every commercial vendor sells this (Dantec Point Marker Tracking, ZEISS/GOM
   PONTOS and ARAMIS, a Correlated Solutions module). What theirs do and ours does

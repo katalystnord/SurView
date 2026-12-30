@@ -327,6 +327,18 @@ void MainWindow::updateMarkCurves()
     m_plot->setCurves(PlotPanel::Source::Marks, m_marks->curves(), times, forces);
 }
 
+void MainWindow::updateMarkMaps()
+{
+    if (!m_marks)
+        return;
+    // ⚑ One camera carried around has no marks to hold them against.
+    QHash<QString, CorrelationResult> maps;
+    for (const MeasuredFrame &frame : m_frames)
+        if (!carriedCamera())
+            maps.insert(frame.provenance.target.filePath, frame.result);
+    m_marks->setMaps(maps);
+}
+
 void MainWindow::updatePlot()
 {
     if (!m_plot)
@@ -337,6 +349,7 @@ void MainWindow::updatePlot()
         fields.append(frame.result);
     m_plot->setFrames(fields);
     updatePlotAxes();
+    updateMarkMaps();
     m_plot->setExtensometers(m_gauges);
 }
 

@@ -10,6 +10,7 @@
 // photograph without a partner; the right picture's marks from the left one; a mark hidden
 // on the left because the right lost it; Follow with no calibration; lengths left in px.
 
+#include "core/Correlation.h"
 #include "core/ImageRecord.h"
 #include "gui/MarkView.h"
 #include "gui/MarksWindow.h"
@@ -164,6 +165,39 @@ private slots:
         w.saveStrain(table);
         QFile file(table);
         QVERIFY(file.open(QIODevice::ReadOnly) && file.readAll().count('\n') == 4 + 2 * 4);
+        // held against the full map of the same photograph, which here has y 1 per cent more
+        QCheckBox *less = nullptr;
+        for (auto *box : w.findChildren<QCheckBox *>())
+            if (box->text() == QStringLiteral("Less the full map's"))
+                less = box;
+        QVERIFY(less && !less->isEnabled());
+        CorrelationResult full;
+        full.step = 10, full.gridColumns = 43, full.gridRows = 33;
+        for (int i = 0; i < 43 * 33; i++) {
+            CorrelationPoint p;
+            p.gridIndex = i, p.x = float(10 * (i % 43)), p.y = float(10 * (i / 43));
+            p.u = -0.01f * (p.x - 200), p.v = 0.05f * (p.y - 150);
+            p.converged = true, p.expectedError = 0.01f;
+            full.points.append(p);
+        }
+        w.setMaps({{files.last(), full}});
+        QVERIFY(less->isEnabled() && says(w, QStringLiteral("Held against the full map, in 4 triangles of photograph 2")));
+        QVERIFY(says(w, QStringLiteral("In 4 of them")));
+        for (auto *box : w.findChildren<QComboBox *>())
+            if (box != map)
+                box->setCurrentIndex(2);
+        less->setChecked(true);
+        map->setCurrentIndex(map->findText(QStringLiteral("Strain along y")));
+        const QColor fewer = pixel({200, 105});       // red by itself
+        QVERIFY2(fewer.blue() > fewer.red() + 60, qPrintable(fewer.name()));
+        w.saveStrain(table);
+        QFile again(table);
+        QVERIFY(again.open(QIODevice::ReadOnly));
+        const QByteArray held = again.readAll();
+        QVERIFY(held.contains("noise,map_exx,") && held.split('\n').at(5).endsWith(",,,,,") && !held.split('\n').at(9).endsWith(","));
+        // without the map again, all of that goes
+        w.setMaps({});
+        QVERIFY(!less->isEnabled() && !says(w, QStringLiteral("Held against")) && says(w, QStringLiteral("Strain between the marks")));
         // and a change to the marks takes it off
         w.setMarks(w.marks().mid(0, 4), {});
         QVERIFY(!map->isEnabled() && w.strains().isEmpty());

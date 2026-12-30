@@ -45,6 +45,7 @@ double markStrainRange(const QVector<QVector<MarkStrain>> &frames, MarkStrainKin
 
 // What it holds, for the last photograph.
 QString markStrainReport(const MarkTriangles &triangles, const QVector<QVector<MarkStrain>> &frames);
+// `map` is what the full map has of the same triangles (core/MarkAgainstMap.h), in columns of its own.
 QString markStrainCsv(const QVector<Mark> &marks, const MarkTriangles &triangles, const QVector<MarkFrame> &frames,
                       const QVector<QVector<MarkStrain>> &strains, const FrameTimes &times, const FrameForces &forces,
-                      const MarkPairs *pairs = nullptr);
+                      const MarkPairs *pairs = nullptr, const QVector<QVector<MarkStrain>> *map = nullptr);

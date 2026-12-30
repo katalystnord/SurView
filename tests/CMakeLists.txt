@@ -72,6 +72,7 @@ set(SURVIEW_UNIT_TESTS
     test_separate_sessions
     test_code_markers
     test_marks
+    test_mark_against_map
     test_mark_strain
     test_stereo_marks
     test_relief
