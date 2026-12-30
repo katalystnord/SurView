@@ -747,6 +747,8 @@ For long tests in a CT scanner: one scan, then two pictures a visit.
 - ⚑ **The scan is moved until its shadows fit; no radiograph is resampled.** The scanner's axis is put right in the scan.
 - ⚑ **The scan's own radiographs must read nothing.** What they read is taken off, its scatter is the uncertainty
   stated, and a large one means the voxel size is wrong.
+- ⚑ **A shadow that fits proves nothing**: a smooth bar's, or wood's grain's, fits wherever along it one lays it. What changes along
+  the specimen has to be found in both (`lengthwise`), or there is no reading.
 - ⚑ A bent specimen has no one strain: the figure is for its middle, and the lean counts from where that has come to.
 
 ### Following separate marks (2026-12-24)

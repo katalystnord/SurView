@@ -37,6 +37,9 @@ struct RadiographReading
     std::vector<HeightReading> heights;
     int notFound = 0;                   // heights the rough search did not find; the others speak for them
     std::array<double, 2> match{};      // of shadow and radiograph in the end
+    // How alike the two are in what changes along the specimen, 0 to 1; the worst of its quarters. Too little is refused. ⚑ A smooth bar's shadow
+    // matches perfectly wherever along the bar it is laid, and the match does not tell.
+    double lengthwise = 0;
     double strain = 0;                  // as a share, along the line through the material's middle:
     double middleX = 0, middleY = 0;    // where that is in the scan
     double acrossX = 0, acrossY = 0;    // how much strain differs from one side to the other, from how it bent

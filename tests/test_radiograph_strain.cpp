@@ -5,6 +5,8 @@
 // the length now and not then; the rough place the wrong way, along and across; one direction enough; a moved detector not
 // noticed; another specimen measured; one round of five; the piece asked for forgotten; the sides' difference halved;
 // the lean counted from where the middle was, which is how the bent case found that fault.
+// So did, the same day: the likeness along the specimen never asked for; counted over whole quarters and not short pieces; and
+// what looks the same further along not taken off (only by the grain leaning 0.08: at 0.02 and 0.05 it is refused either way).
 // NOT caught: neighbors held a thousand times more firmly to a straight line. The curves here are gentle; the real bars are not.
 
 #include "core/RadiographStrain.h"
@@ -26,6 +28,27 @@ RadiographVisit visit(const std::vector<Blob> &blobs, const Moved &moved, double
     for (size_t j = 0; j < 2; j++)
         v.pictures[j] = radiograph(blobs, moved, v.places[j], unsigned(5 + j));
     return v;
+}
+
+// Columns of blobs so close that nothing changes along them, as in wood or drawn plastic.
+std::vector<Blob> smooth(double from, double to)
+{
+    std::vector<Blob> blobs;
+    for (int c = 0; c < 9; c++)
+        for (double z = from; z <= to; z += 3)
+            blobs.push_back({{-14. + 3.5 * c, 9 * std::sin(2. * c), z}, 3, 12});
+    return blobs;
+}
+
+// The scan's own noise, which is all a smooth bar's scan has to offer.
+Matter grainy(const std::vector<Blob> &blobs)
+{
+    Matter m = scanOf(blobs);
+    std::mt19937 dice(3);
+    std::normal_distribution<float> some(0, 1.5f);
+    for (float &v : m.much)
+        v += v > 5 ? some(dice) : 0;
+    return m;
 }
 
 } // namespace
@@ -98,6 +121,45 @@ private slots:
             QVERIFY(std::abs(h.x - x(h.height - 129.5)) < 0.12);
         const double wide = 0.00032 * 2 * 19;       // as wide as the blobs' middles; the material is a little wider
         QVERIFY2(r.across() > wide * 0.95 && r.across() < wide * 1.4, qPrintable(QStringLiteral("%1 of %2").arg(r.across()).arg(wide)));
+    }
+
+    // Its shadow fits perfectly wherever along the bar it is laid. Before this was asked, one read 17 per cent at rest.
+    void a_bar_that_looks_the_same_all_along_is_refused()
+    {
+        const RadiographReading r = measureRadiographs(grainy(smooth(-180, 180)), view(), axis(), visit(smooth(-180, 180), still), {}, 8);
+        QVERIFY2(r.match[0] > 0.98 && r.match[1] > 0.98, "it is no test if the shadows do not fit");
+        QVERIFY2(r.trouble.contains("Too little in this specimen"), qPrintable(QStringLiteral("%1 %2 %3").arg(r.trouble).arg(r.lengthwise).arg(r.strain)));
+        QVERIFY(r.strain == 0);
+    }
+
+    // Wood's grain is seldom upright. It then changes along the specimen, but moving it along looks like moving it aside. The most
+    // askew read 20 per cent at rest, and passed before what looks the same further along was taken off.
+    void grain_that_stands_askew_is_refused_too()
+    {
+        for (double lean : {0.02, 0.05, 0.08}) {
+            std::vector<Blob> blobs = smooth(-180, 180);
+            for (Blob &b : blobs)
+                b.at[0] += lean * b.at[2];
+            const RadiographReading r = measureRadiographs(grainy(blobs), view(), axis(), visit(blobs, still), {}, 8);
+            qInfo() << lean << r.lengthwise << r.trouble;
+            QVERIFY2(r.trouble.contains("Too little in this specimen"), qPrintable(QStringLiteral("%1 %2 %3").arg(r.trouble).arg(r.lengthwise).arg(r.strain)));
+        }
+    }
+
+    // Three quarters of it can be followed, and the strain would still be told from the whole.
+    void a_bar_with_nothing_to_follow_in_one_part_is_refused()
+    {
+        std::vector<Blob> blobs = smooth(-180, 180);
+        for (const Blob &b : m_blobs)
+            if (b.at[2] < 45)
+                blobs.push_back(b);
+        const RadiographReading r = measureRadiographs(grainy(blobs), view(), axis(), visit(blobs, still), {}, 8);
+        QVERIFY2(r.trouble.contains("Too little in this specimen"), qPrintable(QStringLiteral("%1 %2 %3").arg(r.trouble).arg(r.lengthwise).arg(r.strain)));
+        for (const Blob &b : m_blobs)
+            if (b.at[2] >= 45)
+                blobs.push_back(b);
+        const RadiographReading all = measureRadiographs(grainy(blobs), view(), axis(), visit(blobs, still), {}, 8);
+        QVERIFY2(all.trouble.isEmpty() && std::abs(all.strain) < 3e-4, qPrintable(QStringLiteral("%1 %2 %3").arg(all.trouble).arg(all.lengthwise).arg(all.strain)));
     }
 
     void what_cannot_be_told_is_refused()

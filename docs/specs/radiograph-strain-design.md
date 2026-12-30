@@ -41,6 +41,10 @@ and the screen says so.
   only seen on something that did not deform: still ground, as for scans.
 - ⚑ **A bent specimen has no one strain.** The second bar stretched 3.28 per cent on one side and 2.96 on the other:
   the figure is for the middle, and the difference across is stated beside it.
+- ⚑ **A shadow that fits is no proof.** A smooth bar's fits perfectly wherever along the bar it is laid: one read 17 per
+  cent at rest. So what looks the same a little further along is taken from both, and the rest compared by how it changes
+  along the specimen, in twenty short pieces; the worst quarter's average must be 0.75. Uncertainty worked out from
+  the fit does not tell (0.03 per cent for that bar), nor whether the fit has settled.
 - A height where the shadow is not found has no reading, and a stretch over too few heights has no strain.
 - The uncertainty stated is how far the reading at rest repeats, not the fit's own error, which is
   many times smaller. ⚑ Where the scan has none in a visit's directions there is none to state, and that is said.
@@ -93,5 +97,6 @@ Each step is of use by itself, and is stopped at if the one after it does not ho
 
 - **Taking the specimen out and back weeks later.** All that was tried lies within one session of one scanner,
   so 0.01 per cent is the best there is, not what a visit will give.
-- Metals with nothing to follow. The bar had metal powder on its surface.
+- Real wood and plastic. Made-up ones (`tools/measure/surview_radiograph_materials.cpp`): wood's grain and plain plastic have nothing to
+  follow and are refused; with metal powder both read to 0.03 per cent. The real bars had powder too.
 - Twist: the movement above does not describe it. Stretches of ten per cent and more: mostly refused.

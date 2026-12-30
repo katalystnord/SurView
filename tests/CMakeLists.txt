@@ -263,3 +263,5 @@ add_executable(surview_creep_two ${CMAKE_SOURCE_DIR}/tools/measure/surview_creep
 target_link_libraries(surview_creep_two PRIVATE surview_core ${OpenCV_LIBS})
 add_executable(surview_creep_scan ${CMAKE_SOURCE_DIR}/tools/measure/surview_creep_scan.cpp)
 target_link_libraries(surview_creep_scan PRIVATE surview_core ${OpenCV_LIBS})
+add_executable(surview_radiograph_materials ${CMAKE_SOURCE_DIR}/tools/measure/surview_radiograph_materials.cpp)
+target_link_libraries(surview_radiograph_materials PRIVATE surview_core ${OpenCV_LIBS})

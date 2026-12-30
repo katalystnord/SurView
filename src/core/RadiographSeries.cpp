@@ -262,13 +262,13 @@ RadiographSeriesResult measureRadiographSeries(const Volume &scan, const QString
     const auto measure = [&](const RadiographVisit &visit) { return measureRadiographs(matter, view, result.axis.axis, visit, settings.one, threads, stop); };
 
     // What the scan's own radiographs read, once for each pair of directions.
-    struct Rest { std::array<double, 2> angles; std::vector<RadiographReading> readings; };
+    struct Rest { std::array<double, 2> angles; std::vector<RadiographReading> readings; QString trouble; };
     std::vector<Rest> rests;
     const auto restFor = [&](const RadiographPair &pair) {
         for (size_t r = 0; r < rests.size(); r++)
             if (apart(rests[r].angles[0], pair.places[0].angle) < 1 && apart(rests[r].angles[1], pair.places[1].angle) < 1)
                 return r;
-        Rest rest{{pair.places[0].angle, pair.places[1].angle}, {}};
+        Rest rest{{pair.places[0].angle, pair.places[1].angle}, {}, {}};
         std::array<std::vector<int>, 2> near;
         for (size_t j = 0; j < 2; j++) {
             std::vector<int> all(size_t(first.file.count()));
@@ -290,6 +290,8 @@ RadiographSeriesResult measureRadiographSeries(const Volume &scan, const QString
             const RadiographReading reading = measure(visit);
             if (reading.trouble.isEmpty())
                 rest.readings.push_back(reading);
+            else
+                rest.trouble = reading.trouble;
         }
         rests.push_back(rest);
         return rests.size() - 1;
@@ -341,6 +343,9 @@ RadiographSeriesResult measureRadiographSeries(const Volume &scan, const QString
             if (stopped())
                 return refuse(QObject::tr("Stopped."));
             const std::vector<RadiographReading> &all = rests[which].readings;
+            // ⚑ no radiographs of its own there is one thing, and radiographs that cannot be read another
+            if (all.empty() && !rests[which].trouble.isEmpty())
+                reading.trouble = QObject::tr("The scan's own radiographs could not be measured in these directions either. %1").arg(rests[which].trouble);
             if (!all.empty()) {
                 atRest = 0;
                 for (const RadiographReading &r : all)

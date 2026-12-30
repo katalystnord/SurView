@@ -4,7 +4,8 @@
 // NEGATIVE CHECKS (2026-12-30), each turned a case here red: what is read at rest not taken off, of the strain and of the bending;
 // a wrong voxel size not noticed; the reading at rest made anew for each visit, or from any direction; directions counted
 // past a full turn; another file in a visit's place; the scan's distances taken for the visit's; the difference of
-// two pictures measured; the visit's own empty picture not used; no reading written as zero; the material cut too close.
+// two pictures measured; the visit's own empty picture not used; no reading written as zero; the material cut too close;
+// the scan's own radiographs that cannot be measured taken for none being there.
 
 #include "core/RadiographSeries.h"
 #include "radiograph_files.h"
@@ -121,6 +122,19 @@ private slots:
         for (const QString &line : table)
             QCOMPARE(line.count(','), table.first().count(','));
         QCOMPARE(table.size(), 1 + 9 + 3 + 9);
+    }
+
+    // The scan's own are of a bar with nothing to follow in these directions; the visit's are not. It used to be given a strain
+    // with nothing taken off, as if the scan had none there.
+    void a_visit_is_not_read_where_the_scans_own_radiographs_cannot_be()
+    {
+        std::vector<Shot> shots = ownShots();
+        for (Shot &shot : shots)
+            if (std::abs(shot.angle - 111.5) < 2)       // carried far out of the picture
+                shot.moved = [](const cv::Vec3d &p) { return p + cv::Vec3d(0, 0, 900); };
+        const RadiographSeriesResult r = measureRadiographSeries(m_scan, write("far.txrm", shots), {visit("q.txrm", 0.004)}, m_settings, 8);
+        QCOMPARE(r.trouble, QString());
+        QVERIFY2(r.visits[0].trouble.contains("own radiographs could not be measured"), qPrintable(radiographReport(r)));
     }
 
     void the_two_pictures_of_a_visit_are_those_nearest_a_right_angle_apart()

@@ -12,6 +12,9 @@ namespace {
 constexpr int kKinds = 5;                                       // along, x, y, wider in x, wider in y
 constexpr std::array<double, kKinds> kStep{1, 1, 1, .01, .01};  // what each is tried with, and counted in
 constexpr std::array<double, kKinds> kHeld{.02, .02, .02, .6, .6};      // how firmly neighbors are held to a straight line
+// Measured with surview_radiograph_materials: readings wrong by half a per cent and more had 0.68 at most.
+constexpr double kLeastLengthwise = 0.75;
+constexpr int kPieces = 20;
 constexpr double kLeastFound = 0.5, kLeastShare = 0.75;
 
 cv::Mat sharp(const cv::Mat &picture, double coarseness)
@@ -276,6 +279,49 @@ RadiographReading measureRadiographs(const Matter &scan, const ScannerView &scan
         for (int i = 0; i < all; i++)
             p.at<double>(i) += std::clamp(change.at<double>(i), -8.0, 8.0);
     }
+
+    // Is there anything to follow along it? What looks the same a little further along (edges, a lean, wood's grain) is taken
+    // from both, and the rest compared by how it changes along the specimen.
+    std::array<std::array<double, 3>, kPieces> alike{};
+    for (size_t j = 0; j < 2; j++) {
+        const Movement here = how(p);
+        const cv::Mat a = look(j, parts[j], &here);
+        cv::Mat same = cv::Mat::zeros(a.size(), CV_32F);
+        for (int i : {-4, -3, -2, -1, 1, 2, 3, 4}) {
+            if (stop && stop->load())
+                return refuse(QObject::tr("Stopped."));
+            Movement further = here;
+            for (Movement::At &one : further.at)
+                one.along += i * scan.z / 40.;
+            same += look(j, parts[j], &further) / 8;
+        }
+        const auto changes = [&](const cv::Mat &m) {
+            cv::Mat smooth, slope;
+            cv::GaussianBlur(sharp(m, 5), smooth, {}, 1.5, 1.5, cv::BORDER_REFLECT);
+            cv::Sobel(smooth, slope, CV_32F, 0, 1);
+            const int edge = 6;
+            return cv::Mat(slope(cv::Range(edge, m.rows - edge), cv::Range(edge, m.cols - edge))).clone();
+        };
+        const cv::Mat flat = sharp(same, 5), whole = sharp(seen[j], 5);
+        const double gain = flat.dot(whole) / std::max(1e-30, flat.dot(flat));
+        const cv::Mat made = changes(a - same), taken = changes(seen[j] - gain * same);
+        for (int r = 0; r < made.rows; r++) {
+            const size_t piece = size_t(r * kPieces / made.rows);
+            const cv::Mat m = made.row(r), t = taken.row(r);
+            alike[piece][0] += m.dot(t), alike[piece][1] += m.dot(m), alike[piece][2] += t.dot(t);
+        }
+    }
+    // ⚑ Short pieces each count the same: strong detail beside a bare part would otherwise speak for it.
+    reading.lengthwise = 1;
+    for (size_t q = 0; q < kPieces; q += kPieces / 4) {
+        double sum = 0;
+        for (size_t i = q; i < q + kPieces / 4; i++)
+            sum += alike[i][0] / std::max(1e-30, std::sqrt(alike[i][1] * alike[i][2]));
+        reading.lengthwise = std::min(reading.lengthwise, std::max(0., sum / (kPieces / 4)));
+    }
+    if (reading.lengthwise < kLeastLengthwise)
+        return refuse(QObject::tr("Too little in this specimen shows how it moved along its length. A smooth bar, or wood's grain, looks the same all along; metal "
+                                  "powder on its surface gives something to follow. Or it has stretched too far since the scan, and needs a new one."));
 
     // 3. The strain, over the length the piece had in the scan.
     std::vector<double> was, came, x, y;

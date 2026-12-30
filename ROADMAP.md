@@ -1637,7 +1637,11 @@ as a backlog with everything in it.
   - Building it into SurView: `docs/specs/radiograph-strain-design.md`. done, 2026-12-30.
     ⚑ Found by it: a scan in one TIFF that asks to be shown turned was read turned. Movements along y had the other sign than
     out of a folder of slices, and boxes or landmarks saved in a project over such a file lie mirrored now.
-  - Open: visits weeks apart, the 0.04 on the second bar, and other scanners' files.
+  - **Wood and plastic, made up, 2026-12-30** (`tools/measure/surview_radiograph_materials.cpp`; 0 to 10 per cent, 260 voxels long).
+    With metal powder on the surface both read within 0.03 per cent up to 3 per cent and 0.07 at 10; fillers a tenth denser
+    within 0.1. Wood's grain and plain plastic have nothing to follow: they read anything, 17 per cent at rest, with a match
+    of 0.99, and are now refused.
+  - Open: visits weeks apart, real wood and plastic, the 0.04 on the second bar, and other scanners' files.
 - **GPU acceleration** through WebGPU, cross-vendor. The prototype exists
   (2026-12-23, `webgpu/` on the fork's branch `webgpu-spike`): one shader for
   ICGN2D1 and both reliability figures, which together are over 90 per cent of a
