@@ -1374,7 +1374,7 @@ void VolumeWindow::showMap()
     }
     if (!(most > least))
         most = least + 1e-6;
-    buildFieldColourTable(m_table, info.diverging, info.flag, least, most);
+    buildFieldColourTable(m_table, colorMapOf(info.name, info.measurement), info.diverging, info.flag, least, most);
     const auto colors = [table = m_table](double value) {
         double c[3];
         table->GetColor(value, c);

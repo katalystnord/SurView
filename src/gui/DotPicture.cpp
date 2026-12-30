@@ -1,4 +1,5 @@
 #include "gui/DotPicture.h"
+#include "gui/Look.h"
 
 #include "core/ImageDecode.h"
 
@@ -102,7 +103,7 @@ void DotPicture::paintEvent(QPaintEvent *)
     painter.drawText(QRectF(4, 4, width() - 8, fontMetrics().height() + 2), Qt::AlignLeft,
                      fontMetrics().elidedText(m_caption, Qt::ElideMiddle, width() - 8));
     const QRectF f = frame();
-    painter.fillRect(f, QColor(0x3a, 0x3f, 0x45));
+    painter.fillRect(f, graphite);
     if (!m_image.isNull())
         painter.drawImage(f, m_image);
     painter.setPen(QPen(QColor(0x1e, 0xc8, 0xff), m_coverage ? 1.0 : 1.5));

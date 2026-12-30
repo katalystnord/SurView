@@ -1,4 +1,5 @@
 #include "gui/SliceView.h"
+#include "gui/Look.h"
 
 #include "core/FieldLayout.h"
 
@@ -174,7 +175,7 @@ void SliceView::paintEvent(QPaintEvent *)
     painter.drawText(QRectF(4, 4, width() - 8, fontMetrics().height() + 2), Qt::AlignLeft,
                      fontMetrics().elidedText(caption(), Qt::ElideRight, width() - 8));
     const QRectF f = frame();
-    painter.fillRect(f, QColor(0x3a, 0x3f, 0x45));
+    painter.fillRect(f, graphite);
     if (!m_volume.isValid())
         return;
 
@@ -383,11 +384,9 @@ QStringList ColorScale::labels() const
         return {tr("second try"), tr("first try")};
     QStringList all;
     const int digits = fieldScaleSignificantDigits(m_least, m_most);
-    for (int i = 4; i >= 0; i--) {
-        const double value = m_least + (m_most - m_least) * i / 4.0;
-        // what rounding leaves of a zero in the middle
-        all << QString::number(std::abs(value) < 1e-9 * (std::abs(m_least) + std::abs(m_most)) ? 0.0 : value, 'g', digits);
-    }
+    const QVector<double> values = fieldScaleValues(m_least, m_most);
+    for (auto it = values.crbegin(); it != values.crend(); ++it)
+        all << QString::number(*it, 'g', digits);
     return all;
 }
 
@@ -400,6 +399,7 @@ void ColorScale::paintEvent(QPaintEvent *)
     painter.drawText(QRectF(4, 2, width() - 8, line + 2), Qt::AlignLeft, m_unit);
     const QRectF bar(6, line + 14, 18, std::min(320, height() - line - 26));
     const QStringList text = labels();
+    const QVector<double> values = fieldScaleValues(m_least, m_most);
     const int steps = m_flag ? 2 : int(bar.height());
     for (int i = 0; i < steps; i++) {
         const double part = m_flag ? i : (i + 0.5) / steps;
@@ -407,7 +407,7 @@ void ColorScale::paintEvent(QPaintEvent *)
                          QColor::fromRgb(m_colors(m_least + (m_most - m_least) * part)));
     }
     for (int i = 0; i < text.size(); i++) {
-        const double at = m_flag ? bar.top() + bar.height() * (0.25 + 0.5 * i) : bar.top() + bar.height() * i / (text.size() - 1.0);
+        const double at = m_flag ? bar.top() + bar.height() * (0.25 + 0.5 * i) : bar.bottom() - bar.height() * (values.at(text.size() - 1 - i) - m_least) / (m_most - m_least);
         painter.drawText(QRectF(bar.right() + 6, at - line / 2.0, width() - bar.right() - 8, line), Qt::AlignLeft | Qt::AlignVCenter, text.at(i));
     }
 }

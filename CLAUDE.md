@@ -291,6 +291,22 @@ and a point never measured is blank, not zero.
 about the rows of the project list is in `MainWindowRows.h`. The picture is one class in five:
 `ImageViewport`, and its `Region`, `Marks`, `Field` and `Pointer`.
 
+### The look, shared with GridForge and PatternFab (2026-12-31)
+
+`gui/Look.*` (style, accent, graphite ground, tones, icons) and `gui/ColorMap.*` (the five maps). Each program has a
+copy; ⚑ a color changed in one is changed in all, or a measured field and a predicted one cannot be laid side by side.
+
+- **Movement and strain start in blue to red, how well they were measured in viridis.** The choice is kept per quantity.
+  ⚑ Only `main()` turns remembering on: a test must not read or write the user's own.
+- ⚑ **What lies beyond a set range has a color the map does not have**, and the bar says so.
+- **The scale runs over this frame, all frames, or a range that was set** (`ImageViewport::mapScale()`), and the relief and
+  the 3D window follow it. Beside it: its true ends and round values between (`fieldScaleValues()`).
+- **The toolbars show icons alone**; every tool is also in a menu by name, and a test holds that. The icons are
+  ParaView's where it has one (`resources/icons`, PNG made by `tools/make-tool-icons.sh`).
+- **The status bar says the one next step** (`core/NextStep.h`), and the project list marks what is done or missing.
+- Layout: project and settings in one column at the left, log or plot and the point under the picture. ⚑ A row
+  of controls that grows with a file's name or a map's widens the whole window: give a combo box a least length.
+
 ### Folding the panels, and the rule that makes it safe (2026-09-08)
 
 - ⚑ **A folded section is still in force**, so its header carries a one-line summary.
@@ -298,7 +314,7 @@ about the rows of the project list is in `MainWindowRows.h`. The picture is one 
   second pass is on, and stays open.
 - ⚑ **Use `NoteLabel` for any note.** A word-wrapped QLabel reports ONE line as its minimum, so a layout starves
   it. Height-for-width on the size policy is NOT enough.
-- The dock separators are 7 px and tinted, or nobody knows the panels can be resized.
+- The dock separators are 6 px and tinted, or nobody knows the panels can be resized.
 
 ### Packaging: the AppImage (2026-09-08)
 

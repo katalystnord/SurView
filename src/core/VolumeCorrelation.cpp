@@ -609,6 +609,8 @@ QVector<VolumeChannelInfo> volumeChannels(const VolumeResult &result)
                     QObject::tr("0 where a point was measured against the first scan itself, and otherwise how many scans in "
                                 "between it was followed through. The errors of each are in it.")});
     }
+    for (VolumeChannelInfo &info : all)
+        info.measurement = info.channel <= VolumeChannel::Ezx || info.channel == VolumeChannel::CrackJump;
     return all;
 }
 

@@ -25,6 +25,7 @@ set(SURVIEW_UNIT_TESTS
     test_image_pairing
     test_image_decode
     test_field_layout
+    test_next_step
     test_field_mesh
     test_field_export
     test_field_csv
@@ -143,6 +144,10 @@ target_link_libraries(test_calibration_window PRIVATE surview_gui Qt6::Test)
 target_compile_definitions(test_calibration_window PRIVATE
     SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 add_test(NAME test_calibration_window COMMAND test_calibration_window)
+add_executable(test_color_maps test_color_maps.cpp)
+target_link_libraries(test_color_maps PRIVATE surview_gui Qt6::Test)
+target_compile_definitions(test_color_maps PRIVATE SURVIEW_SOURCES="${CMAKE_SOURCE_DIR}/src")
+add_test(NAME test_color_maps COMMAND test_color_maps)
 add_executable(test_graphics_check test_graphics_check.cpp)
 target_link_libraries(test_graphics_check PRIVATE surview_gui Qt6::Test)
 add_test(NAME test_graphics_check COMMAND test_graphics_check)
@@ -157,7 +162,7 @@ add_test(NAME test_volume_window COMMAND test_volume_window)
 add_executable(test_radiograph_window test_radiograph_window.cpp)
 target_link_libraries(test_radiograph_window PRIVATE surview_gui Qt6::Test)
 add_test(NAME test_radiograph_window COMMAND test_radiograph_window)
-set_tests_properties(test_calibration_window test_radiograph_window test_volume_window test_marks_window test_graphics_check PROPERTIES
+set_tests_properties(test_color_maps test_calibration_window test_radiograph_window test_volume_window test_marks_window test_graphics_check PROPERTIES
     ENVIRONMENT "TMPDIR=${SURVIEW_TEST_TMP};${SURVIEW_TEST_THREADS};QT_QPA_PLATFORM=offscreen")
 
 # The library a graphics card is reached through, for the tests that ask for one; they run on Mesa's
@@ -169,7 +174,7 @@ if(SURVIEW_WGPU_NATIVE)
 endif()
 
 vtk_module_autoinit(
-    TARGETS ${SURVIEW_UNIT_TESTS} test_calibration_window test_radiograph_window test_volume_window test_marks_window
+    TARGETS ${SURVIEW_UNIT_TESTS} test_color_maps test_calibration_window test_radiograph_window test_volume_window test_marks_window
     MODULES ${VTK_LIBRARIES}
 )
 
@@ -179,6 +184,7 @@ vtk_module_autoinit(
 add_executable(test_workspace_walkthrough test_workspace_walkthrough.cpp)
 target_link_libraries(test_workspace_walkthrough PRIVATE surview_gui Qt6::Test)
 target_compile_definitions(test_workspace_walkthrough PRIVATE
+    SURVIEW_EXAMPLES="${CMAKE_SOURCE_DIR}/examples"
     SURVIEW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # The same, with two cameras. Apart, so the two run side by side.
 add_executable(test_two_camera_window test_two_camera_window.cpp)

@@ -168,16 +168,16 @@ QWidget *MainWindow::createAnalysisPanel()
     // sat through.
     m_speckleAdvice = new NoteLabel;
     m_speckleAdvice->setStyleSheet(
-        QStringLiteral("color: #55616d; font-size: 11px;"));
-    form->addRow(QString(), m_speckleAdvice);
+        QStringLiteral("color: #55585e; font-size: 11px;"));
+    form->addRow(m_speckleAdvice);
 
     // ⚑ The other half of the trade the noise floor reports. A larger subset
     // measures movement more finely and detail on the specimen more coarsely,
     // and the panel said only the first. See core/SpatialResolution.h.
     m_displacementResolution = new NoteLabel;
     m_displacementResolution->setStyleSheet(
-        QStringLiteral("color: #55616d; font-size: 11px;"));
-    form->addRow(QString(), m_displacementResolution);
+        QStringLiteral("color: #55585e; font-size: 11px;"));
+    form->addRow(m_displacementResolution);
 
     // ⚑ The settings drawn at the size they will be measured at. The panel
     // already says what a subset can resolve and how many points a subregion
@@ -191,7 +191,7 @@ QWidget *MainWindow::createAnalysisPanel()
            "pointer over the image and stays where you leave it."));
     connect(m_showSubset, &QCheckBox::toggled, this,
             &MainWindow::updateSettingsPreview);
-    form->addRow(QString(), m_showSubset);
+    form->addRow(m_showSubset);
 
     m_maxIterations = new QSpinBox;
     m_maxIterations->setRange(1, 100);
@@ -226,7 +226,7 @@ QWidget *MainWindow::createAnalysisPanel()
         tr("A subset beside a cut is correlated only on the ground clear of the "
            "cut. What shows through a hole does not move with the specimen, and "
            "correlated it pulls the point toward no movement."));
-    form->addRow(QString(), m_maskAtCuts);
+    form->addRow(m_maskAtCuts);
 
     m_minValidShare = new QSpinBox;
     m_minValidShare->setRange(1, 100);
@@ -239,26 +239,26 @@ QWidget *MainWindow::createAnalysisPanel()
     form->addRow(minValidShareLabel(), m_minValidShare);
 
     m_maskingNote = new NoteLabel;
-    m_maskingNote->setStyleSheet(QStringLiteral("color: #55616d; font-size: 11px;"));
-    form->addRow(QString(), m_maskingNote);
+    m_maskingNote->setStyleSheet(QStringLiteral("color: #55585e; font-size: 11px;"));
+    form->addRow(m_maskingNote);
 
     m_leaveOutChanged = new QCheckBox(leaveOutChangedLabel());
     m_leaveOutChanged->setChecked(CorrelationSettings().leaveOutChanged);
-    form->addRow(QString(), m_leaveOutChanged);
+    form->addRow(m_leaveOutChanged);
     m_leaveOutChangedNote = new NoteLabel;
-    m_leaveOutChangedNote->setStyleSheet(QStringLiteral("color: #55616d; font-size: 11px;"));
+    m_leaveOutChangedNote->setStyleSheet(QStringLiteral("color: #55585e; font-size: 11px;"));
     m_leaveOutChangedNote->setText(leaveOutChangedNote(m_leaveOutChanged->isChecked()));
-    form->addRow(QString(), m_leaveOutChangedNote);
+    form->addRow(m_leaveOutChangedNote);
     connect(m_leaveOutChanged, &QCheckBox::toggled, this,
             [this](bool on) { m_leaveOutChangedNote->setText(leaveOutChangedNote(on)); });
 
     m_followLight = new QCheckBox(followLightLabel());
     m_followLight->setChecked(CorrelationSettings().followLight);
-    form->addRow(QString(), m_followLight);
+    form->addRow(m_followLight);
     m_followLightNote = new NoteLabel;
-    m_followLightNote->setStyleSheet(QStringLiteral("color: #55616d; font-size: 11px;"));
+    m_followLightNote->setStyleSheet(QStringLiteral("color: #55585e; font-size: 11px;"));
     m_followLightNote->setText(followLightNote(m_followLight->isChecked()));
-    form->addRow(QString(), m_followLightNote);
+    form->addRow(m_followLightNote);
     connect(m_followLight, &QCheckBox::toggled, this, [this](bool on) { m_followLightNote->setText(followLightNote(on)); });
 
     connect(m_maskAtCuts, &QCheckBox::toggled, this, &MainWindow::updateMaskingNote);
@@ -324,7 +324,7 @@ QWidget *MainWindow::createAnalysisPanel()
     strainColumn->addWidget(floorNote);
 
     m_showSubregion = new QCheckBox(
-        tr("Show the subregion on the image, with the points it fits from"));
+        tr("Show the subregion and the points it fits"));
     m_showSubregion->setToolTip(
         tr("Draws the circle the strain fit spans, at the nearest point the run "
            "would measure. The points inside it are marked as well once the view "
@@ -339,13 +339,13 @@ QWidget *MainWindow::createAnalysisPanel()
     // the number whether or not anything is wrong with it.
     m_subregionCount = new NoteLabel;
     m_subregionCount->setStyleSheet(
-        QStringLiteral("color: #55616d; font-size: 11px;"));
+        QStringLiteral("color: #55585e; font-size: 11px;"));
     strainColumn->addWidget(m_subregionCount);
 
     // The virtual strain gauge, beside the count of the points it spans.
     m_strainResolution = new NoteLabel;
     m_strainResolution->setStyleSheet(
-        QStringLiteral("color: #55616d; font-size: 11px;"));
+        QStringLiteral("color: #55585e; font-size: 11px;"));
     strainColumn->addWidget(m_strainResolution);
 
     // The live warning. See updateStrainAdvice().

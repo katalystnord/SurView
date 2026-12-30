@@ -123,7 +123,7 @@ void MainWindow::openRightReferenceImage(const QString &path)
     ImageRecord record;
     if (decodeImage(path, record) == nullptr) {
         QMessageBox::warning(this, tr("Import failed"), tr("Could not read the image:\n%1").arg(path));
-        log(tr("Failed to load the right reference image: %1").arg(QFileInfo(path).fileName()));
+        log(tr("Failed to load the right reference image: %1").arg(QFileInfo(path).fileName()), Tone::Problem);
         return;
     }
     m_rightReference = record;
@@ -152,7 +152,7 @@ void MainWindow::addRightTargetImages(const QStringList &paths)
         }
         ImageRecord record;
         if (decodeImage(path, record) == nullptr)
-            log(tr("Right target image could not be read: %1").arg(QFileInfo(path).fileName()));
+            log(tr("Right target image could not be read: %1").arg(QFileInfo(path).fileName()), Tone::Problem);
         m_rightTargets.append(record);
         added++;
     }
@@ -343,11 +343,11 @@ bool MainWindow::addSide(const QString &photograph)
     Side side;
     if (m_workerThread || m_states.isEmpty() || !m_states.first().paths().contains(photograph) || sideOf(photograph) >= 0) {
         log(tr("%1 cannot be a side: it has to be a photograph of the first state, and not a side already.")
-                .arg(QFileInfo(photograph).fileName()));
+                .arg(QFileInfo(photograph).fileName()), Tone::Warning);
         return false;
     }
     if (decodeImage(photograph, side.reference) == nullptr) {
-        log(tr("%1 could not be read.").arg(photograph));
+        log(tr("%1 could not be read.").arg(photograph), Tone::Problem);
         return false;
     }
     m_viewport->cancelRoiDrawing();
@@ -393,7 +393,7 @@ void MainWindow::showStates()
         for (int i = 1; on && i < m_states.size(); i++) {
             ImageRecord record;
             if (decodeImage(m_states.at(i).photos.first().filePath, record) == nullptr)
-                log(tr("%1 could not be read.").arg(m_states.at(i).photos.first().filePath));
+                log(tr("%1 could not be read.").arg(m_states.at(i).photos.first().filePath), Tone::Problem);
             record.fileName = m_states.at(i).name;
             m_targetRecords.append(record);
         }
@@ -458,7 +458,7 @@ void MainWindow::updateCarriedCamera()
         const QString what = i == 0 ? tr("%1 - the first state, %2 photographs") : tr("%1 - %2 photographs");
         const QString why = plan.skipped.value(i);
         item->setText(0, why.isEmpty() ? what.arg(state.name).arg(state.photos.size()) : tr("%1 - skipped: %2").arg(state.name, why));
-        item->setIcon(0, why.isEmpty() ? QIcon() : style()->standardIcon(QStyle::SP_MessageBoxWarning));
+        item->setIcon(0, why.isEmpty() ? QIcon() : toolIcon(QStringLiteral("caution")));
         for (int k = 0; k < item->childCount(); k++) {
             const int side = sideOf(state.photos.at(k).filePath);
             item->child(k)->setText(0, side < 0 ? state.photos.at(k).fileName
@@ -556,7 +556,7 @@ void MainWindow::updateCameras()
                             : alone           ? tr("no left image with the same number")
                                               : QString();
         item->setText(0, why.isEmpty() ? record.fileName : tr("%1 - %2").arg(record.fileName, why));
-        item->setIcon(0, why.isEmpty() ? QIcon() : style()->standardIcon(QStyle::SP_MessageBoxWarning));
+        item->setIcon(0, why.isEmpty() ? QIcon() : toolIcon(QStringLiteral("caution")));
         item->setData(0, kRecordKindRole, RecordKind::RightTarget);
         item->setData(0, kRecordIndexRole, i);
     }

@@ -488,7 +488,7 @@ void MainWindow::showRoiInProject()
                 auto *line = new QTreeWidgetItem(m_roiItem);
                 line->setText(0, tr("Ground fits %1 of %2 subsets needed").arg(fits).arg(kMinGroundSubsets));
                 line->setToolTip(0, tooFewGroundSubsetsNote(fits, m_subsetRadius->value()));
-                line->setIcon(0, style()->standardIcon(QStyle::SP_MessageBoxWarning));
+                line->setIcon(0, toolIcon(QStringLiteral("caution")));
             }
         } else if (m_referenceRecord.width > 0 && m_subsetRadius && m_gridStep) {
             const QSize image(m_referenceRecord.width, m_referenceRecord.height);
@@ -513,14 +513,14 @@ void MainWindow::showRoiInProject()
                 line->setText(0, tr("Ground fits %1 of %2 subsets needed")
                                      .arg(fits).arg(kMinGroundSubsets));
                 line->setToolTip(0, tooFewGroundSubsetsNote(fits, radius));
-                line->setIcon(0, style()->standardIcon(QStyle::SP_MessageBoxWarning));
+                line->setIcon(0, toolIcon(QStringLiteral("caution")));
             }
         }
         if (overlap.insideRegion > 0) {
             auto *line = new QTreeWidgetItem(m_roiItem);
             line->setText(0, tr("Ground inside region: %1 px").arg(overlap.insideRegion));
             line->setToolTip(0, groundOverlapNote());
-            line->setIcon(0, style()->standardIcon(QStyle::SP_MessageBoxWarning));
+            line->setIcon(0, toolIcon(QStringLiteral("caution")));
         }
     }
     // The known length, not numbered: it is not a shape and has no place in
@@ -542,7 +542,7 @@ void MainWindow::showRoiInProject()
             warn->setText(0, inside == 1 ? tr("Known length: an end is in the region")
                                          : tr("Known length: both ends are in the region"));
             warn->setToolTip(0, knownLengthInsideNote());
-            warn->setIcon(0, style()->standardIcon(QStyle::SP_MessageBoxWarning));
+            warn->setIcon(0, toolIcon(QStringLiteral("caution")));
         }
         if (!used) {
             auto *why = new QTreeWidgetItem(m_roiItem);

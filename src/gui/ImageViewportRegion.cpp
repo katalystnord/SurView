@@ -1,5 +1,6 @@
 #include "ImageViewport.h"
 
+#include "gui/Look.h"
 #include "core/Correlation.h"
 #include "core/FieldLayout.h"
 #include "core/ImageDecode.h"
@@ -34,14 +35,8 @@
 void ImageViewport::buildRoiBar()
 {
     m_roiBar = new QFrame(this);
-    m_roiBar->setStyleSheet(QStringLiteral(
-        "QFrame { background: rgba(24, 26, 32, 235); border: 1px solid #4a4f5a;"
-        " border-radius: 6px; }"
-        "QLabel { color: #e8eaed; background: transparent; border: none; }"
-        "QPushButton { color: #e8eaed; background: #2f333c; border: 1px solid"
-        " #565c68; border-radius: 4px; padding: 4px 12px; }"
-        "QPushButton:disabled { color: #7b8089; border-color: #3a3e46; }"
-        "QPushButton:hover:enabled { background: #3a3f4a; }"));
+    m_roiBar->setObjectName(QStringLiteral("bar"));
+    m_roiBar->setStyleSheet(barStyle());
 
     // ⚑ TWO ROWS, not one, and found by looking at the screen. Beside the three
     // buttons the text had only what they left it -- about 170 px in a narrow
@@ -96,8 +91,7 @@ void ImageViewport::positionRoiBar()
     if (!m_roiBar)
         return;
 
-    constexpr int kMargin = 10;
-    const int barWidth = std::max(120, width() - 2 * kMargin);
+    const int barWidth = std::max(120, width());
 
     // Full width, so the text has the whole line to wrap into and the bar stays
     // as low as that wrapping allows.
@@ -105,9 +99,7 @@ void ImageViewport::positionRoiBar()
     if (barHeight <= 0)
         barHeight = m_roiBar->sizeHint().height();
 
-    m_roiBar->setGeometry(kMargin,
-                          std::max(kMargin, height() - barHeight - kMargin),
-                          barWidth, barHeight);
+    m_roiBar->setGeometry(0, std::max(0, height() - barHeight), barWidth, barHeight);
 }
 
 void ImageViewport::beginShapeDrawing(RegionShape::Kind kind, RegionShape::Role role)
@@ -220,13 +212,13 @@ void ImageViewport::updateRoiBar()
     if (box) {
         m_roiBarText->setText(
             tr("%1 - click one corner of its box, then the opposite corner."
-               "<br><span style='color:#a9b0bb;'>%2%3 · Esc cancels</span>")
+               "<br><span style='color:#55585e;'>%2%3 · Esc cancels</span>")
                 .arg(doing,
                      placed == 0 ? tr("first corner next") : tr("now the opposite corner"),
                      where));
     } else {
         m_roiBarText->setText(
-            tr("%1 - click the image to place corners.<br><span style='color:#a9b0bb;'>"
+            tr("%1 - click the image to place corners.<br><span style='color:#55585e;'>"
                "%2 placed%3 · %4 · double-click, right-click or Enter closes it · "
                "Esc cancels</span>")
                 .arg(doing,

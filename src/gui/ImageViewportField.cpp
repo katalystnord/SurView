@@ -6,16 +6,20 @@
 #include "core/ImageDecode.h"
 #include "core/ViewFit.h"
 #include "gui/FieldColours.h"
+#include "gui/Look.h"
 
 #include <QAbstractItemView>
+#include <QActionGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QStandardItemModel>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <vtkCellArray.h>
@@ -302,7 +306,7 @@ void ImageViewport::drawField()
 
     double lowest = 0.0;
     double highest = 0.0;
-    if (!fieldColourRange(result, m_fieldChannel, lowest, highest)) {
+    if (!scaleRange(lowest, highest)) {
         clearField();
         return;
     }
@@ -330,7 +334,12 @@ void ImageViewport::drawField()
     auto *values = static_cast<float *>(field->GetScalarPointer());
     std::copy(laid.begin(), laid.end(), values);
 
-    buildFieldColours(fieldChannelIsCentredOnZero(m_fieldChannel), lowest, highest);
+    const ColorMap &map = shownColorMap();
+    buildFieldColourTable(m_fieldColours, map, fieldChannelIsCentredOnZero(m_fieldChannel),
+                          fieldChannelIsFlag(m_fieldChannel), lowest, highest);
+    double least = 0.0, most = 0.0;
+    if (!fieldChannelIsFlag(m_fieldChannel) && fieldValueRange(result, m_fieldChannel, least, most))
+        markBeyondTheScale(m_fieldColours, map, least, most);
 
     vtkNew<vtkImageMapToColors> colours;
     colours->SetInputData(field);
@@ -351,28 +360,8 @@ void ImageViewport::drawField()
     m_scalarBar->SetTitle(fieldChannelIsDimensionless(m_fieldChannel)
                               ? ""
                               : qPrintable(fieldChannelUnit(m_fieldChannel)));
-    m_scalarBar->SetUnconstrainedFontSize(true);
-    m_scalarBar->GetLabelTextProperty()->SetFontSize(14);
-    m_scalarBar->GetTitleTextProperty()->SetFontSize(14);
-    m_scalarBar->SetVerticalTitleSeparation(6);
-    if (fieldChannelIsFlag(m_fieldChannel)) {
-        // ⚑ Two labels and no decimals, because the channel takes two values
-        // and no others. Five evenly spaced ticks over a flag read 0, 0.25,
-        // 0.5, 0.75, 1 and three of those cannot occur -- a scale offering
-        // readings the data can never produce, which is the same fault as
-        // centring a displacement scale on zero.
-        m_scalarBar->SetNumberOfLabels(2);
-        m_scalarBar->SetLabelFormat("%.0f");
-    } else {
-        m_scalarBar->SetNumberOfLabels(5);
-        // Enough figures that the five labels differ from one another, and %g
-        // so that a strain scale reads as 8.3e-08 rather than as 0.000000083.
-        // Worked out and tested in core/FieldLayout.h.
-        const QByteArray labelFormat =
-            "%." + QByteArray::number(fieldScaleSignificantDigits(lowest, highest))
-            + "g";
-        m_scalarBar->SetLabelFormat(labelFormat.constData());
-    }
+    styleScale(m_scalarBar, 13);
+    labelScale(m_scalarBar, lowest, highest, fieldChannelIsFlag(m_fieldChannel));
     positionScaleBar();
 
     if (!m_hasField) {
@@ -383,26 +372,76 @@ void ImageViewport::drawField()
     m_renderWindow->Render();
 }
 
-void ImageViewport::buildFieldColours(bool diverging, double lowest, double highest)
+const ColorMap &ImageViewport::shownColorMap() const
 {
-    // The ramp itself lives in gui/FieldColours.h, so every panel that draws a
-    // field -- this viewport and the comparison screen's three -- draws it in
-    // the same colours.
-    buildFieldColourTable(m_fieldColours, diverging,
-                          fieldChannelIsFlag(m_fieldChannel), lowest, highest);
+    return colorMapOf(fieldChannelName(m_fieldChannel), fieldChannelIsMeasurement(m_fieldChannel));
+}
+
+void ImageViewport::setAllFramesRange(AllFramesRange range)
+{
+    m_allFramesRange = std::move(range);
+}
+
+bool ImageViewport::scaleRange(double &lowest, double &highest) const
+{
+    if (!fieldColourRange(m_fieldResult, m_fieldChannel, lowest, highest))
+        return false;
+    // Two states, or the whole of a share: nothing to choose.
+    if (fieldChannelIsFlag(m_fieldChannel))
+        return true;
+    const auto set = m_setRanges.constFind(int(m_fieldChannel));
+    if (set != m_setRanges.cend()) {
+        lowest = set->first;
+        highest = set->second;
+        return true;
+    }
+    double low = 0.0, high = 0.0;
+    if (m_overAllFrames && m_allFramesRange && m_allFramesRange(m_fieldChannel, low, high)) {
+        lowest = low;
+        highest = high;
+    }
+    return true;
+}
+
+void ImageViewport::setScaleRange(double lowest, double highest)
+{
+    if (!(highest > lowest))
+        return;
+    m_setRanges.insert(int(m_fieldChannel), {lowest, highest});
+    scaleChanged();
+}
+
+MapScale ImageViewport::mapScale() const
+{
+    MapScale scale;
+    scale.map = QString::fromLatin1(shownColorMap().key);
+    scale.given = m_overAllFrames || m_setRanges.contains(int(m_fieldChannel));
+    if (scale.given)
+        scale.given = scaleRange(scale.lowest, scale.highest);
+    return scale;
+}
+
+void ImageViewport::rescale(bool overAllFrames)
+{
+    m_overAllFrames = overAllFrames;
+    m_setRanges.remove(int(m_fieldChannel));
+    scaleChanged();
+}
+
+void ImageViewport::scaleChanged()
+{
+    if (!m_hasField)
+        return;
+    drawField();
+    updateFieldBar();
+    emit fieldChannelChanged(m_fieldChannel);
 }
 
 void ImageViewport::buildFieldBar()
 {
     m_fieldBar = new QFrame(this);
-    m_fieldBar->setStyleSheet(QStringLiteral(
-        "QFrame { background: rgba(24, 26, 32, 235); border: 1px solid #4a4f5a;"
-        " border-radius: 6px; }"
-        "QLabel { color: #e8eaed; background: transparent; border: none; }"
-        "QComboBox { color: #e8eaed; background: #2f333c; border: 1px solid"
-        " #565c68; border-radius: 4px; padding: 3px 8px; }"
-        "QComboBox QAbstractItemView { color: #e8eaed; background: #2f333c;"
-        " selection-background-color: #3a4250; }"));
+    m_fieldBar->setObjectName(QStringLiteral("bar"));
+    m_fieldBar->setStyleSheet(barStyle());
 
     // ⚑ TWO ROWS, not one. Beside the selector the note had whatever width the
     // combo box left it -- about 130 px in a viewport 455 px wide -- so it
@@ -411,7 +450,7 @@ void ImageViewport::buildFieldBar()
     // down: an overlay must not eat the picture it is overlaying. On its own
     // row the note has the full width and wraps to two lines.
     auto *stack = new QVBoxLayout(m_fieldBar);
-    stack->setContentsMargins(12, 8, 12, 8);
+    stack->setContentsMargins(8, 5, 8, 6);
     stack->setSpacing(6);
 
     auto *row = new QHBoxLayout;
@@ -427,7 +466,7 @@ void ImageViewport::buildFieldBar()
     m_fieldBarSwitches->setSpacing(12);
     stack->addLayout(m_fieldBarSwitches);
 
-    row->addWidget(new QLabel(tr("Showing"), m_fieldBar));
+    row->addWidget(new QLabel(tr("Color by:"), m_fieldBar));
 
     m_fieldChoice = new QComboBox(m_fieldBar);
     // Built from offeredFieldChannels(), the same list the layout and the
@@ -458,12 +497,13 @@ void ImageViewport::buildFieldBar()
     connect(m_fieldChoice, &QComboBox::currentTextChanged, m_fieldChoice,
             &QComboBox::setToolTip);
     row->addWidget(m_fieldChoice);
+    buildScaleButtons(row);
 
     // Direction is legible from none of the scalar maps, so the movement can
     // be drawn over whichever of them is showing.
     m_arrowToggle = new QCheckBox(tr("Arrows"), m_fieldBar);
     m_arrowToggle->setToolTip(tr("Draw which way each measured point moved"));
-    m_arrowToggle->setStyleSheet(QStringLiteral("QCheckBox { color: #e8eaed; }"));
+    m_arrowToggle->setIcon(toolIcon(QStringLiteral("pqGlyph")));
     connect(m_arrowToggle, &QCheckBox::toggled, this, [this] {
         refreshArrows();
         positionFieldBar();
@@ -478,7 +518,7 @@ void ImageViewport::buildFieldBar()
     m_cautionToggle = new QCheckBox(tr("Cautions"), m_fieldBar);
     m_cautionToggle->setToolTip(tr("Mark the measured points that carry a caution, "
                                    "on whichever map is shown, and count them"));
-    m_cautionToggle->setStyleSheet(QStringLiteral("QCheckBox { color: #e8eaed; }"));
+    m_cautionToggle->setIcon(toolIcon(QStringLiteral("caution")));
     connect(m_cautionToggle, &QCheckBox::toggled, this, [this] {
         refreshCautions();
         positionFieldBar();
@@ -501,20 +541,13 @@ void ImageViewport::buildFieldBar()
     m_fieldNotesScroll->setWidgetResizable(true);
     m_fieldNotesScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_fieldNotesScroll->setFrameShape(QFrame::NoFrame);
-    m_fieldNotesScroll->setStyleSheet(QStringLiteral(
-        "QScrollArea { background: transparent; border: none; }"
-        "QScrollArea > QWidget > QWidget { background: transparent; }"
-        // Visible against the dark bar: the scroll bar is the only thing
-        // saying there is more to read.
-        "QScrollBar:vertical { background: #2f333c; width: 10px; margin: 0;"
-        " border-radius: 5px; }"
-        "QScrollBar::handle:vertical { background: #9aa0ab; min-height: 24px;"
-        " border-radius: 5px; }"
-        "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical"
-        " { height: 0; }"
-        "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical"
-        " { background: none; }"));
     m_fieldNotes = new QWidget;
+    // The ground is the bar's, and the words a shade quieter than the controls.
+    m_fieldNotesScroll->viewport()->setAutoFillBackground(false);
+    m_fieldNotes->setAutoFillBackground(false);
+    QPalette quiet = m_fieldNotes->palette();
+    quiet.setColor(QPalette::WindowText, QColor(85, 88, 94));
+    m_fieldNotes->setPalette(quiet);
     auto *notes = new QVBoxLayout(m_fieldNotes);
     notes->setContentsMargins(0, 0, 0, 0);
     notes->setSpacing(6);
@@ -542,10 +575,98 @@ void ImageViewport::buildFieldBar()
     m_fieldBar->hide();
 }
 
+void ImageViewport::buildScaleButtons(QHBoxLayout *row)
+{
+    // The colors: a strip of them on the button, the others in its menu.
+    m_colorButton = new QToolButton(m_fieldBar);
+    m_colorButton->setObjectName(QStringLiteral("colorMap"));
+    m_colorButton->setAutoRaise(true);
+    m_colorButton->setPopupMode(QToolButton::InstantPopup);
+    m_colorButton->setIconSize({34, 14});
+    auto *maps = new QMenu(m_colorButton);
+    auto *one = new QActionGroup(maps);
+    for (const ColorMap &map : colorMaps()) {
+        QAction *action = maps->addAction(QIcon(colorStrip(map, {34, 14})), tr(map.name));
+        action->setData(QString::fromLatin1(map.key));
+        action->setCheckable(true);
+        one->addAction(action);
+        connect(action, &QAction::triggered, this, [this, action] {
+            chooseColorMap(fieldChannelName(m_fieldChannel), action->data().toString(),
+                           fieldChannelIsMeasurement(m_fieldChannel));
+            scaleChanged();
+        });
+    }
+    m_colorButton->setMenu(maps);
+    row->addWidget(m_colorButton);
+
+    // What the colors run over.
+    m_rangeButton = new QToolButton(m_fieldBar);
+    m_rangeButton->setObjectName(QStringLiteral("scaleRange"));
+    m_rangeButton->setAutoRaise(true);
+    m_rangeButton->setIconSize({20, 20});
+    m_rangeButton->setIcon(toolIcon(QStringLiteral("pqResetRange")));
+    m_rangeButton->setPopupMode(QToolButton::InstantPopup);
+    m_rangeButton->setToolTip(tr("What the colors run over"));
+    auto *over = new QMenu(m_rangeButton);
+    auto *kinds = new QActionGroup(over);
+    m_overFrame = over->addAction(tr("Over This Frame"), this, [this] { rescale(false); });
+    m_overFrames = over->addAction(tr("Over All Frames"), this, [this] { rescale(true); });
+    m_overFrames->setToolTip(tr("A color means the same value in every frame"));
+    m_overSet = over->addAction(tr("Set the Range…"), this, [this] { emit scaleRangeAsked(); });
+    m_overSet->setToolTip(tr("For laying this map beside another with the same scale, such as one predicted"));
+    for (QAction *action : {m_overFrame, m_overFrames, m_overSet}) {
+        action->setCheckable(true);
+        kinds->addAction(action);
+    }
+    over->setToolTipsVisible(true);
+    m_rangeButton->setMenu(over);
+    row->addWidget(m_rangeButton);
+}
+
+void ImageViewport::updateScaleButtons()
+{
+    const bool flag = fieldChannelIsFlag(m_fieldChannel);
+    const ColorMap &map = shownColorMap();
+    m_colorButton->setEnabled(!flag);
+    m_colorButton->setIcon(QIcon(colorStrip(map, {34, 14})));
+    m_colorButton->setToolTip(flag ? tr("A map of two states has two colors")
+                                   : tr("The colors of this map: %1").arg(tr(map.name)));
+    const QString usual = QString::fromLatin1(usualColorMap(fieldChannelIsMeasurement(m_fieldChannel)).key);
+    for (QAction *action : m_colorButton->menu()->actions()) {
+        const QString key = action->data().toString();
+        action->setChecked(key == QLatin1String(map.key));
+        const QString name = tr(colorMap(key)->name);
+        action->setText(key == usual ? tr("%1, the usual").arg(name) : name);
+    }
+    m_rangeButton->setEnabled(!flag);
+    const bool set = m_setRanges.contains(int(m_fieldChannel));
+    (set ? m_overSet : m_overAllFrames ? m_overFrames : m_overFrame)->setChecked(true);
+    m_rangeButton->setIcon(toolIcon(set ? QStringLiteral("pqResetRangeCustom") : QStringLiteral("pqResetRange")));
+}
+
+QString ImageViewport::beyondTheScaleNote() const
+{
+    double lowest = 0.0, highest = 0.0, least = 0.0, most = 0.0;
+    if (fieldChannelIsFlag(m_fieldChannel) || !scaleRange(lowest, highest)
+        || !fieldValueRange(m_fieldResult, m_fieldChannel, least, most))
+        return {};
+    const ColorMap &map = shownColorMap();
+    const bool above = m_fieldColours->GetUseAboveRangeColor(), below = m_fieldColours->GetUseBelowRangeColor();
+    QStringList beyond;
+    if (above)
+        beyond << tr("%1 is above %2").arg(tr(map.aboveName)).arg(highest, 0, 'g', 4);
+    if (below)
+        beyond << tr("%1 is below %2").arg(tr(map.belowName)).arg(lowest, 0, 'g', 4);
+    if (beyond.isEmpty())
+        return {};
+    return tr("On this scale, %1. ").arg(beyond.join(tr(" and ")));
+}
+
 void ImageViewport::updateFieldBar()
 {
     if (!m_fieldBar)
         buildFieldBar();
+    updateScaleButtons();
 
     const bool strainAvailable = m_fieldResult.hasStrain();
 
@@ -614,7 +735,7 @@ void ImageViewport::updateFieldBar()
     // What the channel on display is NOT, from core/FieldLayout.h, ahead of
     // everything else: it is the sentence that stops the number beside it being
     // read as more than it is, and it belongs where the number is.
-    QString note = fieldChannelNote(m_fieldChannel) + QLatin1Char(' ') + range;
+    QString note = fieldChannelNote(m_fieldChannel) + QLatin1Char(' ') + range + beyondTheScaleNote();
 
     // Said with the field rather than only in the run report: a reader looking
     // at colours over the background has to learn here that nothing confined
@@ -696,10 +817,9 @@ void ImageViewport::positionFieldBar()
     if (!m_fieldBar || m_fieldBar->isHidden())
         return;
 
-    constexpr int kMargin = 10;
-    // Top of the viewport: the region-drawing bar owns the bottom, and the two
+    // Along the whole top edge: the region-drawing bar owns the bottom, and the two
     // are on screen together whenever a region is redrawn over a field.
-    const int barWidth = std::max(120, width() - 2 * kMargin);
+    const int barWidth = std::max(120, width());
 
     const QMargins margins = m_fieldBar->layout()->contentsMargins();
     const int spacing = m_fieldBar->layout()->spacing();
@@ -758,7 +878,7 @@ void ImageViewport::positionFieldBar()
     }
     m_fieldNotesScroll->setFixedHeight(std::max(0, notesHeight));
 
-    m_fieldBar->setGeometry(kMargin, kMargin, barWidth, chrome + notesHeight);
+    m_fieldBar->setGeometry(0, 0, barWidth, chrome + notesHeight);
     positionScaleBar();
 }
 

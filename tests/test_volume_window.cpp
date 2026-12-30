@@ -545,7 +545,8 @@ private slots:
         scale.resize(scale.sizeHint());
         scale.show(1.99985, 2.0001, QStringLiteral("voxels"), false, [](double) { return qRgb(9, 9, 9); });
         const QStringList labels = scale.labels();
-        QCOMPARE(QSet<QString>(labels.begin(), labels.end()).size(), 5);
+        QVERIFY(labels.size() >= 4);
+        QCOMPARE(QSet<QString>(labels.begin(), labels.end()).size(), labels.size());
         QVERIFY(std::abs(labels.first().toDouble() - 2.0001) < 1e-5 && std::abs(labels.last().toDouble() - 1.99985) < 1e-5);
         // and there is room for them beside the bar
         for (const QString &one : labels)

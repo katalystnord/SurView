@@ -56,6 +56,7 @@ class TestFieldLayout : public QObject
     Q_OBJECT
 
 private slots:
+    void a_scale_is_labelled_with_its_true_ends_and_round_values_between();
     void a_value_lands_in_the_cell_its_point_recorded();
     void a_sparse_result_leaves_gaps_rather_than_sliding_along();
     void a_rejected_point_is_not_a_displacement_of_zero();
@@ -827,6 +828,17 @@ void TestFieldLayout::a_movement_no_larger_than_its_own_floor_is_not_put_in_prop
     QVERIFY2(!stated.isEmpty(), "a movement larger than its floor is put in proportion");
     QVERIFY2(stated.contains(QStringLiteral(" 2")),
              qPrintable(QStringLiteral("expected one part in 2, got: %1").arg(stated)));
+}
+
+// Negative check, 2026-12-31: with the values nearest the ends let in, 6.5 was written over
+// 6.69; with each found by adding the step up, 0.6 came out as 0.6000000000000001.
+void TestFieldLayout::a_scale_is_labelled_with_its_true_ends_and_round_values_between()
+{
+    QCOMPARE(fieldScaleValues(3.84, 6.69), (QVector<double>{3.84, 4.5, 5.0, 5.5, 6.0, 6.69}));
+    QCOMPARE(fieldScaleValues(0.0, 1.0), (QVector<double>{0.0, 0.2, 0.4, 0.6, 0.8, 1.0}));
+    QCOMPARE(fieldScaleValues(-0.0131, 0.0131), (QVector<double>{-0.0131, -0.01, -0.005, 0.0, 0.005, 0.01, 0.0131}));
+    QCOMPARE(fieldScaleValues(0.0, 50000.0), (QVector<double>{0.0, 10000.0, 20000.0, 30000.0, 40000.0, 50000.0}));
+    QCOMPARE(fieldScaleValues(2.0, 2.0), QVector<double>{2.0});
 }
 
 QTEST_MAIN(TestFieldLayout)

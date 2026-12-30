@@ -1,4 +1,5 @@
 #include "gui/SurfaceWindow.h"
+#include "gui/Look.h"
 
 #include "core/ImageDecode.h"
 #include "core/ImageRecord.h"
@@ -96,7 +97,7 @@ SurfaceWindow::SurfaceWindow(QWidget *parent)
         window->GetInteractor()->SetInteractorStyle(style);
     column->addWidget(m_view, 1);
 
-    m_renderer->SetBackground(0.11, 0.11, 0.13);
+    groundOf(m_renderer);
     m_renderer->GetActiveCamera()->ParallelProjectionOff();
 
     m_axes->SetCamera(m_renderer->GetActiveCamera());
@@ -120,27 +121,25 @@ SurfaceWindow::SurfaceWindow(QWidget *parent)
     m_scale->SetWidth(0.08);
     m_scale->SetHeight(0.5);
     m_scale->SetPosition(0.86, 0.06);
-    m_scale->SetUnconstrainedFontSize(true);
-    m_scale->GetLabelTextProperty()->SetFontSize(12);
-    m_scale->GetTitleTextProperty()->SetFontSize(13);
-    m_scale->SetVerticalTitleSeparation(8);
+    styleScale(m_scale, 13);
 
     connect(m_map, &QCheckBox::toggled, this, &SurfaceWindow::redraw);
     connect(m_photo, &QCheckBox::toggled, this, &SurfaceWindow::redraw);
     connect(m_exaggeration, &QDoubleSpinBox::valueChanged, this, &SurfaceWindow::redraw);
 }
 
-void SurfaceWindow::showFrame(const QVector<Side> &sides, FieldChannel channel, const QString &name)
+void SurfaceWindow::showFrame(const QVector<Side> &sides, FieldChannel channel, const QString &name, const MapScale &scale)
 {
     // The main window says what is on screen far more often than it changes,
     // and a copied result shares its points until one of the two is altered.
     const bool same = std::equal(sides.cbegin(), sides.cend(), m_sides.cbegin(), m_sides.cend(), [](const Side &a, const Side &b) {
         return a.photograph == b.photograph && a.result.points.constData() == b.result.points.constData();
     });
-    if (same && !m_shapes.isEmpty() && m_channel == channel && m_heading->text() == name)
+    if (same && !m_shapes.isEmpty() && m_channel == channel && m_onScale == scale && m_heading->text() == name)
         return;
     m_sides = sides;
     m_channel = channel;
+    m_onScale = scale;
     m_heading->setText(name);
     QMap<QString, Photograph> photographs;
     for (const Side &side : sides) {
@@ -275,20 +274,24 @@ void SurfaceWindow::redraw()
         map = true;
     }
     if (map) {
+        const double least = lowest, most = highest;
+        if (m_onScale.given) {
+            lowest = m_onScale.lowest;
+            highest = m_onScale.highest;
+        }
         if (highest <= lowest) {
             const double nudge = std::max(1e-6, std::abs(highest) * 1e-3);
             lowest -= nudge;
             highest += nudge;
         }
-        buildFieldColourTable(m_colors, fieldChannelIsCentredOnZero(m_channel), fieldChannelIsFlag(m_channel), lowest,
-                              highest);
+        const ColorMap &colors = colorMapOf(fieldChannelName(m_channel), fieldChannelIsMeasurement(m_channel));
+        buildFieldColourTable(m_colors, colors, fieldChannelIsCentredOnZero(m_channel), fieldChannelIsFlag(m_channel), lowest, highest);
+        if (!fieldChannelIsFlag(m_channel))
+            markBeyondTheScale(m_colors, colors, least, most);
         const QString unit = fieldChannelUnit(m_channel);
         m_scale->SetTitle(qPrintable(unit.isEmpty() ? fieldChannelName(m_channel)
                                                     : tr("%1 (%2)").arg(fieldChannelName(m_channel), unit)));
-        const bool flag = fieldChannelIsFlag(m_channel);
-        m_scale->SetNumberOfLabels(flag ? 2 : 5);
-        const QByteArray digits = QByteArray::number(fieldScaleSignificantDigits(lowest, highest));
-        m_scale->SetLabelFormat(flag ? "%.0f" : ("%." + digits + "g").constData());
+        labelScale(m_scale, lowest, highest, fieldChannelIsFlag(m_channel));
     }
 
     vtkBoundingBox box;

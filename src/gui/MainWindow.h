@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui/Look.h"
 #include "core/CodeMarkers.h"
 #include "core/Correlation.h"
 #include "core/FieldExport.h"
@@ -20,6 +21,8 @@
 #include <QVector>
 
 class QAction;
+class QDockWidget;
+class QTimer;
 class SettingsWindow;
 class NoteLabel;
 class QMenu;
@@ -112,6 +115,8 @@ public:
     // Takes the forces from the test record at `path`; says why when it cannot.
     bool openForceRecord(const QString &path);
     bool saveProjectTo(const QString &path);
+    // The picture as it is on screen, with its map and scale.
+    void savePicture(const QString &path);
     bool openProjectFrom(const QString &path);
 
 private slots:
@@ -245,7 +250,33 @@ private:
     QWidget *createAnalysisPanel();
     QWidget *createLogPanel();
 
-    void log(const QString &message);
+    struct LogLine
+    {
+        QString text;
+        Tone tone = Tone::Normal;
+    };
+    void log(const QString &message, Tone tone = Tone::Normal);
+    void showLogLine(const LogLine &line);
+
+    // The one next step in the status bar, and what is done in the project list.
+    void showWhereItStands();
+    QLabel *m_nextStep = nullptr;
+    QHash<QString, QIcon> m_rowIcons;
+
+    void goToFrame(int frame);
+    // The least and the most of a map over every frame measured.
+    bool rangeOverFrames(FieldChannel channel, double &lowest, double &highest) const;
+    void askScaleRange();
+    QAction *m_actNew = nullptr, *m_actOpen = nullptr, *m_actSave = nullptr;
+    QAction *m_actReference = nullptr, *m_actTargets = nullptr;
+    QAction *m_actFit = nullptr, *m_actPicture = nullptr;
+    QAction *m_actFirstFrame = nullptr, *m_actPreviousFrame = nullptr, *m_actPlayFrames = nullptr;
+    QAction *m_actNextFrame = nullptr, *m_actLastFrame = nullptr;
+    QTimer *m_playing = nullptr;
+    QDockWidget *m_plotDock = nullptr;
+    // A dock under a tab has its name on the tab and needs no title of its own.
+    void nameDocksOnce();
+    bool m_namingAsked = false;
     void notImplemented(const QString &feature);
     void updateActionStates();
 
@@ -406,8 +437,7 @@ private:
     QPlainTextEdit *m_log = nullptr;
     QLineEdit *m_logFilter = nullptr;
     QLabel *m_logCount = nullptr;
-    QStringList m_logLines;   // every line, whatever the filter shows
-    QLabel *m_stageLabel = nullptr;
+    QVector<LogLine> m_logLines;
 
     // The Open Example submenu, kept so the empty workspace's own "or open an
     // example" can raise the SAME list rather than a second copy of it: two

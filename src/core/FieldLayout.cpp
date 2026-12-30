@@ -685,3 +685,50 @@ bool fieldColourRange(const CorrelationResult &result, FieldChannel channel,
 
     return true;
 }
+
+QVector<double> fieldScaleValues(double lowest, double highest)
+{
+    if (!(highest > lowest))
+        return {lowest};
+    // About six steps of 1, 2 or 5 times a power of ten. Each value is made as a whole number
+    // of steps, so that 3 times 0.2 is 0.6 and not 0.6000000000000001.
+    const double rough = (highest - lowest) / 6.0;
+    const int exponent = int(std::floor(std::log10(rough)));
+    const double power = std::pow(10.0, std::abs(exponent));
+    int times = 10;
+    for (int one : {1, 2, 5}) {
+        if ((exponent < 0 ? one / power : one * power) >= rough) {
+            times = one;
+            break;
+        }
+    }
+    const auto value = [&](double k) { return exponent < 0 ? k * times / power : k * times * power; };
+    const double step = value(1.0);
+    QVector<double> values{lowest};
+    for (double k = std::ceil(lowest / step); value(k) < highest; k += 1.0) {
+        if (value(k) > lowest + 0.6 * step && value(k) < highest - 0.6 * step)
+            values.append(value(k) + 0.0);      // no "-0"
+    }
+    values.append(highest);
+    return values;
+}
+
+bool fieldChannelIsMeasurement(FieldChannel channel)
+{
+    switch (channel) {
+    case FieldChannel::DisplacementMagnitude:
+    case FieldChannel::DisplacementX:
+    case FieldChannel::DisplacementY:
+    case FieldChannel::StrainXX:
+    case FieldChannel::StrainYY:
+    case FieldChannel::StrainXY:
+    case FieldChannel::Movement:
+    case FieldChannel::MovementX:
+    case FieldChannel::MovementY:
+    case FieldChannel::MovementZ:
+    case FieldChannel::Height:
+        return true;
+    default:
+        return false;
+    }
+}

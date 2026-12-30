@@ -1,22 +1,20 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!--
-  SurView DIC application icon.
-
-  The same mark the manual and the project pages carry, kept in one place and
-  installed rather than redrawn: a speckle pattern is what this application
-  measures, so the icon is a speckle pattern - dots of varying size and colour
-  on the dark ground the workspace itself uses. Scalable, because a desktop
-  entry is rendered at whatever size the shell asks for.
--->
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 32 32">
-  <rect x="1" y="1" width="30" height="30" rx="7" fill="#0f1720"/>
-  <circle cx="9" cy="9" r="2" fill="#4aa3e0"/>
-  <circle cx="16" cy="10" r="1.4" fill="#8fd3c8"/>
-  <circle cx="23" cy="8" r="1.8" fill="#d9d94a"/>
-  <circle cx="10" cy="17" r="1.5" fill="#2bb8a6"/>
-  <circle cx="17" cy="18" r="2.2" fill="#e8b13c"/>
-  <circle cx="24" cy="16" r="1.5" fill="#e8743c"/>
-  <circle cx="8" cy="24" r="1.7" fill="#4aa3e0"/>
-  <circle cx="16" cy="24" r="1.4" fill="#8fd3c8"/>
-  <circle cx="24" cy="23" r="2" fill="#d9531e"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- SurView DIC's mark: a square of speckle and where it moved, in ember
+       (226, 92, 29) on the graphite of the view, as GridForge's and
+       PatternFab's are. tools/make-icon.sh makes the window's PNG from it. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#666a6e"/>
+      <stop offset="1" stop-color="#2e3033"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="40" fill="url(#g)"/>
+  <g stroke="#e25c1d" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <path d="M44 84 L172 84 L172 212 L44 212 Z" stroke-width="6" opacity="0.7" stroke-dasharray="2 14"/>
+    <path d="M80 44 L216 60 L200 196 L64 180 Z" stroke-width="10"/>
+  </g>
+  <g fill="#e25c1d">
+    <circle cx="112" cy="84" r="16"/><circle cx="165" cy="92" r="11"/><circle cx="138" cy="122" r="18"/>
+    <circle cx="96" cy="136" r="11"/><circle cx="176" cy="150" r="15"/><circle cx="124" cy="163" r="10"/>
+  </g>
 </svg>

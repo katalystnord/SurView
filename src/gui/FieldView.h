@@ -1,5 +1,7 @@
 #pragma once
 
+#include "gui/ColorMap.h"
+
 #include <QString>
 #include <QVector>
 
@@ -48,8 +50,8 @@ public:
     // this widget is that two panels can be told to use the SAME one.
     void showField(const QVector<float> &cells, int columns, int rows,
                    double originX, double originY, double step,
-                   const QString &scaleTitle, bool diverging, bool flag,
-                   double lowest, double highest, int significantDigits);
+                   const QString &scaleTitle, const ColorMap &map, bool zeroNeutral, bool flag,
+                   double lowest, double highest);
 
     // Pan and zoom every view given the same camera together, so two panels
     // cannot end up showing different parts of the specimen while being read as

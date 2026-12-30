@@ -6,6 +6,8 @@
 #include <QVTKOpenGLNativeWidget.h>
 
 #include "gui/GraphicsCheck.h"
+#include "gui/ColorMap.h"
+#include "gui/Look.h"
 #include "gui/MainWindow.h"
 
 int main(int argc, char *argv[])
@@ -36,6 +38,9 @@ int main(int argc, char *argv[])
         QMessageBox::critical(nullptr, QStringLiteral("SurView DIC"), problem);
         return 1;
     }
+
+    applyLook(app);
+    rememberColorMaps();
 
     MainWindow window;
     window.show();

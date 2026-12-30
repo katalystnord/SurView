@@ -88,10 +88,10 @@ ComparisonWindow::ComparisonWindow(QWidget *parent)
     m_heading->setStyleSheet(QStringLiteral("font-size: 15px; font-weight: 600;"));
     column->addWidget(m_heading);
 
-    m_whatItShows = note(this, QStringLiteral("color: #9aa0a6;"));
+    m_whatItShows = note(this, QStringLiteral("color: #55585e;"));
     column->addWidget(m_whatItShows);
 
-    m_exactness = note(this, QStringLiteral("color: #9aa0a6; font-size: 11px;"));
+    m_exactness = note(this, QStringLiteral("color: #55585e; font-size: 11px;"));
     column->addWidget(m_exactness);
 
     auto *row = new QHBoxLayout;
@@ -105,7 +105,7 @@ ComparisonWindow::ComparisonWindow(QWidget *parent)
     // The channel's own sentence about what it is NOT, on its own row rather
     // than beside the selector: given 130 px of a wide window it wraps to eight
     // lines and grows over the pictures it is explaining.
-    m_channelNote = note(this, QStringLiteral("color: #9aa0a6;"));
+    m_channelNote = note(this, QStringLiteral("color: #55585e;"));
     column->addWidget(m_channelNote);
 
     auto *panels = new QHBoxLayout;
@@ -123,7 +123,7 @@ ComparisonWindow::ComparisonWindow(QWidget *parent)
             QStringLiteral("font-weight: 600; padding-top: 4px;"));
         panelColumn->addWidget(entry.panel->title);
 
-        entry.panel->caption = note(this, QStringLiteral("color: #b8bdc4;"));
+        entry.panel->caption = note(this, QStringLiteral("color: #55585e;"));
         entry.panel->caption->setMinimumHeight(
             entry.panel->caption->fontMetrics().height() * 4);
         panelColumn->addWidget(entry.panel->caption);
@@ -255,15 +255,15 @@ void ComparisonWindow::redraw()
                                    ? tr("error")
                                    : tr("error (%1)").arg(fieldChannelUnit(channel));
     if (shared) {
-        const int digits = fieldScaleSignificantDigits(lowest, highest);
+        const ColorMap &map = colorMapOf(fieldChannelName(channel), fieldChannelIsMeasurement(channel));
         m_measured.view->showField(measured, m_result.gridColumns, m_result.gridRows,
                                    m_result.originX, m_result.originY, m_result.step,
-                                   scaleTitle, fieldChannelIsCentredOnZero(channel), false,
-                                   lowest, highest, digits);
+                                   scaleTitle, map, fieldChannelIsCentredOnZero(channel), false,
+                                   lowest, highest);
         m_stated.view->showField(stated, m_result.gridColumns, m_result.gridRows,
                                  m_result.originX, m_result.originY, m_result.step,
-                                 scaleTitle, fieldChannelIsCentredOnZero(channel), false,
-                                 lowest, highest, digits);
+                                 scaleTitle, map, fieldChannelIsCentredOnZero(channel), false,
+                                 lowest, highest);
     }
 
     double errorLow = 0.0;
@@ -271,9 +271,8 @@ void ComparisonWindow::redraw()
     if (errorColourRange(error, errorLow, errorHigh)) {
         m_error.view->showField(error, m_result.gridColumns, m_result.gridRows,
                                 m_result.originX, m_result.originY, m_result.step,
-                                errorTitle, true, false,
-                                errorLow, errorHigh,
-                                fieldScaleSignificantDigits(errorLow, errorHigh));
+                                errorTitle, usualColorMap(true), true, false,
+                                errorLow, errorHigh);
     }
 
     const AccuracyReport accuracy = report();

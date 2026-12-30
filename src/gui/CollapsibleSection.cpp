@@ -37,8 +37,8 @@ CollapsibleSection::CollapsibleSection(const QString &title, QWidget *parent)
     m_header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_header->setStyleSheet(QStringLiteral(
         "QToolButton { font-weight: 600; border: none; text-align: left;"
-        " padding: 4px 2px; border-bottom: 1px solid #d7dbe0; }"
-        "QToolButton:hover { color: #1a6fb5; }"));
+        " padding: 4px 2px; border-bottom: 1px solid #d4d4d6; }"
+        "QToolButton:hover { color: #b8430f; }"));
     connect(m_header, &QToolButton::toggled, this,
             [this](bool open) { setCollapsed(!open); });
     headerRow->addWidget(m_header);
@@ -54,8 +54,8 @@ CollapsibleSection::CollapsibleSection(const QString &title, QWidget *parent)
     // is one band across the panel rather than a heading with a loose line
     // beside it.
     m_summary->setStyleSheet(QStringLiteral(
-        "color: #55616d; font-size: 11px; padding-bottom: 4px;"
-        " border-bottom: 1px solid #d7dbe0;"));
+        "color: #55585e; font-size: 11px; padding-bottom: 4px;"
+        " border-bottom: 1px solid #d4d4d6;"));
     headerRow->addWidget(m_summary, 1);
 
     column->addLayout(headerRow);

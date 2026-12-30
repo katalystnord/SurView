@@ -173,7 +173,7 @@ bool MainWindow::exportSide(const QString &path, FieldFormat format, const Side 
             log(tr("Export failed on frame %1 of %2: %3")
                     .arg(frame + 1)
                     .arg(frames.size())
-                    .arg(refusal));
+                    .arg(refusal), Tone::Problem);
             if (!written.isEmpty()) {
                 log(tr("  %1 file(s) were written before that: %2")
                         .arg(written.size())
@@ -205,7 +205,7 @@ bool MainWindow::exportSide(const QString &path, FieldFormat format, const Side 
         const QString refusal = writeSeriesPvd(folder + QLatin1Char('/') + name, files, axis);
         if (!refusal.isEmpty()) {
             log(tr("Export failed on the series file: %1 The %2 frames were written.")
-                    .arg(refusal).arg(written.size()));
+                    .arg(refusal).arg(written.size()), Tone::Problem);
             QMessageBox::warning(this, tr("Export failed"), refusal);
             return false;
         }

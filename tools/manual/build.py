@@ -1568,7 +1568,7 @@ part3_body = """
   <p>
     What is the range, and what are the units? A field that runs from
     3.000000 to 3.000002 pixels is, for all practical purposes, uniform
-    - and drawn with the same rainbow as a field that genuinely
+    - and drawn with the same colors as a field that genuinely
     spans a wide range, it can look just as dramatic. The colours alone
     cannot distinguish real variation from noise sitting at the sixth
     decimal place; only the number on the scale can.
@@ -3669,9 +3669,9 @@ appendix_body = """
   <table class="data">
     <thead><tr><th>To do this</th><th>Look here</th></tr></thead>
     <tbody>
-      <tr><td>Import the reference or target images</td><td>Toolbar: <strong>Reference</strong>, <strong>Target</strong></td></tr>
-      <tr><td>Draw or auto-detect a region</td><td>Toolbar: <strong>Add to Region</strong> (rectangle, ellipse or polygon), <strong>Auto-detect ROI</strong></td></tr>
-      <tr><td>Cut a hole out of a region</td><td>Toolbar: <strong>Cut from Region</strong> (needs a region first)</td></tr>
+      <tr><td>Import the reference or target images</td><td>File menu or toolbar: <strong>Import Reference Image</strong>, <strong>Import Target Image(s)</strong></td></tr>
+      <tr><td>Draw or auto-detect a region</td><td>Analysis menu or toolbar: <strong>Add to Region</strong> (rectangle, ellipse or polygon), <strong>Auto-detect ROI</strong></td></tr>
+      <tr><td>Cut a hole out of a region</td><td>Analysis menu or toolbar: <strong>Cut from Region</strong> (needs a region first)</td></tr>
       <tr><td>Take one shape out of the region</td><td>Select it in the project list, then Analysis &gt; <strong>Remove Shape</strong></td></tr>
       <tr><td>Choose the solver, subset, grid step, strain settings</td><td><strong>Analysis</strong> panel</td></tr>
       <tr><td>Turn reference updating on and see its cost</td><td><strong>Analysis</strong> panel, "Reference" group</td></tr>
@@ -3680,14 +3680,18 @@ appendix_body = """
       <tr><td>Leave cuts out of the subsets beside them, and the least share kept</td><td>Analysis panel, <strong>Correlation</strong> section</td></tr>
       <tr><td>Leave out where paint came off or a stain appeared</td><td>Analysis panel, <strong>Correlation</strong> section</td></tr>
       <tr><td>Follow stains with soft edges, bleaching and shade</td><td>Analysis panel, <strong>Correlation</strong> section</td></tr>
-      <tr><td>Start or stop measuring</td><td>Toolbar: <strong>Run Correlation</strong>, <strong>Stop</strong></td></tr>
+      <tr><td>Start or stop measuring</td><td>Analysis menu or toolbar: <strong>Run Correlation</strong>, <strong>Stop</strong></td></tr>
       <tr><td>Read a value at one point of the field</td><td><strong>Point</strong> panel; hover the field, click to pin</td></tr>
-      <tr><td>Switch between displacement, strain, and reliability channels</td><td>The "Showing" selector above the field</td></tr>
-      <tr><td>See which way each point moved</td><td><strong>Arrows</strong>, beside the "Showing" selector; the line under it gives their drawing scale</td></tr>
+      <tr><td>Switch between displacement, strain, and reliability channels</td><td>"Color by" above the field</td></tr>
+      <tr><td>Choose other colors for a map</td><td>The strip of colors beside "Color by". The choice stays with that map</td></tr>
+      <tr><td>Compare frames, or a prediction, on one scale</td><td>The button beside the colors: <strong>Over All Frames</strong>, or <strong>Set the Range</strong>. What lies beyond a set range has a color of its own, named under the selector</td></tr>
+      <tr><td>Go through the frames</td><td>View menu or toolbar: <strong>First</strong>, <strong>Previous</strong>, <strong>Play</strong>, <strong>Next</strong>, <strong>Last</strong></td></tr>
+      <tr><td>Save the picture with its map and scale</td><td>File menu or toolbar: <strong>Save Picture</strong></td></tr>
+      <tr><td>See which way each point moved</td><td><strong>Arrows</strong>, beside "Color by"; the line under it gives their drawing scale</td></tr>
       <tr><td>See which measured points carry a caution, and how many</td><td>Field bar over the image: <strong>Cautions</strong></td></tr>
       <tr><td>Bring the whole image back after zooming</td><td>View menu: <strong>Fit Image to Window</strong> (Ctrl+0)</td></tr>
-      <tr><td>Place a virtual extensometer</td><td>Toolbar: <strong>Extensometer</strong>, then two clicks on the specimen</td></tr>
-      <tr><td>Plot the map on screen along a line</td><td>Toolbar: <strong>Line Probe</strong>, then two clicks on the specimen</td></tr>
+      <tr><td>Place a virtual extensometer</td><td>Analysis menu or toolbar: <strong>Extensometer</strong>, then two clicks on the specimen</td></tr>
+      <tr><td>Plot the map on screen along a line</td><td>Analysis menu or toolbar: <strong>Line Probe</strong>, then two clicks on the specimen</td></tr>
       <tr><td>Plot a quantity against frame</td><td><strong>Plot</strong> panel</td></tr>
       <tr><td>See provenance for an imported image</td><td><strong>Record</strong> panel</td></tr>
       <tr><td>Export a field</td><td>File menu: <code>.vtu</code> for ParaView and FreeCAD, or <code>.csv</code>. A sequence also gets a <code>.pvd</code> that opens every frame as one animation</td></tr>
@@ -3698,10 +3702,10 @@ appendix_body = """
       <tr><td>Say when each frame was taken</td><td><strong>Analysis</strong> panel, "Frame times" group</td></tr>
       <tr><td>Measure a target photographed after the camera moved</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Reference and target from separate sessions</strong></td></tr>
       <tr><td>Fit a camera that also tilted between the sessions</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Camera tilted between the sessions (perspective)</strong></td></tr>
-      <tr><td>Mark ground that did not move between the sessions</td><td>Toolbar: <strong>Mark Ground</strong> (rectangle, ellipse or polygon; with the switch above on)</td></tr>
+      <tr><td>Mark ground that did not move between the sessions</td><td>Analysis menu or toolbar: <strong>Mark Ground</strong> (rectangle, ellipse or polygon; with the switch above on)</td></tr>
       <tr><td>See the reference and a target one over the other</td><td>Analysis menu: <strong>Flip Between Photographs</strong></td></tr>
-      <tr><td>Align on printed code markers, where the bench is bare</td><td>Toolbar: <strong>Mark Ground</strong> menu, <strong>Mark Code Markers as Ground</strong></td></tr>
-      <tr><td>Mark a length that did not change, where there is no ground</td><td>Toolbar: <strong>Mark Ground</strong> menu, <strong>Mark Known Length</strong>, then two clicks</td></tr>
+      <tr><td>Align on printed code markers, where the bench is bare</td><td>Analysis menu or toolbar: <strong>Mark Ground</strong> menu, <strong>Mark Code Markers as Ground</strong></td></tr>
+      <tr><td>Mark a length that did not change, where there is no ground</td><td>Analysis menu or toolbar: <strong>Mark Ground</strong> menu, <strong>Mark Known Length</strong>, then two clicks</td></tr>
     </tbody>
   </table>
 

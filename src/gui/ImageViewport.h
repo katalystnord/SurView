@@ -1,5 +1,7 @@
 #pragma once
 
+#include "gui/ColorMap.h"
+#include "gui/FieldColours.h"
 #include "core/Cautions.h"
 #include "core/Correlation.h"
 #include "core/FieldLayout.h"
@@ -11,6 +13,8 @@
 #include "core/SubsetOverlay.h"
 #include "core/ViewFit.h"
 
+#include <QHash>
+#include <QImage>
 #include <QRect>
 #include <QRectF>
 #include <QSize>
@@ -34,8 +38,12 @@
 #include <vtkRenderer.h>
 #include <vtkScalarBarActor.h>
 
+#include <functional>
+
 class QCheckBox;
 class QComboBox;
+class QToolButton;
+class QAction;
 class QFrame;
 class QLabel;
 class QHBoxLayout;
@@ -80,6 +88,19 @@ public:
     QRect scaleBarOnScreen() const;
 
     FieldChannel fieldChannel() const { return m_fieldChannel; }
+
+    // The scale the map on screen is drawn on: this frame's own values, the values of every
+    // frame, or a range that was set. Set, it holds for that quantity until it is let go.
+    bool scaleRange(double &lowest, double &highest) const;
+    void setScaleRange(double lowest, double highest);
+    MapScale mapScale() const;
+    void rescale(bool overAllFrames);
+    // The values of a channel over every frame measured, which the window knows.
+    using AllFramesRange = std::function<bool(FieldChannel, double &, double &)>;
+    void setAllFramesRange(AllFramesRange range);
+
+    // The picture as it is drawn, without the controls that lie over it.
+    QImage picture();
 
     bool hasImage() const { return m_hasImage; }
 
@@ -232,6 +253,9 @@ signals:
     // which one it is reporting on.
     void fieldChannelChanged(FieldChannel channel);
 
+    // Set the Range was chosen: the window asks for its two ends.
+    void scaleRangeAsked();
+
     // The region was edited on the image -- a handle dragged, a corner added or
     // taken out, the whole region moved. In image pixel coordinates; the
     // viewport draws it, but the project owns it.
@@ -299,7 +323,6 @@ private:
     // Fills the lookup table for the channel on display. A channel whose zero
     // is a physical state gets a diverging scale about it; the rest get a
     // sequential one.
-    void buildFieldColours(bool diverging, double lowest, double highest);
 
     // Chooses the intensity window sent to screen and writes it into the
     // record, so the mapping is reported rather than silently applied.
@@ -417,6 +440,20 @@ private:
 
     QFrame *m_fieldBar = nullptr;
     QComboBox *m_fieldChoice = nullptr;
+    void buildScaleButtons(QHBoxLayout *row);
+    void updateScaleButtons();
+    void scaleChanged();
+    const ColorMap &shownColorMap() const;
+    // What the colors for values beyond a set range stand for.
+    QString beyondTheScaleNote() const;
+    QToolButton *m_colorButton = nullptr;
+    QToolButton *m_rangeButton = nullptr;
+    QAction *m_overFrame = nullptr;
+    QAction *m_overFrames = nullptr;
+    QAction *m_overSet = nullptr;
+    QHash<int, QPair<double, double>> m_setRanges;
+    bool m_overAllFrames = false;
+    AllFramesRange m_allFramesRange;
     // One camera and two measure different things, so each has its own list.
     void offerFieldChannels(bool twoCameras);
     QLabel *m_fieldNote = nullptr;

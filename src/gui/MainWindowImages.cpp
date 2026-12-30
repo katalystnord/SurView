@@ -61,7 +61,7 @@ void MainWindow::openReferenceImage(const QString &path)
         QMessageBox::warning(
             this, tr("Import failed"),
             tr("Could not read the image:\n%1").arg(path));
-        log(tr("Failed to load reference image: %1").arg(name));
+        log(tr("Failed to load reference image: %1").arg(name), Tone::Problem);
         return;
     }
     m_rightShown = false;
@@ -91,7 +91,6 @@ void MainWindow::openReferenceImage(const QString &path)
     updateSpeckleQuality();
 
     showReferenceRow();
-    m_stageLabel->setText(tr("Reference loaded"));
     statusBar()->showMessage(tr("Loaded %1").arg(name), 4000);
     log(tr("Loaded reference image: %1 - %2×%3 px, %4, %5, no conversion")
             .arg(name)
@@ -164,8 +163,8 @@ void MainWindow::addTargetImages(const QStringList &paths)
             ++unreadable;
             pending.append(item);
             item->setText(0, tr("%1 - could not be read").arg(name));
-            item->setIcon(0, style()->standardIcon(QStyle::SP_MessageBoxCritical));
-            log(tr("Target image could not be read: %1").arg(name));
+            item->setIcon(0, toolIcon(QStringLiteral("caution")));
+            log(tr("Target image could not be read: %1").arg(name), Tone::Problem);
             continue;
         }
 
@@ -322,7 +321,7 @@ void MainWindow::markTargetPairing(QTreeWidgetItem *item, const ImageRecord &rec
                          .arg(record.fileName)
                          .arg(record.width)
                          .arg(record.height));
-    item->setIcon(0, style()->standardIcon(QStyle::SP_MessageBoxWarning));
+    item->setIcon(0, toolIcon(QStringLiteral("caution")));
     item->setToolTip(0, pairing.mismatches.join(QStringLiteral("\n")));
 }
 
@@ -348,7 +347,7 @@ void MainWindow::refreshTargetPairing()
         }
         if (plan.skipped.contains(index)) {
             item->setText(0, tr("%1 - skipped: %2").arg(record.fileName, plan.skipped.value(index)));
-            item->setIcon(0, style()->standardIcon(QStyle::SP_MessageBoxWarning));
+            item->setIcon(0, toolIcon(QStringLiteral("caution")));
             item->setToolTip(0, plan.skipped.value(index));
             continue;
         }
@@ -426,7 +425,7 @@ void MainWindow::showSelectedImage()
             else if (decodeImage(path, record) != nullptr)
                 showRightImage(record);
             else
-                log(tr("%1 could not be read.").arg(path));
+                log(tr("%1 could not be read.").arg(path), Tone::Problem);
         }
     } else if (kind == RecordKind::SideRow) {
         showSide(item->data(0, kRecordIndexRole).toInt());

@@ -1,6 +1,8 @@
 #include "MainWindow.h"
 
 #include "CollapsibleSection.h"
+#include "Look.h"
+#include "core/NextStep.h"
 #include "PanelScrollArea.h"
 #include "CalibrationWindow.h"
 #include "VolumeWindow.h"
@@ -26,9 +28,12 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QCursor>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QEvent>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -46,6 +51,7 @@
 #include <QStyle>
 #include <QTableWidget>
 #include <QTextCursor>
+#include <QTimer>
 #include <QThread>
 #include <QTime>
 #include <QToolBar>
@@ -132,22 +138,24 @@ MainWindow::MainWindow(QWidget *parent)
     // namespace scope, so there it resolved to a symbol nothing defines and the
     // link failed outright. Here it names the one the resource compiler wrote.
     Q_INIT_RESOURCE(surview);
+    Q_INIT_RESOURCE(icons);
     setWindowIcon(QIcon(QStringLiteral(":/surview.png")));
 
     setWindowTitle(tr("SurView DIC"));
 
-    // ⚑ The dividers between docks are draggable, and at Qt's default width
-    // they are four pixels of nothing: a reader has no way to know the panels
-    // can be resized at all, and hunting for the band that takes the cursor is
-    // a game. Wider, tinted, and brighter under the pointer -- the affordance
-    // is the point, not the decoration.
-    setStyleSheet(QStringLiteral(
-        "QMainWindow::separator { background: #c8cdd3; width: 7px; height: 7px; }"
-        "QMainWindow::separator:hover { background: #4aa3e0; }"));
-    resize(1360, 860);
+    // ⚑ The dividers between docks are draggable, and at Qt's default width nothing says so.
+    // Wider, and in the accent under the pointer.
+    setStyleSheet(QStringLiteral("QMainWindow::separator { background: palette(midlight); width: 6px; height: 6px; }"
+                                 "QMainWindow::separator:hover { background: %1; }").arg(ember.name()));
+    resize(1440, 900);
 
     m_viewport = new ImageViewport(this);
     setCentralWidget(m_viewport);
+
+    m_viewport->setAllFramesRange([this](FieldChannel channel, double &lowest, double &highest) {
+        return rangeOverFrames(channel, lowest, highest);
+    });
+    connect(m_viewport, &ImageViewport::scaleRangeAsked, this, &MainWindow::askScaleRange);
 
     connect(m_viewport, &ImageViewport::roiDrawn, this, &MainWindow::onRoiDrawn);
     // Said in both places a reader looks: the status bar, which is where the
@@ -224,60 +232,13 @@ void MainWindow::createActions()
 {
     // Placeholder actions (project I/O, export) report that they are not yet
     // wired rather than silently doing nothing -- an honest scaffold.
-    // ⚑ An icon beside every name, never instead of one. Half the toolbar had
-    // pictures and half was bare words, which reads as two toolbars and gives
-    // the eye nothing to aim at; an icon ALONE would be worse, because it is a
-    // thing you have to already know.
-    // ⚑ Drawn rather than borrowed. Every arrow in the standard set is already
-    // the Run button's triangle at a different angle, and two toolbar entries
-    // wearing the same picture is worse than one wearing none. A gauge IS two
-    // anchors and the span between them, so the icon can simply be that.
-    QPixmap gaugeIcon(20, 20);
-    gaugeIcon.fill(Qt::transparent);
-    {
-        QPainter paint(&gaugeIcon);
-        paint.setRenderHint(QPainter::Antialiasing);
-        const QColor ink = palette().color(QPalette::WindowText);
-        paint.setPen(QPen(ink, 1.6));
-        paint.drawLine(4, 10, 16, 10);
-        paint.setBrush(ink);
-        paint.drawEllipse(QPointF(4, 10), 2.6, 2.6);
-        paint.drawEllipse(QPointF(16, 10), 2.6, 2.6);
-    }
-
-    // ⚑ Drawn, not borrowed, and found by looking at the toolbar: the obvious
-    // standard icon here is the same cross Clear ROI already wears, so the
-    // action that ADDS to a region and the one that DESTROYS it appeared
-    // identical. A hole is an outline with a bite taken out of it, so the icon
-    // can simply be that.
-    QPixmap holeIcon(20, 20);
-    holeIcon.fill(Qt::transparent);
-    {
-        QPainter paint(&holeIcon);
-        paint.setRenderHint(QPainter::Antialiasing);
-        const QColor ink = palette().color(QPalette::WindowText);
-        paint.setPen(QPen(ink, 1.6));
-        paint.setBrush(Qt::NoBrush);
-        paint.drawRect(3, 3, 14, 14);
-        paint.setBrush(ink);
-        paint.drawEllipse(QPointF(10, 10), 3.4, 3.4);
-    }
-
+    // Every action has an icon and a name: the menus show both, the toolbars the icon alone,
+    // with the name and what it does under the pointer. The icons are ParaView's where it
+    // has one, so that they mean here what they mean there (resources/icons).
     // ⚑ The region is built from shapes, each added or cut, applied in order
     // (core/Roi.h). Two drop-down buttons rather than six: the toolbar already
     // runs off the edge of a narrow window, and "add" and "cut" are the two
     // decisions a reader is making -- the shape is the detail under each.
-    QPixmap addIcon(20, 20);
-    addIcon.fill(Qt::transparent);
-    {
-        QPainter paint(&addIcon);
-        paint.setRenderHint(QPainter::Antialiasing);
-        const QColor ink = palette().color(QPalette::WindowText);
-        paint.setPen(QPen(ink, 1.6));
-        paint.drawRect(2, 5, 11, 11);
-        paint.drawLine(15, 4, 15, 12);
-        paint.drawLine(11, 8, 19, 8);
-    }
     const struct {
         RegionShape::Kind kind;
         const char *add;
@@ -326,40 +287,27 @@ void MainWindow::createActions()
     connect(markers, &QAction::triggered, this, &MainWindow::markCodeMarkers);
     m_actGroundShape.append(markers);
 
-    m_actAddToRegion = new QAction(QIcon(addIcon), tr("Add to Region"), this);
+    m_actAddToRegion = new QAction(toolIcon(QStringLiteral("pqSelectPlus")), tr("Add to Region"), this);
     m_actAddToRegion->setStatusTip(
         tr("Draw a rectangle, ellipse or polygon on the image and add it to the "
            "region measured"));
     m_actAddToRegion->setMenu(addMenu);
 
-    m_actCutFromRegion = new QAction(QIcon(holeIcon), tr("Cut from Region"), this);
+    m_actCutFromRegion = new QAction(toolIcon(QStringLiteral("pqSelectMinus")), tr("Cut from Region"), this);
     m_actCutFromRegion->setStatusTip(
         tr("Draw a rectangle, ellipse or polygon to take out of the region: a hole "
            "through the specimen, or anywhere the pattern cannot be trusted"));
     m_actCutFromRegion->setMenu(cutMenu);
 
-    // ⚑ Ground: the engineer's sign for a fixed support, a line with hatching
-    // under it, which is what stationary ground is to the alignment. Not part
+    // Ground: the engineer's sign for a fixed support. Not part
     // of the region measured (core/Roi.h), so a tool of its own rather than a
     // third entry under Add.
-    QPixmap groundIcon(20, 20);
-    groundIcon.fill(Qt::transparent);
-    {
-        QPainter paint(&groundIcon);
-        paint.setRenderHint(QPainter::Antialiasing);
-        const QColor ink = palette().color(QPalette::WindowText);
-        paint.setPen(QPen(ink, 1.8));
-        paint.drawLine(2, 8, 18, 8);
-        paint.setPen(QPen(ink, 1.2));
-        for (int x = 4; x <= 18; x += 4)
-            paint.drawLine(x, 9, x - 4, 16);
-    }
-    m_actMarkGround = new QAction(QIcon(groundIcon), markGroundLabel(), this);
+    m_actMarkGround = new QAction(toolIcon(QStringLiteral("ground")), markGroundLabel(), this);
     m_actMarkGround->setMenu(groundMenu);
 
     // ⚑ In the ground's own menu, since it answers the same need where no
     // ground can be marked: what the camera's scale is (core/Roi.h).
-    m_actMarkKnownLength = new QAction(markKnownLengthLabel(), this);
+    m_actMarkKnownLength = new QAction(toolIcon(QStringLiteral("pqRuler")), markKnownLengthLabel(), this);
     m_actMarkKnownLength->setStatusTip(
         tr("Click the two ends of a length you know, such as a scale bar or two "
            "fiducials. Its real length gives the exported field a scale. Between "
@@ -375,7 +323,7 @@ void MainWindow::createActions()
     connect(m_actRemoveKnownLength, &QAction::triggered, this,
             &MainWindow::removeKnownLength);
 
-    m_actMarkLandmark = new QAction(tr("Mark Landmark"), this);
+    m_actMarkLandmark = new QAction(toolIcon(QStringLiteral("pqProbeLocation")), tr("Mark Landmark"), this);
     m_actMarkLandmark->setStatusTip(
         tr("Click a place that can also be found on the part, to export it by name"));
     connect(m_actMarkLandmark, &QAction::triggered, this,
@@ -398,7 +346,7 @@ void MainWindow::createActions()
         tr("Take the shape selected in the project list out of the region"));
     connect(m_actRemoveShape, &QAction::triggered, this, &MainWindow::removeSelectedShape);
 
-    m_actExtensometer = new QAction(QIcon(gaugeIcon), tr("Extensometer"), this);
+    m_actExtensometer = new QAction(toolIcon(QStringLiteral("gauge")), tr("Extensometer"), this);
     m_actExtensometer->setStatusTip(
         tr("Place a virtual extensometer: two points whose changing distance "
            "is plotted against frame"));
@@ -408,24 +356,7 @@ void MainWindow::createActions()
                 m_viewport->beginExtensometerPlacement();
             });
 
-    // A line with a tick at each sample, which is what is drawn on the image.
-    QPixmap probeIcon(20, 20);
-    probeIcon.fill(Qt::transparent);
-    {
-        QPainter paint(&probeIcon);
-        paint.setRenderHint(QPainter::Antialiasing);
-        const QColor ink = palette().color(QPalette::WindowText);
-        paint.setPen(QPen(ink, 1.6));
-        paint.drawLine(3, 15, 17, 5);
-        paint.setPen(QPen(ink, 1.2));
-        for (int i = 0; i <= 3; i++) {
-            const double x = 3.0 + 14.0 * i / 3.0;
-            const double y = 15.0 - 10.0 * i / 3.0;
-            paint.drawLine(QPointF(x - 1.7, y - 2.4), QPointF(x + 1.7, y + 2.4));
-        }
-    }
-
-    m_actProbe = new QAction(QIcon(probeIcon), tr("Line Probe"), this);
+    m_actProbe = new QAction(toolIcon(QStringLiteral("line-probe")), tr("Line Probe"), this);
     m_actProbe->setStatusTip(
         tr("Draw a line on the specimen and plot the map on screen along it"));
     m_actProbe->setToolTip(
@@ -438,41 +369,41 @@ void MainWindow::createActions()
             });
 
     m_actAutoRoi = new QAction(
-        style()->standardIcon(QStyle::SP_FileDialogContentsView), tr("Auto-detect ROI"), this);
+        toolIcon(QStringLiteral("pqSelectBlock")), tr("Auto-detect ROI"), this);
     m_actAutoRoi->setStatusTip(
         tr("Propose a region by segmenting the speckled area of the image"));
     connect(m_actAutoRoi, &QAction::triggered, this, &MainWindow::detectRoi);
 
     m_actClearRoi = new QAction(
-        style()->standardIcon(QStyle::SP_DialogResetButton), tr("Clear ROI"), this);
+        toolIcon(QStringLiteral("pqDelete")), tr("Clear ROI"), this);
     m_actClearRoi->setStatusTip(
         tr("Discard the region, so the next run measures the whole image"));
     connect(m_actClearRoi, &QAction::triggered, this, &MainWindow::clearRoi);
 
     m_actRun = new QAction(
-        style()->standardIcon(QStyle::SP_MediaPlay), tr("Run Correlation"), this);
+        toolIcon(QStringLiteral("run")), tr("Run Correlation"), this);
     connect(m_actRun, &QAction::triggered, this, &MainWindow::runCorrelation);
 
     m_actStop = new QAction(
-        style()->standardIcon(QStyle::SP_MediaStop), tr("Stop"), this);
+        toolIcon(QStringLiteral("pqCancel")), tr("Stop"), this);
     m_actStop->setEnabled(false);
     connect(m_actStop, &QAction::triggered, this, &MainWindow::stopCorrelation);
 
     m_actExport = new QAction(
-        style()->standardIcon(QStyle::SP_DialogSaveButton),
+        toolIcon(QStringLiteral("pqSave")),
         tr("Export Results (.vtu)…"), this);
     m_actExport->setStatusTip(
         tr("Write displacement/strain fields as VTK data for ParaView / FreeCAD"));
     connect(m_actExport, &QAction::triggered, this, &MainWindow::exportField);
 
     m_actExportCsv = new QAction(
-        style()->standardIcon(QStyle::SP_FileIcon),
+        toolIcon(QStringLiteral("pqSaveAs")),
         tr("Export Results as Table (.csv)…"), this);
     m_actExportCsv->setStatusTip(
         tr("Write the same fields as a plain table any spreadsheet opens"));
     connect(m_actExportCsv, &QAction::triggered, this, &MainWindow::exportFieldCsv);
 
-    m_actFlip = new QAction(tr("Flip Between Photographs…"), this);
+    m_actFlip = new QAction(toolIcon(QStringLiteral("photo-moved")), tr("Flip Between Photographs…"), this);
     m_actFlip->setStatusTip(tr("See the reference and the target in the same place, one at a time, lined up "
                                "if the camera was moved between them"));
     connect(m_actFlip, &QAction::triggered, this, [this] {
@@ -483,10 +414,10 @@ void MainWindow::createActions()
         m_flipWindow->raise();
         m_flipWindow->activateWindow();
     });
-    m_actSurface = new QAction(tr("Show the Surface in 3D…"), this);
+    m_actSurface = new QAction(toolIcon(QStringLiteral("surface")), tr("Show the Surface in 3D…"), this);
     m_actSurface->setStatusTip(tr("Turn the surface that was measured in 3D, and look at it from any side"));
     connect(m_actSurface, &QAction::triggered, this, &MainWindow::showSurface);
-    m_actRelief = new QAction(tr("Show Strain as a Relief…"), this);
+    m_actRelief = new QAction(toolIcon(QStringLiteral("pqWarp")), tr("Show Strain as a Relief…"), this);
     m_actRelief->setStatusTip(tr("The strain map as a graph that can be turned: the more strain, the taller"));
     connect(m_actRelief, &QAction::triggered, this, &MainWindow::showRelief);
 
@@ -495,46 +426,86 @@ void MainWindow::createActions()
     // appears only after an invisible precondition is met is one nobody can
     // find on purpose.
     m_actCompare = new QAction(
-        style()->standardIcon(QStyle::SP_FileDialogInfoView),
+        toolIcon(QStringLiteral("compare")),
         tr("Compare with the Known Answer…"), this);
     m_actCompare->setStatusTip(
         tr("Put the measured field beside the answer the example states, and the "
            "difference between them"));
     connect(m_actCompare, &QAction::triggered, this,
             &MainWindow::compareWithKnownAnswer);
+
+    m_actNew = new QAction(tr("&New Project"), this);
+    connect(m_actNew, &QAction::triggered, this, &MainWindow::newProject);
+    m_actOpen = new QAction(toolIcon(QStringLiteral("pqOpen")), tr("&Open Project…"), this);
+    connect(m_actOpen, &QAction::triggered, this, &MainWindow::openProject);
+    m_actSave = new QAction(toolIcon(QStringLiteral("pqSave")), tr("&Save Project…"), this);
+    connect(m_actSave, &QAction::triggered, this, &MainWindow::saveProjectAs);
+    m_actReference = new QAction(toolIcon(QStringLiteral("photo")), tr("Import &Reference Image…"), this);
+    m_actReference->setToolTip(tr("Import the reference image, taken before the specimen was loaded"));
+    connect(m_actReference, &QAction::triggered, this, &MainWindow::importReferenceImage);
+    m_actTargets = new QAction(toolIcon(QStringLiteral("photo-moved")), tr("Import &Target Image(s)…"), this);
+    m_actTargets->setToolTip(tr("Import the target images, taken as it was loaded"));
+    connect(m_actTargets, &QAction::triggered, this, &MainWindow::importTargetImages);
+
+    // Zooming is one turn of the wheel; without this, coming back out to the
+    // whole image had no command at all.
+    m_actFit = new QAction(toolIcon(QStringLiteral("pqResetCamera")), tr("Fit Image to Window"), this);
+    m_actFit->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_0));
+    m_actFit->setStatusTip(tr("Show the whole image, clear of the bars over it"));
+    connect(m_actFit, &QAction::triggered, m_viewport, &ImageViewport::fitImageToWindow);
+    m_actPicture = new QAction(toolIcon(QStringLiteral("pqCaptureScreenshot")), tr("Save Picture…"), this);
+    m_actPicture->setStatusTip(tr("Save the picture as it is on screen, with its map and scale"));
+    connect(m_actPicture, &QAction::triggered, this, [this] {
+        const QString path = QFileDialog::getSaveFileName(this, tr("Save picture"), QString(), tr("PNG image (*.png)"));
+        if (!path.isEmpty())
+            savePicture(path);
+    });
+
+    // The frames measured, one after another.
+    const auto frame = [this](const char *icon, const QString &name, auto &&go) {
+        auto *action = new QAction(toolIcon(QString::fromLatin1(icon)), name, this);
+        connect(action, &QAction::triggered, this, go);
+        return action;
+    };
+    m_actFirstFrame = frame("pqVcrFirst", tr("First Frame"), [this] { goToFrame(0); });
+    m_actPreviousFrame = frame("pqVcrBack", tr("Previous Frame"), [this] { goToFrame(m_displayedFrame - 1); });
+    m_actPlayFrames = new QAction(toolIcon(QStringLiteral("pqVcrPlay")), tr("Play Frames"), this);
+    m_actPlayFrames->setCheckable(true);
+    m_actNextFrame = frame("pqVcrForward", tr("Next Frame"), [this] { goToFrame(m_displayedFrame + 1); });
+    m_actLastFrame = frame("pqVcrLast", tr("Last Frame"), [this] { goToFrame(int(m_frames.size()) - 1); });
+    m_playing = new QTimer(this);
+    m_playing->setInterval(600);
+    connect(m_playing, &QTimer::timeout, this, [this] {
+        goToFrame(m_displayedFrame + 1 < m_frames.size() ? m_displayedFrame + 1 : 0);
+    });
+    connect(m_actPlayFrames, &QAction::toggled, this, [this](bool on) {
+        m_actPlayFrames->setIcon(toolIcon(on ? QStringLiteral("pqVcrPause") : QStringLiteral("pqVcrPlay")));
+        if (on)
+            m_playing->start();
+        else
+            m_playing->stop();
+    });
 }
 
 void MainWindow::createMenus()
 {
     QMenu *fileMenu = menuBar()->addMenu(tr("&File"));
 
-    QAction *actNew = fileMenu->addAction(tr("&New Project"));
-    connect(actNew, &QAction::triggered, this, &MainWindow::newProject);
-    QAction *actOpen = fileMenu->addAction(tr("&Open Project…"));
-    connect(actOpen, &QAction::triggered, this, &MainWindow::openProject);
-    QAction *actSave = fileMenu->addAction(tr("&Save Project…"));
-    connect(actSave, &QAction::triggered, this, &MainWindow::saveProjectAs);
+    fileMenu->addActions({m_actNew, m_actOpen, m_actSave});
 
     fileMenu->addSeparator();
     // What a new project starts from. Beside the project entries because that is
     // what it governs; the role puts it in the application menu on macOS.
-    QAction *actSettings = fileMenu->addAction(tr("Se&ttings…"));
+    QAction *actSettings = fileMenu->addAction(toolIcon(QStringLiteral("pqSettings")), tr("Se&ttings…"));
     actSettings->setMenuRole(QAction::PreferencesRole);
     actSettings->setToolTip(tr("The settings a new project starts from"));
     connect(actSettings, &QAction::triggered, this, &MainWindow::openSettings);
 
     fileMenu->addSeparator();
 
-    QAction *importRef = fileMenu->addAction(
-        style()->standardIcon(QStyle::SP_FileDialogStart),
-        tr("Import &Reference Image…"));
-    connect(importRef, &QAction::triggered, this,
-            &MainWindow::importReferenceImage);
-    QAction *importTgt =
-        fileMenu->addAction(tr("Import &Target Image(s)…"));
-    connect(importTgt, &QAction::triggered, this,
-            &MainWindow::importTargetImages);
-    QMenu *right = fileMenu->addMenu(tr("Second Camera"));
+    fileMenu->addAction(m_actReference);
+    fileMenu->addAction(m_actTargets);
+    QMenu *right = fileMenu->addMenu(toolIcon(QStringLiteral("cameras")), tr("Second Camera"));
     m_cameraActions << right->addAction(tr("Open Camera Calibration…"))
                     << right->addAction(tr("Import Right Reference Image…"))
                     << right->addAction(tr("Import Right Target Image(s)…"));
@@ -555,7 +526,7 @@ void MainWindow::createMenus()
         addRightTargetImages(
             QFileDialog::getOpenFileNames(this, tr("Import the right camera's target images"), QString(), images));
     });
-    QMenu *around = fileMenu->addMenu(tr("One Camera, Carried Around"));
+    QMenu *around = fileMenu->addMenu(toolIcon(QStringLiteral("board")), tr("One Camera, Carried Around"));
     m_carriedActions << around->addAction(tr("Open Calibration Board…")) << around->addAction(tr("Add States from a Folder…"));
     connect(m_carriedActions.at(0), &QAction::triggered, this, [this] {
         const QString path = QFileDialog::getOpenFileName(this, tr("Open calibration board"), QString(), tr("Calibration boards (*.json)"));
@@ -577,12 +548,13 @@ void MainWindow::createMenus()
     // with no speckle images of their own needs first.
     m_exampleMenu = fileMenu->addMenu(tr("Open Example"));
     buildExampleMenu(m_exampleMenu);
-    m_inputActions << actNew << actOpen << importRef << importTgt << m_exampleMenu->menuAction() << m_cameraActions
+    m_inputActions << m_actNew << m_actOpen << m_actReference << m_actTargets << m_exampleMenu->menuAction() << m_cameraActions
                    << m_carriedActions.at(0) << m_carriedActions.at(1);
     fileMenu->addSeparator();
 
     fileMenu->addAction(m_actExport);
     fileMenu->addAction(m_actExportCsv);
+    fileMenu->addAction(m_actPicture);
     fileMenu->addSeparator();
 
     QAction *quit = fileMenu->addAction(tr("&Quit"));
@@ -591,12 +563,9 @@ void MainWindow::createMenus()
 
     // View menu (dock toggles are appended in createDockPanels()).
     QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
-    // Zooming is one turn of the wheel; without this, coming back out to the
-    // whole image had no command at all.
-    QAction *fitImage = viewMenu->addAction(tr("Fit Image to Window"));
-    fitImage->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_0));
-    fitImage->setStatusTip(tr("Show the whole image, clear of the bars over it"));
-    connect(fitImage, &QAction::triggered, m_viewport, &ImageViewport::fitImageToWindow);
+    viewMenu->addAction(m_actFit);
+    viewMenu->addSeparator();
+    viewMenu->addActions({m_actFirstFrame, m_actPreviousFrame, m_actPlayFrames, m_actNextFrame, m_actLastFrame});
     viewMenu->addSeparator();
 
     // Analysis -- the DIC core pipeline.
@@ -626,19 +595,21 @@ void MainWindow::createMenus()
     analysisMenu->addAction(m_actRun);
     analysisMenu->addAction(m_actStop);
     analysisMenu->addSeparator();
+    analysisMenu->addAction(m_actExtensometer);
+    analysisMenu->addAction(m_actProbe);
     analysisMenu->addAction(m_actCompare);
     analysisMenu->addAction(m_actSurface);
     analysisMenu->addAction(m_actRelief);
     analysisMenu->addAction(m_actFlip);
     analysisMenu->addSeparator();
-    QAction *separate = analysisMenu->addAction(tr("Follow Separate Marks…"));
+    QAction *separate = analysisMenu->addAction(toolIcon(QStringLiteral("pqNodeSetData")), tr("Follow Separate Marks…"));
     separate->setStatusTip(tr("Dots, code markers and the islands of a cut sticker, each followed on its own"));
     connect(separate, &QAction::triggered, this, [this] {
         marksWindow()->show();
         marksWindow()->raise();
         marksWindow()->activateWindow();
     });
-    QAction *calibrate = analysisMenu->addAction(tr("Calibrate Two Cameras…"));
+    QAction *calibrate = analysisMenu->addAction(toolIcon(QStringLiteral("cameras")), tr("Calibrate Two Cameras…"));
     calibrate->setStatusTip(tr("Find two cameras from photographs of a calibration board"));
     connect(calibrate, &QAction::triggered, this, [this] {
         if (!m_calibration) {
@@ -649,14 +620,14 @@ void MainWindow::createMenus()
         m_calibration->raise();
         m_calibration->activateWindow();
     });
-    QAction *inside = analysisMenu->addAction(tr("Measure Inside a Specimen…"));
+    QAction *inside = analysisMenu->addAction(toolIcon(QStringLiteral("pqSlice")), tr("Measure Inside a Specimen…"));
     inside->setStatusTip(tr("Movement and strain of the material's interior, from CT volumes"));
     connect(inside, &QAction::triggered, this, [this] {
         volumeWindow()->show();
         m_volumes->raise();
         m_volumes->activateWindow();
     });
-    QAction *shadows = analysisMenu->addAction(tr("Strain from Two Radiographs…"));
+    QAction *shadows = analysisMenu->addAction(toolIcon(QStringLiteral("radiograph")), tr("Strain from Two Radiographs…"));
     shadows->setStatusTip(tr("For long tests in a CT scanner: one scan, then two radiographs of each visit"));
     connect(shadows, &QAction::triggered, this, [this] {
         radiographWindow()->show();
@@ -671,40 +642,29 @@ void MainWindow::createMenus()
 
 void MainWindow::createToolBar()
 {
-    QToolBar *toolbar = addToolBar(tr("Pipeline"));
-    toolbar->setMovable(false);
-    toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-
-    QAction *importRef = toolbar->addAction(
-        style()->standardIcon(QStyle::SP_FileDialogStart), tr("Reference"));
-    importRef->setToolTip(tr("Import reference (undeformed) image"));
-    connect(importRef, &QAction::triggered, this,
-            &MainWindow::importReferenceImage);
-
-    QAction *importTgt = toolbar->addAction(
-        style()->standardIcon(QStyle::SP_FileIcon), tr("Target"));
-    importTgt->setToolTip(tr("Import target (deformed) image(s)"));
-    connect(importTgt, &QAction::triggered, this,
-            &MainWindow::importTargetImages);
-
-    toolbar->addSeparator();
-    toolbar->addAction(m_actAddToRegion);
-    toolbar->addAction(m_actCutFromRegion);
-    toolbar->addAction(m_actMarkGround);
-    // A press opens the menu of shapes; there is no default shape to guess.
-    for (QAction *action : {m_actAddToRegion, m_actCutFromRegion, m_actMarkGround}) {
-        if (auto *button = qobject_cast<QToolButton *>(toolbar->widgetForAction(action)))
-            button->setPopupMode(QToolButton::InstantPopup);
-    }
-    toolbar->addAction(m_actAutoRoi);
-    toolbar->addAction(m_actClearRoi);
-    toolbar->addSeparator();
-    toolbar->addAction(m_actRun);
-    toolbar->addAction(m_actStop);
-    toolbar->addSeparator();
-    toolbar->addAction(m_actExtensometer);
-    toolbar->addAction(m_actProbe);
-    toolbar->addAction(m_actCompare);
+    // Icons alone, as in ParaView: in the order the work is done, each bar one kind of step.
+    const auto bar = [this](const QString &name, const QList<QAction *> &actions) {
+        QToolBar *toolbar = addToolBar(name);
+        toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        toolbar->setIconSize({24, 24});
+        for (QAction *action : actions) {
+            if (action)
+                toolbar->addAction(action);
+            else
+                toolbar->addSeparator();
+        }
+        // A press opens the menu of shapes; there is no default shape to guess.
+        for (QToolButton *button : toolbar->findChildren<QToolButton *>())
+            if (button->defaultAction() && button->defaultAction()->menu())
+                button->setPopupMode(QToolButton::InstantPopup);
+        return toolbar;
+    };
+    bar(tr("Project"), {m_actOpen, m_actSave, nullptr, m_actReference, m_actTargets});
+    bar(tr("Region"), {m_actAddToRegion, m_actCutFromRegion, m_actMarkGround, m_actAutoRoi, m_actClearRoi});
+    bar(tr("Run"), {m_actRun, m_actStop});
+    bar(tr("Reading"), {m_actExtensometer, m_actProbe, m_actCompare, m_actSurface, m_actRelief});
+    bar(tr("Frames"), {m_actFirstFrame, m_actPreviousFrame, m_actPlayFrames, m_actNextFrame, m_actLastFrame});
+    bar(tr("Picture"), {m_actFit, m_actPicture});
 }
 
 void MainWindow::createDockPanels()
@@ -722,17 +682,18 @@ void MainWindow::createDockPanels()
         addDockWidget(area, dock);
         if (viewMenu)
             viewMenu->addAction(dock->toggleViewAction());
+        connect(dock, &QDockWidget::dockLocationChanged, this, &MainWindow::nameDocksOnce);
+        connect(dock, &QDockWidget::topLevelChanged, this, &MainWindow::nameDocksOnce);
+        connect(dock, &QDockWidget::visibilityChanged, this, &MainWindow::nameDocksOnce);
         return dock;
     };
 
-    // The two pillars are seated in the geometry: what was recorded on the
-    // left, what is interpreted from it on the right.
-    QDockWidget *project = addDock(tr("Project"), createProjectPanel(),
-                                   Qt::LeftDockWidgetArea);
-    QDockWidget *record = addDock(tr("Record"), createRecordPanel(),
-                                  Qt::LeftDockWidgetArea);
-    splitDockWidget(project, record, Qt::Vertical);
-    resizeDocks({project, record}, {200, 560}, Qt::Vertical);
+    // As in GridForge: what there is and what to do with it in one column at the left, all
+    // the way down, and what comes of it under the picture. The picture gets the rest.
+    setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
+    setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
+    QDockWidget *project = addDock(tr("Project"), createProjectPanel(), Qt::LeftDockWidgetArea);
+    QDockWidget *record = addDock(tr("Record"), createRecordPanel(), Qt::LeftDockWidgetArea);
 
     // ⚑ Inside a scroll area, because the panel is taller than the dock and
     // getting taller. Mounted directly, Qt shrank its word-wrapped notes below
@@ -744,6 +705,11 @@ void MainWindow::createDockPanels()
     auto *analysis = new PanelScrollArea;
     QWidget *analysisPanel = createAnalysisPanel();
     WheelGuard::protect(analysisPanel);
+    // As wide as its words need, not as its widest choice: the picture gets that room.
+    for (QComboBox *choice : analysisPanel->findChildren<QComboBox *>()) {
+        choice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        choice->setMinimumContentsLength(12);
+    }
     analysis->setWidget(analysisPanel);
     // ⚑ The scrollbar is always there, whether or not it is needed. Left to
     // appear on demand it takes its width out of a panel that has already laid
@@ -752,35 +718,60 @@ void MainWindow::createDockPanels()
     // unreadable, which is worse than text that is absent. Reserving the space
     // costs 15 px and cannot go wrong.
     analysis->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
-    QDockWidget *analysisDock = addDock(tr("Analysis"), analysis,
-                                       Qt::RightDockWidgetArea);
+    QDockWidget *analysisDock = addDock(tr("Analysis"), analysis, Qt::LeftDockWidgetArea);
+    splitDockWidget(project, analysisDock, Qt::Vertical);
+    tabifyDockWidget(analysisDock, record);
+    analysisDock->raise();
+    resizeDocks({project, analysisDock}, {230, 600}, Qt::Vertical);
+    resizeDocks({project}, {400}, Qt::Horizontal);
 
-    // The readout sits under the settings that produced the field, on the
-    // interpretation side of the window, where a reader is already looking
-    // when they ask what a point measured.
-    m_point = new PointPanel;
-    auto *pointScroll = new PanelScrollArea;
-    pointScroll->setWidget(m_point);
-    QDockWidget *pointDock = addDock(tr("Point"), pointScroll,
-                                     Qt::RightDockWidgetArea);
-    splitDockWidget(analysisDock, pointDock, Qt::Vertical);
-    // The plot sits along the bottom beside the log, where it is WIDE. A curve
-    // against frame is a wide, short picture, and in a right-hand dock it would
-    // be a tall narrow one with a dozen frames crammed into 300 px.
+    // The plot lies under the picture, where it is WIDE: a curve against frame is a wide,
+    // short picture. The log shares its place, and the point beside it is never hidden.
     m_plot = new PlotPanel;
     connect(m_plot, &PlotPanel::exportRequested, this,
             &MainWindow::exportPlotData);
-    QDockWidget *logDock = addDock(tr("Log"), createLogPanel(),
-                                   Qt::BottomDockWidgetArea);
-    QDockWidget *plotDock = addDock(tr("Plot"), m_plot, Qt::BottomDockWidgetArea);
-    splitDockWidget(logDock, plotDock, Qt::Horizontal);
-    resizeDocks({logDock, plotDock}, {420, 700}, Qt::Horizontal);
+    QDockWidget *logDock = addDock(tr("Log"), createLogPanel(), Qt::BottomDockWidgetArea);
+    m_plotDock = addDock(tr("Plot"), m_plot, Qt::BottomDockWidgetArea);
+    m_point = new PointPanel;
+    auto *pointScroll = new PanelScrollArea;
+    pointScroll->setWidget(m_point);
+    pointScroll->setMinimumWidth(240);
+    QDockWidget *pointDock = addDock(tr("Point"), pointScroll, Qt::BottomDockWidgetArea);
+    splitDockWidget(logDock, pointDock, Qt::Horizontal);
+    tabifyDockWidget(logDock, m_plotDock);
+    logDock->raise();
+    resizeDocks({logDock, pointDock}, {700, 330}, Qt::Horizontal);
+    resizeDocks({logDock, pointDock}, {210, 210}, Qt::Vertical);
+}
+
+void MainWindow::nameDocksOnce()
+{
+    if (m_namingAsked)
+        return;
+    m_namingAsked = true;
+    // After the move is done: a dock tabbed or taken out is told so first.
+    QTimer::singleShot(0, this, [this] {
+        m_namingAsked = false;
+        for (QDockWidget *dock : findChildren<QDockWidget *>()) {
+            const bool tabbed = !dock->isFloating() && !tabifiedDockWidgets(dock).isEmpty();
+            QWidget *own = dock->titleBarWidget();
+            if (tabbed && !own) {
+                auto *none = new QWidget(dock);
+                none->setFixedHeight(0);
+                dock->setTitleBarWidget(none);
+            } else if (!tabbed && own) {
+                dock->setTitleBarWidget(nullptr);
+                own->deleteLater();
+            }
+        }
+    });
 }
 
 QWidget *MainWindow::createProjectPanel()
 {
     auto *tree = new QTreeWidget;
     tree->setHeaderHidden(true);
+    tree->setIconSize({20, 20});
     m_projectTree = tree;
     connect(tree, &QTreeWidget::itemSelectionChanged, this,
             &MainWindow::showSelectedImage);
@@ -905,7 +896,7 @@ QWidget *MainWindow::createLogPanel()
     // whole of it, and the lines that did not match look as though they never
     // happened.
     m_logCount = new QLabel;
-    m_logCount->setStyleSheet(QStringLiteral("color: #55616d;"));
+    m_logCount->setStyleSheet(QStringLiteral("color: #55585e;"));
     m_logCount->hide();
     row->addWidget(m_logCount);
     auto *copy = new QPushButton(tr("Copy"));
@@ -928,17 +919,28 @@ QWidget *MainWindow::createLogPanel()
     return panel;
 }
 
+void MainWindow::showLogLine(const LogLine &line)
+{
+    QTextCharFormat format;
+    if (const QColor color = toneColor(line.tone); color.isValid())
+        format.setForeground(color);
+    m_log->setCurrentCharFormat(format);
+    m_log->appendPlainText(line.text);
+}
+
 void MainWindow::refilterLog()
 {
     const QString word = m_logFilter->text().trimmed();
-    QStringList shown;
-    for (const QString &line : std::as_const(m_logLines)) {
-        if (word.isEmpty() || line.contains(word, Qt::CaseInsensitive))
-            shown << line;
+    int shown = 0;
+    m_log->clear();
+    for (const LogLine &line : std::as_const(m_logLines)) {
+        if (word.isEmpty() || line.text.contains(word, Qt::CaseInsensitive)) {
+            showLogLine(line);
+            shown++;
+        }
     }
-    m_log->setPlainText(shown.join(QLatin1Char('\n')));
     m_log->moveCursor(QTextCursor::End);
-    m_logCount->setText(tr("%1 of %2 lines").arg(shown.size()).arg(m_logLines.size()));
+    m_logCount->setText(tr("%1 of %2 lines").arg(shown).arg(m_logLines.size()));
     m_logCount->setVisible(!word.isEmpty());
 }
 
@@ -950,9 +952,123 @@ void MainWindow::createStatusBar()
     m_progress->hide();
     statusBar()->addPermanentWidget(m_progress);
 
-    m_stageLabel = new QLabel(tr("No project"));
-    statusBar()->addPermanentWidget(m_stageLabel);
-    statusBar()->showMessage(tr("Ready"));
+    // A message of the moment lies over it and goes again; the next step comes back.
+    m_nextStep = new QLabel;
+    m_nextStep->setContentsMargins(6, 0, 0, 0);
+    statusBar()->addWidget(m_nextStep, 1);
+}
+
+void MainWindow::showWhereItStands()
+{
+    if (!m_nextStep)
+        return;     // the window is still being put together
+    WorkStands work;
+    work.reference = m_referenceRecord.isValid();
+    work.targets = int(m_targetRecords.size());
+    work.region = m_roi.isValid();
+    work.drawing = m_viewport->isDrawingRoi();
+    work.running = m_workerThread != nullptr;
+    work.frames = m_hasResult ? int(m_frames.size()) : 0;
+    if (carriedCamera()) {
+        const CarriedPlan plan = carriedPlan();
+        work.canRun = !plan.isEmpty();
+        work.cannot = plan.refusal;
+    } else if (twoCameras()) {
+        const TwoCameraPlan plan = twoCameraPlan();
+        work.canRun = !plan.isEmpty();
+        work.cannot = plan.refusal;
+    } else {
+        work.canRun = work.reference && !planSequence(m_referenceRecord, m_targetRecords, acrossSessions()).isEmpty();
+    }
+    m_nextStep->setText(nextStep(work));
+
+    // The project list says at a glance what is done and what is still to come. The words of
+    // each line say the same, so nobody has to tell the two colors apart.
+    enum { Plain, Done, Missing };
+    const auto set = [this](QTreeWidgetItem *item, const QString &name, int how) {
+        const QString key = name + QString::number(how);
+        if (!m_rowIcons.contains(key)) {
+            const QIcon icon = toolIcon(name);
+            m_rowIcons.insert(key, how == Plain ? icon
+                                                : markedIcon(icon, how == Done ? QColor(46, 160, 67) : QColor(240, 160, 20)));
+        }
+        item->setIcon(0, m_rowIcons.value(key));
+    };
+    set(m_referenceItem, QStringLiteral("photo"), work.reference ? Done : Missing);
+    set(m_targetsItem, QStringLiteral("photo-moved"), work.canRun ? Done : Missing);
+    set(m_rightItem, QStringLiteral("cameras"), work.canRun ? Done : Missing);
+    set(m_statesItem, QStringLiteral("cameras"), work.canRun ? Done : Missing);
+    set(m_sidesItem, QStringLiteral("surface"), Plain);
+    // The whole image is measured where no region is drawn, so nothing is missing then.
+    set(m_roiItem, QStringLiteral("pqSelectBlock"), work.region ? Done : Plain);
+    set(m_resultsItem, QStringLiteral("pqNodeSetData"), work.frames > 0 ? Done : Plain);
+}
+
+void MainWindow::goToFrame(int frame)
+{
+    if (frame < 0 || frame >= m_resultsItem->childCount())
+        return;
+    m_projectTree->setCurrentItem(m_resultsItem->child(frame));
+    // Chosen already, the row says nothing; the picture may still show a photograph.
+    if (m_displayedFrame != frame)
+        displayFrame(frame);
+}
+
+void MainWindow::savePicture(const QString &path)
+{
+    const QString file = path.endsWith(QLatin1String(".png"), Qt::CaseInsensitive) ? path : path + QStringLiteral(".png");
+    if (m_viewport->picture().save(file)) {
+        log(tr("Saved the picture to %1").arg(file), Tone::Done);
+    } else {
+        log(tr("Could not write the picture to %1").arg(file), Tone::Problem);
+        QMessageBox::warning(this, tr("Could not save the picture"), tr("%1 could not be written.").arg(file));
+    }
+}
+
+bool MainWindow::rangeOverFrames(FieldChannel channel, double &lowest, double &highest) const
+{
+    bool any = false;
+    for (const auto &frame : m_frames) {
+        double low = 0.0, high = 0.0;
+        if (!fieldColourRange(frame.result, channel, low, high))
+            continue;
+        lowest = any ? std::min(lowest, low) : low;
+        highest = any ? std::max(highest, high) : high;
+        any = true;
+    }
+    return any;
+}
+
+void MainWindow::askScaleRange()
+{
+    double lowest = 0.0, highest = 0.0;
+    if (!m_viewport->scaleRange(lowest, highest))
+        return;
+    auto *asked = new QDialog(this);
+    asked->setAttribute(Qt::WA_DeleteOnClose);
+    asked->setWindowTitle(tr("Set the range of the colors"));
+    auto *form = new QFormLayout(asked);
+    const QString unit = fieldChannelUnit(m_viewport->fieldChannel());
+    form->addRow(new QLabel(unit.isEmpty() ? fieldChannelName(m_viewport->fieldChannel())
+                                           : tr("%1, in %2").arg(fieldChannelName(m_viewport->fieldChannel()), unit)));
+    auto *from = new QLineEdit(QString::number(lowest, 'g', 6)), *to = new QLineEdit(QString::number(highest, 'g', 6));
+    form->addRow(tr("From"), from);
+    form->addRow(tr("To"), to);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form->addRow(buttons);
+    const auto check = [from, to, buttons] {
+        bool one = false, other = false;
+        const double low = from->text().toDouble(&one), high = to->text().toDouble(&other);
+        buttons->button(QDialogButtonBox::Ok)->setEnabled(one && other && high > low);
+    };
+    connect(from, &QLineEdit::textChanged, asked, check);
+    connect(to, &QLineEdit::textChanged, asked, check);
+    connect(buttons, &QDialogButtonBox::accepted, asked, [this, asked, from, to] {
+        m_viewport->setScaleRange(from->text().toDouble(), to->text().toDouble());
+        asked->accept();
+    });
+    connect(buttons, &QDialogButtonBox::rejected, asked, &QDialog::reject);
+    asked->open();
 }
 
 void MainWindow::showAbout()
@@ -969,14 +1085,14 @@ void MainWindow::showAbout()
 // Helpers
 // ---------------------------------------------------------------------------
 
-void MainWindow::log(const QString &message)
+void MainWindow::log(const QString &message, Tone tone)
 {
     const QString line = QStringLiteral("[%1] %2").arg(
         QTime::currentTime().toString(QStringLiteral("HH:mm:ss")), message);
-    m_logLines << line;
+    m_logLines.append({line, tone});
     const QString word = m_logFilter ? m_logFilter->text().trimmed() : QString();
     if (word.isEmpty() || line.contains(word, Qt::CaseInsensitive))
-        m_log->appendPlainText(line);
+        showLogLine(m_logLines.last());
     if (m_logCount && !word.isEmpty()) {
         m_logCount->setText(tr("%1 of %2 lines").arg(m_log->blockCount()).arg(m_logLines.size()));
     }
@@ -1146,6 +1262,17 @@ void MainWindow::updateActionStates()
                              : m_hasResult ? tr("One camera measures no depth, so there is no surface to show")
                                            : tr("Measure in 3D first, with two cameras or with one carried around"));
     updateSurface();
+    m_actFit->setEnabled(hasImage);
+    m_actPicture->setEnabled(hasImage);
+    const int frames = int(m_frames.size());
+    m_actFirstFrame->setEnabled(frames > 1 && m_displayedFrame > 0);
+    m_actPreviousFrame->setEnabled(frames > 1 && m_displayedFrame > 0);
+    m_actNextFrame->setEnabled(frames > 1 && m_displayedFrame + 1 < frames);
+    m_actLastFrame->setEnabled(frames > 1 && m_displayedFrame + 1 < frames);
+    m_actPlayFrames->setEnabled(frames > 1 && !running);
+    if (!m_actPlayFrames->isEnabled())
+        m_actPlayFrames->setChecked(false);
+    showWhereItStands();
     m_actCompare->setToolTip(
         running      ? tr("Wait for the correlation to finish")
         : !m_hasResult ? tr("Run a correlation first: there is no field to "

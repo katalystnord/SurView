@@ -1,5 +1,6 @@
 #include "gui/PlotPanel.h"
 
+#include "gui/Look.h"
 #include "gui/NoteLabel.h"
 
 #include <QVTKOpenGLNativeWidget.h>
@@ -79,6 +80,9 @@ PlotPanel::PlotPanel(QWidget *parent)
         redraw();
         updateNote();
     });
+    // Not as wide as its longest name, or a finished run would push the whole window wider.
+    m_choice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_choice->setMinimumContentsLength(18);
     row->addWidget(m_choice, 1);
 
     m_againstLabel = new QLabel(tr("against"), this);
@@ -90,6 +94,8 @@ PlotPanel::PlotPanel(QWidget *parent)
         redraw();
         updateNote();
     });
+    m_against->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_against->setMinimumContentsLength(14);
     row->addWidget(m_against);
     updateAgainst();
 
@@ -120,7 +126,7 @@ PlotPanel::PlotPanel(QWidget *parent)
 
     m_context = vtkSmartPointer<vtkContextView>::New();
     m_context->SetRenderWindow(window);
-    m_context->GetRenderer()->SetBackground(0.13, 0.13, 0.14);
+    m_context->GetRenderer()->SetBackground(1.0, 1.0, 1.0);
 
     m_chart = vtkSmartPointer<vtkChartXY>::New();
     m_context->GetScene()->AddItem(m_chart);
@@ -362,9 +368,8 @@ void PlotPanel::redraw()
         plot->SetInputData(table, 0, 1);
         // ⚑ SetColorF, not SetColor. vtkPlot::SetColor also takes unsigned
         // chars, and 0.30 chosen against that overload is 0 -- the curve came
-        // out black on a dark chart, which reads as a rendering failure rather
-        // than as a colour.
-        plot->SetColorF(0.36, 0.72, 0.98);
+        // out black, which reads as a rendering failure rather than as a colour.
+        plot->SetColorF(ember.redF(), ember.greenF(), ember.blueF());
         plot->SetWidth(2.0);
         // Off the frame axis nothing else shows where a frame stood.
         if (auto *line = vtkPlotLine::SafeDownCast(plot);
@@ -438,9 +443,10 @@ void PlotPanel::redraw()
     }
 
     for (int axis : {vtkAxis::BOTTOM, vtkAxis::LEFT}) {
-        m_chart->GetAxis(axis)->GetTitleProperties()->SetColor(0.88, 0.88, 0.90);
-        m_chart->GetAxis(axis)->GetLabelProperties()->SetColor(0.78, 0.78, 0.80);
+        m_chart->GetAxis(axis)->GetTitleProperties()->SetColor(0.12, 0.12, 0.13);
+        m_chart->GetAxis(axis)->GetLabelProperties()->SetColor(0.20, 0.20, 0.22);
         m_chart->GetAxis(axis)->GetPen()->SetColorF(0.45, 0.45, 0.48);
+        m_chart->GetAxis(axis)->GetGridPen()->SetColorF(0.87, 0.87, 0.89);
     }
 
     layoutAxes();

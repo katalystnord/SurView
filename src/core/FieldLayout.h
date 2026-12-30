@@ -136,6 +136,10 @@ bool fieldChannelIsFlag(FieldChannel channel);
 bool fieldChannelIsReliability(FieldChannel channel);
 bool fieldChannelIsCentredOnZero(FieldChannel channel);
 
+// True for what the specimen did: a movement, a strain, a place in space. False for what is
+// told about the measuring of it, which starts in another color map (gui/ColorMap.h).
+bool fieldChannelIsMeasurement(FieldChannel channel);
+
 // The channel's value in every cell of the grid, not-a-number where nothing
 // was measured.
 QVector<float> layoutField(const CorrelationResult &result, FieldChannel channel);
@@ -158,6 +162,10 @@ bool fieldValueRange(const CorrelationResult &result, FieldChannel channel,
 // same rule. Capped at both ends: too few is a rounded summary rather than a
 // measurement, too many is float noise dressed as precision.
 int fieldScaleSignificantDigits(double lowest, double highest);
+
+// The values written beside a colour scale: its two ends as they are, and round values
+// between, none so near an end that the two would be written over each other.
+QVector<double> fieldScaleValues(double lowest, double highest);
 
 // The noise floor's spread across the field: the smallest, and the value 95
 // per cent of measured points beat.

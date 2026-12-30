@@ -1,4 +1,5 @@
 #include "gui/MarkView.h"
+#include "gui/Look.h"
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -95,7 +96,7 @@ int MarkView::markNear(QPointF widget) const
 void MarkView::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
-    p.fillRect(rect(), QColor(34, 34, 36));
+    p.fillRect(rect(), graphite);
     if (m_picture.isNull())
         return;
     const double s = scale();

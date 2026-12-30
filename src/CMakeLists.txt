@@ -90,6 +90,8 @@ add_library(surview_core STATIC
     core/PointReadout.h
     core/SequenceRunner.cpp
     core/SequenceRunner.h
+    core/NextStep.cpp
+    core/NextStep.h
     core/Sequence.cpp
     core/Sequence.h
     core/ReferenceUpdate.cpp
@@ -197,6 +199,11 @@ add_library(surview_gui STATIC
     # The application icon, compiled in. See surview.qrc for why it is a
     # resource rather than a file found beside the binary.
     surview.qrc
+    ${CMAKE_SOURCE_DIR}/resources/icons/icons.qrc
+    gui/Look.cpp
+    gui/Look.h
+    gui/ColorMap.cpp
+    gui/ColorMap.h
     gui/MainWindow.cpp
     gui/MainWindowProject.cpp
     gui/MainWindowAnalysis.cpp
@@ -313,6 +320,9 @@ install(DIRECTORY ${CMAKE_SOURCE_DIR}/examples/
 
 install(FILES ${CMAKE_SOURCE_DIR}/LICENSE ${CMAKE_SOURCE_DIR}/README.md
         DESTINATION ${CMAKE_INSTALL_DOCDIR})
+# The tools' icons are ParaView's, compiled in; its license asks for its notice to go along.
+install(FILES ${CMAKE_SOURCE_DIR}/resources/icons/paraview/Copyright.txt ${CMAKE_SOURCE_DIR}/resources/icons/README.md
+        DESTINATION ${CMAKE_INSTALL_DOCDIR}/icons)
 # The engine is linked in, and the libraries it carries ask for their notices to go
 # along with a program.
 install(FILES ${SURVIEW_OPENCORR_DIR}/LICENSE ${SURVIEW_OPENCORR_DIR}/THIRD-PARTY-LICENSES.md

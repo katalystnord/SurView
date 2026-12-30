@@ -294,7 +294,7 @@ bool MainWindow::openProjectFrom(const QString &path)
     ProjectLoad loaded = loadProject(path);
     if (!loaded.ok()) {
         QMessageBox::warning(this, tr("Could not open project"), loaded.failure);
-        log(loaded.failure);
+        log(loaded.failure, Tone::Problem);
         return false;
     }
 
@@ -460,7 +460,7 @@ bool MainWindow::saveProjectTo(const QString &path)
     const QString refusal = saveProject(path, currentProject());
     if (!refusal.isEmpty()) {
         QMessageBox::warning(this, tr("Could not save project"), refusal);
-        log(refusal);
+        log(refusal, Tone::Problem);
         return false;
     }
     m_projectPath = path;

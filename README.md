@@ -80,3 +80,7 @@ tools/run-tests.sh
 ## License
 
 LGPL-2.1-or-later. See [LICENSE](LICENSE).
+
+Most of the tools' icons are ParaView's (BSD-3-Clause), and so is the default color map, Cool to
+Warm; see [resources/icons](resources/icons/README.md). The map from purple to yellow is
+viridis (CC0).

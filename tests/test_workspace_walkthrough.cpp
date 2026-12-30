@@ -449,7 +449,9 @@ private slots:
 
     void a_measured_field_can_also_leave_as_a_table_anything_opens();
     void the_first_screen_shows_the_whole_path_not_only_its_first_step();
-    void the_toolbar_carries_an_icon_beside_every_name();
+    void every_tool_has_an_icon_and_says_its_name_under_the_pointer();
+    void the_status_bar_says_the_next_step_all_the_way();
+    void the_colors_and_the_scale_of_a_map_can_be_chosen();
     void the_shipped_examples_can_be_opened_from_the_menu();
     void a_session_saved_and_reopened_is_the_session_that_was_saved();
     void a_committed_region_can_be_adjusted_without_drawing_it_again();
@@ -3832,28 +3834,117 @@ void TestWorkspaceWalkthrough::the_first_screen_shows_the_whole_path_not_only_it
              "the first step is described but cannot be taken from where it is described");
 }
 
-void TestWorkspaceWalkthrough::the_toolbar_carries_an_icon_beside_every_name()
+void TestWorkspaceWalkthrough::every_tool_has_an_icon_and_says_its_name_under_the_pointer()
 {
-    // Half the toolbar had icons and half was bare words, which reads as two
-    // different toolbars and gives the eye nothing to aim at. Nothing here is
-    // icon-ONLY: the name stays, because an icon alone is a thing you have to
-    // already know.
+    // The toolbars show icons alone, so what each does has to be said some other way, and
+    // each has to be in the menus by name as well.
     MainWindow window;
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
 
-    auto *bar = window.findChild<QToolBar *>();
-    QVERIFY(bar);
-
     int actions = 0;
-    for (QAction *action : bar->actions()) {
-        if (action->isSeparator() || action->text().isEmpty())
-            continue;
-        actions++;
-        QVERIFY2(!action->icon().isNull(),
-                 qPrintable(QStringLiteral("'%1' has no icon").arg(action->text())));
+    for (QToolBar *bar : window.findChildren<QToolBar *>()) {
+        for (QAction *action : bar->actions()) {
+            if (action->isSeparator())
+                continue;
+            actions++;
+            const QString name = QString(action->text()).remove(QLatin1Char('&')).remove(QStringLiteral("…"));
+            QVERIFY2(!action->icon().isNull() && !action->icon().pixmap(24, 24).isNull(), qPrintable(name));
+            QVERIFY2(!action->toolTip().isEmpty(), qPrintable(name));
+            QVERIFY2(menuActionLabelled(&window, name), qPrintable(name + QStringLiteral(" is in no menu")));
+        }
     }
-    QVERIFY2(actions >= 6, "the toolbar lost actions");
+    QVERIFY2(actions >= 15, "the toolbars lost actions");
+}
+
+void TestWorkspaceWalkthrough::the_status_bar_says_the_next_step_all_the_way()
+{
+    MainWindow window;
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto says = [&](const QString &text) {
+        // a message of the moment lies over it for a while
+        window.statusBar()->clearMessage();
+        return somethingOnScreenSays(window.statusBar(), text);
+    };
+    QVERIFY(says(QStringLiteral("import a reference image")));
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    QVERIFY(says(QStringLiteral("import the target images")));
+    window.addTargetImages({fixture(QStringLiteral("shift_target.tif"))});
+    QVERIFY(says(QStringLiteral("or run over the whole image")));
+    actionLabelled(&window, QStringLiteral("Run Correlation"))->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(window.measuredFrames() == 1, 60000);
+    QTRY_VERIFY(says(QStringLiteral("Click a point of the map")));
+}
+
+// Negative checks, 2026-12-31, each red: a scale over all frames that ignored the others, a set
+// range that was never let go or whose excess went untold, and a new map that was not drawn.
+void TestWorkspaceWalkthrough::the_colors_and_the_scale_of_a_map_can_be_chosen()
+{
+    MainWindow window;
+    window.resize(1400, 900);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *viewport = window.findChild<ImageViewport *>();
+    const QString examples = QStringLiteral(SURVIEW_EXAMPLES "/synthetic/");
+    window.openReferenceImage(examples + QStringLiteral("tension_00.tif"));
+    window.addTargetImages({examples + QStringLiteral("tension_01.tif"), examples + QStringLiteral("tension_04.tif")});
+    actionLabelled(&window, QStringLiteral("Run Correlation"))->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(window.measuredFrames() == 2, 100000);
+    QTRY_VERIFY(actionLabelled(&window, QStringLiteral("Run Correlation"))->isEnabled());
+    const auto menuOf = [&](const char *name) { return viewport->findChild<QToolButton *>(QLatin1String(name))->menu(); };
+    const auto choose = [&](const char *name, const QString &text) {
+        for (QAction *action : menuOf(name)->actions())
+            if (action->text().contains(text))
+                return action->trigger(), true;
+        return false;
+    };
+    const auto save = [&](const QString &name) {
+        const QString path = QDir::temp().filePath(name);
+        window.savePicture(path);
+        const QImage picture(path);
+        QFile::remove(path);
+        return picture;
+    };
+
+    // Another map, another picture; the usual one says it is the usual one.
+    const QImage usual = save(QStringLiteral("usual.png"));
+    QVERIFY(!usual.isNull());
+    QCOMPARE(save(QStringLiteral("again.png")), usual);
+    QVERIFY(choose("colorMap", QStringLiteral("viridis")));
+    QVERIFY(save(QStringLiteral("viridis.png")) != usual);
+    QVERIFY(choose("colorMap", QStringLiteral("the usual")));
+    QCOMPARE(save(QStringLiteral("back.png")), usual);
+
+    // Over all frames both are drawn on the scale of the one that moved most.
+    double low[2], high[2];
+    for (const char *step : {"First Frame", "Last Frame"}) {
+        const int i = step[0] == 'L';
+        if (QAction *go = actionLabelled(&window, QLatin1String(step)); go->isEnabled())
+            go->trigger();
+        QVERIFY(viewport->scaleRange(low[i], high[i]));
+    }
+    QVERIFY2(high[0] < high[1], "the example moves no further in its later frame");
+    QVERIFY(choose("scaleRange", QStringLiteral("Over All Frames")));
+    actionLabelled(&window, QStringLiteral("First Frame"))->trigger();
+    double from = 0, to = 0;
+    QVERIFY(viewport->scaleRange(from, to));
+    QCOMPARE(to, high[1]);
+    QCOMPARE(from, std::min(low[0], low[1]));
+
+    // A range that was set, and what lies beyond it is told.
+    QVERIFY(choose("scaleRange", QStringLiteral("Set the Range")));
+    QDialog *asked = nullptr;
+    QTRY_VERIFY((asked = window.findChild<QDialog *>(QString(), Qt::FindDirectChildrenOnly)) && asked->isVisible());
+    controlLabelled<QLineEdit>(asked, QStringLiteral("To"))->setText(QString::number(high[0] / 2));
+    byVisibleText<QPushButton>(asked, QStringLiteral("OK"))->click();
+    QVERIFY(viewport->scaleRange(from, to));
+    QVERIFY(std::abs(to - high[0] / 2) < 1e-6 * high[0]);
+    QVERIFY(somethingOnScreenSays(viewport, QStringLiteral("On this scale, yellow is above")));
+    QVERIFY(choose("scaleRange", QStringLiteral("Over This Frame")));
+    QVERIFY(viewport->scaleRange(from, to));
+    QCOMPARE(to, high[0]);
 }
 
 void TestWorkspaceWalkthrough::the_shipped_examples_can_be_opened_from_the_menu()

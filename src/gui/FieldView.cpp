@@ -1,6 +1,7 @@
 #include "gui/FieldView.h"
 
 #include "gui/FieldColours.h"
+#include "gui/Look.h"
 
 #include <vtkCallbackCommand.h>
 #include <vtkCamera.h>
@@ -16,7 +17,7 @@
 FieldView::FieldView(QWidget *parent)
     : QVTKOpenGLNativeWidget(parent)
 {
-    m_renderer->SetBackground(0.11, 0.11, 0.13);
+    groundOf(m_renderer);
 
     // The same frame as the workspace viewport, and for the same reasons: world
     // coordinates ARE image pixels with y down, which means viewing the image
@@ -42,12 +43,7 @@ FieldView::FieldView(QWidget *parent)
     // the bar, and at 0.83 the widest of them ran off the panel and lost its
     // last digit -- on the error scale, where the digits are the whole point.
     m_scalarBar->SetPosition(0.74, 0.06);
-    // ⚑ Unconstrained, or VTK scales the text to the bar and a bar this narrow
-    // gets a title too small to read, drawn over its own topmost label.
-    m_scalarBar->SetUnconstrainedFontSize(true);
-    m_scalarBar->GetLabelTextProperty()->SetFontSize(12);
-    m_scalarBar->GetTitleTextProperty()->SetFontSize(13);
-    m_scalarBar->SetVerticalTitleSeparation(6);
+    styleScale(m_scalarBar, 12);
 
     // The camera is watched rather than the interactor, so a view driven by the
     // mouse and a view moved by ResetCamera both report the same thing.
@@ -80,8 +76,8 @@ void FieldView::showImage(vtkImageData *image, double low, double high)
 
 void FieldView::showField(const QVector<float> &cells, int columns, int rows,
                           double originX, double originY, double step,
-                          const QString &scaleTitle, bool diverging, bool flag,
-                          double lowest, double highest, int significantDigits)
+                          const QString &scaleTitle, const ColorMap &map, bool zeroNeutral, bool flag,
+                          double lowest, double highest)
 {
     if (columns <= 0 || rows <= 0 || cells.size() != columns * rows)
         return;
@@ -104,7 +100,7 @@ void FieldView::showField(const QVector<float> &cells, int columns, int rows,
     auto *values = static_cast<float *>(field->GetScalarPointer());
     std::copy(cells.begin(), cells.end(), values);
 
-    buildFieldColourTable(m_colours, diverging, flag, lowest, highest);
+    buildFieldColourTable(m_colours, map, zeroNeutral, flag, lowest, highest);
 
     vtkNew<vtkImageMapToColors> colours;
     colours->SetInputData(field);
@@ -119,14 +115,7 @@ void FieldView::showField(const QVector<float> &cells, int columns, int rows,
 
     m_scalarBar->SetLookupTable(m_colours);
     m_scalarBar->SetTitle(qPrintable(scaleTitle));
-    if (flag) {
-        m_scalarBar->SetNumberOfLabels(2);
-        m_scalarBar->SetLabelFormat("%.0f");
-    } else {
-        m_scalarBar->SetNumberOfLabels(5);
-        const QByteArray format = "%." + QByteArray::number(significantDigits) + "g";
-        m_scalarBar->SetLabelFormat(format.constData());
-    }
+    labelScale(m_scalarBar, lowest, highest, flag);
 
     if (!m_hasField) {
         m_renderer->AddActor(m_fieldActor);

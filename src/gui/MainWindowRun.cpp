@@ -189,7 +189,7 @@ void MainWindow::discardStaleResult(const QString &why)
     log(!why.isEmpty() ? why
                        : tr("Previous displacement field discarded - it was measured over a "
                             "different region, and showing it beside this one would invite "
-                            "reading them as the same measurement."));
+                            "reading them as the same measurement."), Tone::Warning);
 }
 
 void MainWindow::runCorrelation()
@@ -232,7 +232,7 @@ void MainWindow::runCorrelation()
                       .arg(m_targetRecords.size()));
         for (auto it = plan.skipped.constBegin(); it != plan.skipped.constEnd(); ++it) {
             log(tr("  %1 cannot be measured: %2")
-                    .arg(m_targetRecords.at(it.key()).fileName, it.value()));
+                    .arg(m_targetRecords.at(it.key()).fileName, it.value()), Tone::Warning);
         }
         return;
     }
@@ -330,7 +330,7 @@ void MainWindow::runCorrelation()
     // frames has to say which three it left out and why.
     for (auto it = plan.skipped.constBegin(); it != plan.skipped.constEnd(); ++it) {
         log(tr("  Skipping %1: %2")
-                .arg(m_targetRecords.at(it.key()).fileName, it.value()));
+                .arg(m_targetRecords.at(it.key()).fileName, it.value()), Tone::Warning);
     }
 
     if (settings.strainEnabled) {
@@ -447,9 +447,6 @@ void MainWindow::runCorrelation()
     m_progress->setRange(0, 100);
     m_progress->setValue(0);
     m_progress->show();
-    m_stageLabel->setText(targetPaths.size() == 1
-                              ? tr("Correlating")
-                              : tr("Correlating %1 frames").arg(targetPaths.size()));
 
     m_workerThread->start();
     updateActionStates();
@@ -816,7 +813,7 @@ void MainWindow::updateRelief()
         return;
     }
     m_relief->showFrame(m_result, m_viewport->fieldChannel(),
-                        tr("Frame %1, %2").arg(m_displayedFrame + 1).arg(m_frames.at(m_displayedFrame).provenance.target.fileName));
+                        tr("Frame %1, %2").arg(m_displayedFrame + 1).arg(m_frames.at(m_displayedFrame).provenance.target.fileName), m_viewport->mapScale());
 }
 
 void MainWindow::updateSurface()
@@ -834,7 +831,7 @@ void MainWindow::updateSurface()
         if (m_displayedFrame < side.frames.size())
             shown.append({side.frames.at(m_displayedFrame).result, side.frames.at(m_displayedFrame).provenance.reference.filePath});
     m_surface->showFrame(shown, m_viewport->fieldChannel(),
-                         tr("Frame %1, %2").arg(m_displayedFrame + 1).arg(m_frames.at(m_displayedFrame).provenance.target.fileName));
+                         tr("Frame %1, %2").arg(m_displayedFrame + 1).arg(m_frames.at(m_displayedFrame).provenance.target.fileName), m_viewport->mapScale());
 }
 
 void MainWindow::compareWithKnownAnswer()
@@ -900,8 +897,6 @@ void MainWindow::onSequenceFinished(int framesMeasured, bool cancelled)
                 .arg(answer.frameFile));
     }
 
-    m_stageLabel->setText(framesMeasured > 0 ? tr("Field measured")
-                                             : tr("No result"));
     statusBar()->showMessage(
         framesMeasured > 0
             ? (planned == 1 ? tr("%1 points solved").arg(m_result.converged)
@@ -938,9 +933,8 @@ void MainWindow::tearDownWorker()
 
 void MainWindow::onCorrelationFailed(const QString &reason)
 {
-    log(tr("Correlation failed: %1").arg(reason));
+    log(tr("Correlation failed: %1").arg(reason), Tone::Problem);
     QMessageBox::warning(this, tr("Correlation failed"), reason);
-    m_stageLabel->setText(tr("Correlation failed"));
     // The last progress line describes work that has stopped.
     statusBar()->clearMessage();
     tearDownWorker();

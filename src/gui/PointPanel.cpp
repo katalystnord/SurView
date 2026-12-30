@@ -12,7 +12,7 @@ namespace
 // reporting. Colour is not the only carrier: a warning line keeps its full
 // sentence, so the caution survives being read in greyscale or by someone who
 // does not see the colour difference.
-constexpr const char *kNoteStyle = "color: #9aa0a8;";
+constexpr const char *kNoteStyle = "color: #6e7176;";
 constexpr const char *kWarningStyle = "color: #c06a2a; font-weight: bold;";
 
 QLabel *wrapped(const QString &text, const char *style)
@@ -136,7 +136,7 @@ void PointPanel::addRows(const QVector<ReadoutLine> &lines)
         label->setFont(labelFont);
         label->setStyleSheet(QString::fromLatin1(
             line.warning ? "color: #c06a2a; letter-spacing: 0.6px;"
-                         : "color: #8a9099; letter-spacing: 0.6px;"));
+                         : "color: #6e7176; letter-spacing: 0.6px;"));
         rowLayout->addWidget(label);
 
         auto *value = wrapped(line.value, line.warning ? kWarningStyle : nullptr);

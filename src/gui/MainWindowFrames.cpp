@@ -11,6 +11,7 @@
 #include "core/PointReadout.h"
 #include "core/Sequence.h"
 
+#include <QDockWidget>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -127,7 +128,7 @@ void MainWindow::applyFrameForceSettings(const FrameForceSettings &settings)
     if (!settings.recordPath.isEmpty()) {
         const QString problem = openTestRecord(settings.recordPath, m_testRecord);
         if (!problem.isEmpty())
-            log(tr("The frames' forces could not be read: %1").arg(problem));
+            log(tr("The frames' forces could not be read: %1").arg(problem), Tone::Problem);
     }
     updateFrameTimes();
 }
@@ -367,13 +368,14 @@ void MainWindow::onExtensometerPlaced(double ax, double ay, double bx, double by
 
     if (!gauge.isValid()) {
         log(tr("An extensometer needs two different points; that one had no "
-               "length and was discarded."));
+               "length and was discarded."), Tone::Warning);
         return;
     }
 
     m_gauges.append(gauge);
     m_viewport->showExtensometers(m_gauges);
     updatePlot();
+    m_plotDock->raise();
     updateActionStates();
 
     log(tr("Placed extensometer %1: (%2, %3) to (%4, %5), %6 px long in the "
@@ -403,7 +405,7 @@ void MainWindow::onProbePlaced(double ax, double ay, double bx, double by)
     probe.by = by;
     if (!probe.isValid()) {
         log(tr("A line probe needs two different points; that one had no length "
-               "and was discarded."));
+               "and was discarded."), Tone::Warning);
         return;
     }
 
@@ -411,6 +413,7 @@ void MainWindow::onProbePlaced(double ax, double ay, double bx, double by)
     m_plot->setProbe(m_probe);
     updateProfileContext();
     m_plot->showProfile();
+    m_plotDock->raise();
 
     const int step = m_hasResult ? m_result.step : m_gridStep->value();
     log(tr("Placed line probe %1: (%2, %3) to (%4, %5), %6 px long, read every "

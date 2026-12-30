@@ -700,7 +700,7 @@ void MarksWindow::showStrain()
     const bool less = m_lessMap->isChecked() && m_mapStrains.any();
     const QVector<QVector<MarkStrain>> strains = less ? strainDifferences(m_strains, m_mapStrains) : m_strains;
     const double most = std::max(1e-6, markStrainRange(strains, MarkStrainKind(kind)));
-    buildFieldColourTable(m_colors, true, false, -most, most);
+    buildFieldColourTable(m_colors, usualColorMap(true), true, false, -most, most);
     const auto colors = [table = m_colors](double value) {
         double c[3];
         table->GetColor(value, c);

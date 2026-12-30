@@ -8,6 +8,9 @@ Ordered within each section by what unblocks the most.
 
 ## Working today
 
+- **One look with GridForge and PatternFab (2026-12-31)**: the same five color maps, accent, icons and
+  layout; the scale over one frame, all frames or a set range; frame buttons and Save Picture.
+
 The whole 2D loop, end to end: import and record images with provenance, define
 a region by hand or by auto-detection, correlate a sequence with optional
 reference updating, repair the points the first solve could not measure, fit

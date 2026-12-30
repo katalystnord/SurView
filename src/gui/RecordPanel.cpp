@@ -131,15 +131,15 @@ void RecordPanel::addSection(QVBoxLayout *layout, const QString &title,
     headerFont.setPointSizeF(headerFont.pointSizeF() * 0.86);
     header->setFont(headerFont);
     header->setStyleSheet(
-        QStringLiteral("color: #1a6fb5; letter-spacing: 0.8px;"));
+        QStringLiteral("color: #55585e; letter-spacing: 0.8px;"));
     layout->addSpacing(layout->count() ? 14 : 0);
     layout->addWidget(header);
 
     auto *line = new QFrame;
     line->setFrameShape(QFrame::HLine);
     line->setFrameShadow(QFrame::Plain);
-    line->setFixedHeight(2);
-    line->setStyleSheet(QStringLiteral("background: #1a6fb5; border: none;"));
+    line->setFixedHeight(1);
+    line->setStyleSheet(QStringLiteral("background: #d4d4d6; border: none;"));
     layout->addWidget(line);
 
     *form = new QFormLayout;

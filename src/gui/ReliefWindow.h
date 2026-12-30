@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui/FieldColours.h"
 #include "core/Correlation.h"
 #include "core/Relief.h"
 
@@ -36,7 +37,7 @@ class ReliefWindow : public QWidget
 public:
     explicit ReliefWindow(QWidget *parent = nullptr);
 
-    void showFrame(const CorrelationResult &result, FieldChannel channel, const QString &name);
+    void showFrame(const CorrelationResult &result, FieldChannel channel, const QString &name, const MapScale &scale = {});
     void clear();
 
     const Relief &relief() const { return m_relief; }
@@ -49,6 +50,7 @@ private:
     void redraw();
 
     CorrelationResult m_result;
+    MapScale m_onScale;
     FieldChannel m_channel = FieldChannel::DisplacementMagnitude;
     Relief m_relief;
     bool m_looking = false;     // a view was chosen, and a new frame keeps it

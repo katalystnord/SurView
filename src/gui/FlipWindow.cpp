@@ -1,4 +1,5 @@
 #include "gui/FlipWindow.h"
+#include "gui/Look.h"
 
 #include "core/PhotoLook.h"
 #include "gui/NoteLabel.h"
@@ -60,7 +61,7 @@ void FlipPicture::paintEvent(QPaintEvent *)
 {
     QPainter paint(this);
     // Not black, so that where the target did not reach is not taken for shadow.
-    paint.fillRect(rect(), QColor(70, 78, 96));
+    paint.fillRect(rect(), graphite);
     if (m_picture.isNull())
         return;
     paint.setRenderHint(QPainter::SmoothPixmapTransform, scale() < 3.0);

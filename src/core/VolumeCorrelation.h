@@ -192,6 +192,7 @@ struct VolumeChannelInfo
     QString note;       // what it is, and what it is not
     bool diverging = false;
     bool flag = false;
+    bool measurement = true;    // what the specimen did, not how well it was measured
 };
 // The maps this result has; strain only where strain was asked for.
 QVector<VolumeChannelInfo> volumeChannels(const VolumeResult &result);

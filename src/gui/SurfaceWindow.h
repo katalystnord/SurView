@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui/FieldColours.h"
 #include "core/Correlation.h"
 #include "core/FieldLayout.h"
 #include "core/SurfaceShape.h"
@@ -43,7 +44,7 @@ public:
         CorrelationResult result;
         QString photograph;     // its reference photograph, laid over the surface
     };
-    void showFrame(const QVector<Side> &sides, FieldChannel channel, const QString &name);
+    void showFrame(const QVector<Side> &sides, FieldChannel channel, const QString &name, const MapScale &scale = {});
     void clear();
 
     int sides() const { return int(m_sides.size()); }
@@ -66,6 +67,7 @@ private:
 
     QVector<Side> m_sides;
     QMap<QString, Photograph> m_photographs;    // of the sides shown, read once
+    MapScale m_onScale;
     FieldChannel m_channel = FieldChannel::Movement;
     QVector<SurfaceShape> m_shapes;
     bool m_looking = false;     // a view was chosen, and a new frame keeps it

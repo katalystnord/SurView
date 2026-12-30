@@ -1,11 +1,15 @@
 #include "gui/FieldColours.h"
 
+#include "core/FieldLayout.h"
+
+#include <vtkColorTransferFunction.h>
+#include <vtkDoubleArray.h>
 #include <vtkLookupTable.h>
-#include <vtkMath.h>
+#include <vtkNew.h>
+#include <vtkScalarBarActor.h>
+#include <vtkTextProperty.h>
 
-#include <cmath>
-
-void buildFieldColourTable(vtkLookupTable *table, bool diverging, bool flag,
+void buildFieldColourTable(vtkLookupTable *table, const ColorMap &map, bool zeroNeutral, bool flag,
                            double lowest, double highest)
 {
     if (!table)
@@ -29,48 +33,61 @@ void buildFieldColourTable(vtkLookupTable *table, bool diverging, bool flag,
     }
 
     constexpr int kEntries = 256;
-
     table->SetNumberOfTableValues(kEntries);
     table->SetRange(lowest, highest);
     table->Build();   // sizes the table; the entries below replace it
+    table->SetUseAboveRangeColor(false);
+    table->SetUseBelowRangeColor(false);
 
+    vtkNew<vtkColorTransferFunction> colors;
+    fillColors(colors, map, lowest, highest, zeroNeutral);
     for (int i = 0; i < kEntries; i++) {
-        const double t = double(i) / double(kEntries - 1);
-        double r = 0.0;
-        double g = 0.0;
-        double b = 0.0;
-
-        if (diverging) {
-            // Blue for one sign, red for the other, pale in the middle. A
-            // sequential ramp cannot show a sign change: it puts compression
-            // and tension at two ends of one continuum and hides the zero
-            // crossing somewhere in the middle of the colours.
-            const double s = t * 2.0 - 1.0;          // -1 .. +1
-            const double m = std::abs(s);
-            const double lo = 1.0 - m;
-            if (s < 0.0) {
-                r = 0.19 + 0.72 * lo;
-                g = 0.34 + 0.57 * lo;
-                b = 0.75 + 0.16 * lo;
-            } else {
-                r = 0.79 + 0.12 * lo;
-                g = 0.22 + 0.69 * lo;
-                b = 0.18 + 0.73 * lo;
-            }
-        } else {
-            // The hue ramp the displacement field has always used: blue at the
-            // least, red at the most.
-            double hsv[3] = {0.667 * (1.0 - t), 1.0, 1.0};
-            double rgb[3];
-            vtkMath::HSVToRGB(hsv, rgb);
-            r = rgb[0];
-            g = rgb[1];
-            b = rgb[2];
-        }
-        table->SetTableValue(i, r, g, b, 1.0);
+        double c[3];
+        colors->GetColor(lowest + (highest - lowest) * i / (kEntries - 1), c);
+        table->SetTableValue(i, c[0], c[1], c[2], 1.0);
     }
 
     // Rejected, unreached, or unfitted: visibly not data, in every channel.
     table->SetNanColor(0.55, 0.55, 0.58, 0.45);
     table->Modified();
+}
+
+void markBeyondTheScale(vtkLookupTable *table, const ColorMap &map, double least, double most)
+{
+    const double *range = table->GetRange();
+    const double hair = 1e-6 * (range[1] - range[0]);
+    table->SetAboveRangeColor(map.above[0], map.above[1], map.above[2], 1.0);
+    table->SetBelowRangeColor(map.below[0], map.below[1], map.below[2], 1.0);
+    table->SetUseAboveRangeColor(most > range[1] + hair);
+    table->SetUseBelowRangeColor(least < range[0] - hair);
+}
+
+void styleScale(vtkScalarBarActor *scale, int letters)
+{
+    // Unconstrained, or VTK scales the letters to the bar and a narrow one's cannot be read.
+    scale->SetUnconstrainedFontSize(true);
+    scale->SetVerticalTitleSeparation(8);
+    for (vtkTextProperty *text : {scale->GetLabelTextProperty(), scale->GetTitleTextProperty()}) {
+        text->BoldOff();
+        text->ItalicOff();
+        text->ShadowOff();
+        text->SetColor(1.0, 1.0, 1.0);
+        text->SetFontSize(letters);
+    }
+}
+
+void labelScale(vtkScalarBarActor *scale, double lowest, double highest, bool flag)
+{
+    // A flag's two states and no others: a scale with 0.25 and 0.5 on it would offer readings
+    // the data can never give.
+    const QVector<double> shown = flag ? QVector<double>{lowest, highest} : fieldScaleValues(lowest, highest);
+    vtkNew<vtkDoubleArray> values;
+    for (double value : shown)
+        values->InsertNextValue(value);
+    scale->SetUseCustomLabels(true);
+    scale->SetCustomLabels(values);
+    scale->SetNumberOfLabels(int(shown.size()));
+    // Enough figures that the labels differ from one another (core/FieldLayout.h).
+    const QByteArray digits = QByteArray::number(fieldScaleSignificantDigits(lowest, highest));
+    scale->SetLabelFormat(flag ? "%.0f" : ("%." + digits + "g").constData());
 }

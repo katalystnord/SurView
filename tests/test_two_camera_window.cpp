@@ -50,6 +50,8 @@
 #include <QtTest>
 
 #include <QVTKOpenGLNativeWidget.h>
+#include <vtkRenderWindow.h>
+#include <vtkRendererCollection.h>
 #include <vtkCamera.h>
 #include <vtkRenderer.h>
 
@@ -495,6 +497,10 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         QCOMPARE(window.shape(1).quads.size(), 180);
 
+        // One color behind it, so that whatever else is at the edge is something drawn there.
+        window.findChild<QVTKOpenGLNativeWidget *>()->renderWindow()->GetRenderers()->GetFirstRenderer()
+            ->GradientBackgroundOff();
+        window.findChild<QVTKOpenGLNativeWidget *>()->renderWindow()->Render();
         const auto cutOff = [&] {
             const QImage picture = window.findChild<QVTKOpenGLNativeWidget *>()->grab().toImage();
             const QRgb ground = picture.pixel(0, 0);

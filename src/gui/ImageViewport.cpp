@@ -5,6 +5,7 @@
 #include "core/FieldLayout.h"
 #include "core/ImageDecode.h"
 #include "core/ViewFit.h"
+#include "gui/Look.h"
 
 #include <QFrame>
 #include <QLabel>
@@ -18,6 +19,7 @@
 #include <vtkImageData.h>
 #include <vtkImageProperty.h>
 #include <vtkProperty.h>
+#include <vtkUnsignedCharArray.h>
 
 #include <algorithm>
 #include <cmath>
@@ -25,7 +27,7 @@
 ImageViewport::ImageViewport(QWidget *parent)
     : QVTKOpenGLNativeWidget(parent)
 {
-    m_renderer->SetBackground(0.11, 0.11, 0.13);
+    groundOf(m_renderer);
 
     // The viewport's world coordinates ARE image coordinates: x to the right,
     // y DOWN, origin at the centre of the top-left pixel. That is the frame the
@@ -73,23 +75,20 @@ ImageViewport::ImageViewport(QWidget *parent)
         "<div align='center' style='color:#e6e9ee; font-size:17px; font-weight:600;'>"
         "Measure displacement and strain</div>"
         "<table cellspacing='0' cellpadding='4' style='margin-top:12px;'>"
-        "<tr><td style='color:#4aa3e0; font-weight:bold;'>1</td>"
-        "<td style='color:#9aa0a6; font-size:13px;'>Import the reference image, before loading</td></tr>"
-        "<tr><td style='color:#4aa3e0; font-weight:bold;'>2</td>"
-        "<td style='color:#9aa0a6; font-size:13px;'>Add the target images, one per load step</td></tr>"
-        "<tr><td style='color:#4aa3e0; font-weight:bold;'>3</td>"
-        "<td style='color:#9aa0a6; font-size:13px;'>Draw or auto-detect the region to measure</td></tr>"
-        "<tr><td style='color:#4aa3e0; font-weight:bold;'>4</td>"
-        "<td style='color:#9aa0a6; font-size:13px;'>Run the correlation</td></tr>"
+        "<tr><td style='color:#ff9a5c; font-weight:bold;'>1</td>"
+        "<td style='color:#d3d5d9; font-size:13px;'>Import the reference image, before loading</td></tr>"
+        "<tr><td style='color:#ff9a5c; font-weight:bold;'>2</td>"
+        "<td style='color:#d3d5d9; font-size:13px;'>Add the target images, one per load step</td></tr>"
+        "<tr><td style='color:#ff9a5c; font-weight:bold;'>3</td>"
+        "<td style='color:#d3d5d9; font-size:13px;'>Draw or auto-detect the region to measure</td></tr>"
+        "<tr><td style='color:#ff9a5c; font-weight:bold;'>4</td>"
+        "<td style='color:#d3d5d9; font-size:13px;'>Run the correlation</td></tr>"
         "</table>"));
     m_hint->setStyleSheet(QStringLiteral("background: transparent;"));
 
     m_hintAction = new QPushButton(tr("Import reference image…"), this);
     m_hintAction->setCursor(Qt::PointingHandCursor);
-    m_hintAction->setStyleSheet(QStringLiteral(
-        "QPushButton { background: #1a6fb5; color: white; border: none;"
-        " padding: 9px 20px; border-radius: 7px; font-weight: 600; }"
-        "QPushButton:hover { background: #2585d4; }"));
+    m_hintAction->setStyleSheet(primaryButtonStyle());
     connect(m_hintAction, &QPushButton::clicked, this,
             [this] { emit importReferenceRequested(); });
 
@@ -97,9 +96,9 @@ ImageViewport::ImageViewport(QWidget *parent)
     m_hintExample->setCursor(Qt::PointingHandCursor);
     m_hintExample->setFlat(true);
     m_hintExample->setStyleSheet(QStringLiteral(
-        "QPushButton { background: transparent; color: #7fb8e6; border: none;"
+        "QPushButton { background: transparent; color: #ffc3a0; border: none;"
         " padding: 4px 10px; font-weight: 600; }"
-        "QPushButton:hover { color: #a9d2f2; text-decoration: underline; }"));
+        "QPushButton:hover { color: #ffffff; text-decoration: underline; }"));
     connect(m_hintExample, &QPushButton::clicked, this,
             [this] { emit openExampleRequested(); });
 
@@ -147,8 +146,7 @@ void ImageViewport::buildFrameLegend()
     m_frameLegend = new QFrame(this);
     m_frameLegend->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_frameLegend->setStyleSheet(QStringLiteral(
-        "QFrame { background: rgba(24, 26, 32, 210); border: 1px solid #4a4f5a;"
-        " border-radius: 6px; }"
+        "QFrame { background: rgba(46, 48, 51, 150); border: none; border-radius: 4px; }"
         "QLabel { color: #e8eaed; background: transparent; border: none; }"));
 
     auto *column = new QVBoxLayout(m_frameLegend);
@@ -320,6 +318,19 @@ bool ImageViewport::loadImage(const QString &path)
         positionFrameLegend();
     }
     return true;
+}
+
+QImage ImageViewport::picture()
+{
+    m_renderWindow->Render();
+    const int *size = m_renderWindow->GetSize();
+    QImage image(size[0], size[1], QImage::Format_RGB888);
+    vtkNew<vtkUnsignedCharArray> pixels;
+    m_renderWindow->GetPixelData(0, 0, size[0] - 1, size[1] - 1, 0, pixels.Get(), 0);
+    // Its rows come from the bottom up.
+    for (int y = 0; y < size[1]; y++)
+        std::copy_n(pixels->GetPointer(vtkIdType(size[1] - 1 - y) * size[0] * 3), size[0] * 3, image.scanLine(y));
+    return image;
 }
 
 void ImageViewport::showMessage(const QString &text)

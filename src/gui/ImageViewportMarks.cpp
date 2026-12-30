@@ -1,5 +1,6 @@
 #include "ImageViewport.h"
 
+#include "gui/Look.h"
 #include "core/Correlation.h"
 #include "core/FieldLayout.h"
 #include "core/ViewFit.h"
@@ -29,7 +30,8 @@
 void ImageViewport::buildGaugeBar()
 {
     m_gaugeBar = new QFrame(this);
-    m_gaugeBar->setStyleSheet(m_roiBar->styleSheet());
+    m_gaugeBar->setObjectName(QStringLiteral("bar"));
+    m_gaugeBar->setStyleSheet(barStyle());
 
     // ⚑ The text above, the buttons on a row of their own below it, as the
     // region bar has them. Side by side, a viewport a few hundred pixels wide
@@ -71,14 +73,12 @@ void ImageViewport::positionGaugeBar()
     if (!m_gaugeBar || m_gaugeBar->isHidden())
         return;
 
-    constexpr int kMargin = 10;
-    const int barWidth = std::max(200, width() - 2 * kMargin);
+    const int barWidth = std::max(200, width());
     int barHeight = m_gaugeBar->heightForWidth(barWidth);
     if (barHeight <= 0)
         barHeight = m_gaugeBar->sizeHint().height();
 
-    m_gaugeBar->setGeometry(kMargin, height() - barHeight - kMargin,
-                            barWidth, barHeight);
+    m_gaugeBar->setGeometry(0, height() - barHeight, barWidth, barHeight);
 }
 
 void ImageViewport::updateGaugeBar()

@@ -110,13 +110,12 @@ ReliefWindow::ReliefWindow(QWidget *parent)
     m_scale->SetWidth(0.08);
     m_scale->SetHeight(0.5);
     m_scale->SetPosition(0.88, 0.06);
-    m_scale->SetUnconstrainedFontSize(true);
+    styleScale(m_scale, 13);
     for (vtkTextProperty *text : {m_scale->GetLabelTextProperty(), m_scale->GetTitleTextProperty(), m_words->GetTextProperty()}) {
         text->SetColor(kInk[0], kInk[1], kInk[2]);
         text->SetFontSize(13);
         text->ShadowOff();
     }
-    m_scale->SetVerticalTitleSeparation(8);
     m_words->GetPositionCoordinate()->SetCoordinateSystemToNormalizedViewport();
     m_words->SetPosition(0.015, 0.95);
 
@@ -137,15 +136,16 @@ ReliefWindow::ReliefWindow(QWidget *parent)
 
 double ReliefWindow::tallness() const { return m_tallness->value(); }
 
-void ReliefWindow::showFrame(const CorrelationResult &result, FieldChannel channel, const QString &name)
+void ReliefWindow::showFrame(const CorrelationResult &result, FieldChannel channel, const QString &name, const MapScale &scale)
 {
-    if (!m_relief.isEmpty() && m_channel == channel && m_heading->text() == name
+    if (!m_relief.isEmpty() && m_channel == channel && m_onScale == scale && m_heading->text() == name
         && m_result.points.constData() == result.points.constData())
         return;
     if (channel != m_channel)
         m_fitted = false;
     m_result = result;
     m_channel = channel;
+    m_onScale = scale;
     m_heading->setText(name);
     m_relief = strainRelief(m_result, m_channel);
     if (!m_fitted) {
@@ -203,11 +203,17 @@ void ReliefWindow::redraw()
 
     double lowest = 0.0, highest = 0.0;
     fieldColourRange(m_result, m_channel, lowest, highest);
+    if (m_onScale.given) {
+        lowest = m_onScale.lowest;
+        highest = m_onScale.highest;
+    }
     if (highest <= lowest) {
         lowest -= 1e-6;
         highest += 1e-6;
     }
-    buildFieldColourTable(m_colors, fieldChannelIsCentredOnZero(m_channel), false, lowest, highest);
+    const ColorMap &map = colorMapOf(fieldChannelName(m_channel), fieldChannelIsMeasurement(m_channel));
+    buildFieldColourTable(m_colors, map, fieldChannelIsCentredOnZero(m_channel), false, lowest, highest);
+    markBeyondTheScale(m_colors, map, least, most);
     vtkNew<vtkPolyDataMapper> lines;
     lines->SetInputData(cells);
     lines->SetLookupTable(m_colors);
@@ -279,8 +285,7 @@ void ReliefWindow::redraw()
 
     const QByteArray name = fieldChannelName(m_channel).toUtf8();
     m_scale->SetTitle(name.constData());
-    m_scale->SetNumberOfLabels(5);
-    m_scale->SetLabelFormat(("%." + QByteArray::number(fieldScaleSignificantDigits(lowest, highest)) + "g").constData());
+    labelScale(m_scale, lowest, highest, false);
     m_words->SetInput(tr("A graph of strain, not a shape: %1").arg(reliefScale(m_tallness->value())).toUtf8().constData());
 
     m_renderer->AddActor(m_between);
