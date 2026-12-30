@@ -61,6 +61,7 @@ add_library(surview_core STATIC
     core/Marks.cpp
     core/StereoMarks.cpp
     core/MarkAgainstMap.cpp
+    core/VolumeCracks.cpp
     core/MarkStrain.cpp
     core/Marks.h
     core/Landmark.h

@@ -227,7 +227,7 @@ the report remarks on. Banked errors add over re-anchors.
 
 ### Cracks found by themselves (2026-12-28)
 
-`core/CrackSearch.h`, after every run with one camera, on frames measured against the original reference, and with two. Said
+`core/CrackSearch.h`, after every run on photographs, on frames measured against the original reference. Said
 and drawn, never acted on: *Cut Along the Cracks Found* is the user's to choose.
 
 - ⚑ **The points say where to look, the photographs decide.** From the points alone a crack is as wide as a subset,
@@ -236,6 +236,10 @@ and drawn, never acted on: *Cut Along the Cracks Found* is the user's to choose.
 - ⚑ **A place needs pattern along the line, onward and back**, or the line runs off along bare ground.
 - ⚑ Two lines whose ends face each other are one: a cut with a gap divides nothing.
 - It cannot tell a crack from the edge between two things, and says both.
+- **With one carried camera** (2026-12-30) the later photograph from nearest the reference's place is asked. ⚑ A line counts only
+  where the movement in mm steps too: an edge steps in the picture merely by being seen from elsewhere.
+- **Inside scans** (`core/VolumeCracks.h`): ⚑ a jump must be more than bending strain would explain, and the narrow step must
+  fit nearly as well as the scans do clear of it. Told and mapped; a scan cannot be cut.
 
 ### Forgiving DIC: a second pass at the points that failed (2026-09-02)
 

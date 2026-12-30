@@ -247,7 +247,7 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
             result.inBlocks = found.inBlocks;
             result.card = found.card;
             result.cardTrouble = found.cardTrouble;
-            finishVolume(result, reference, found, steps, noise, material, stop);
+            finishVolume(result, reference, target, found, steps, noise, material, stop);
 
             Known now{scan, found.pois, std::vector<char>(points, 0), steps, noise, found.errors};
             for (size_t i = 0; i < points; i++)
@@ -339,7 +339,7 @@ QVector<Series> volumeCurves(const QVector<VolumeResult> &results, std::array<in
 
     QVector<Series> averages, points;
     for (const VolumeChannelInfo &info : volumeChannels(one)) {
-        if (info.flag || info.channel == VolumeChannel::Steps)
+        if (info.flag || info.channel == VolumeChannel::Steps || info.channel == VolumeChannel::CrackJump)
             continue;
         const auto value = [&](const VolumePoint &p) { return volumeValue(p, info.channel, {}, one.reference.voxelShape); };
         const std::vector<char> common = inEveryScan(results, which, [&](const VolumePoint &p) { return std::isfinite(value(p)); });

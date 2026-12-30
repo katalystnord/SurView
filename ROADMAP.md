@@ -170,7 +170,12 @@ Asked before the card was put into SurView, and it changed the order of work. Wh
    with one camera and with two: cracks 0.2 to 3 px open, a tip to within 6 px of its end, none in steep strain. On the 37
    shipped pairs it marks only real edges: a specimen's own, and where it meets its grip, where strips
    5 px high show the movement jump 0.57 px within 3. None reported in the two simulated creep tests either, whatever was worn, stained, knocked
-   or refocused. Open: one camera carried around, scans.
+   or refocused.
+   **With one camera carried around and inside scans since 2026-12-30.** Carried: 0.08 mm (0.45 px) found where one later photograph was
+   taken from near the reference's place, 0.25 mm from 13 degrees off; a line counts only if the movement in mm steps across it as well.
+   Scans (`core/VolumeCracks.h`): 15 of 15 simulated cracks 0.25 to 2 voxels open, none in 24 without one, with strain up to 0.25, and
+   none in three published pairs; up to a quarter of a run's time. Open: a scan's cubes still reach across a crack; only
+   photographs can be cut along one.
 2. **Stationary ground inside a CT scan: done, 2026-12-28.**
 3. **A pair of cameras that was knocked: done, 2026-12-28**, by ground that stood still. Both moved about
    3 mm and a degree: 0.005 mm off along the specimen, 0.014 out of it; untouched 0.003 and 0.007. Over six ways of

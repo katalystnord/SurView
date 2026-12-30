@@ -1022,8 +1022,8 @@ part2_body = """
       were used, and 0.0005 px when one was.
     </li>
     <li>
-      <strong>SurView looks for cracks itself</strong>, after each run with one
-      camera or two. An orange line shows where the movement jumps, and the log says by how
+      <strong>SurView looks for cracks itself</strong>, after each run on
+      photographs. An orange line shows where the movement jumps, and the log says by how
       much. It can also be the edge between two things, such as a specimen and its
       grip. If it is a crack, choose <strong>Cut Along the Cracks Found</strong> in the
       Analysis menu and run again: nothing is cut until you do. The line is good to
@@ -3089,6 +3089,10 @@ part5_body = """
     report says how many. In a simulated specimen whose pores grew, points were 0.13
     voxels wrong with them and 0.003 without. Untick <strong>Leave out material that
     changed</strong> to keep it in.</li>
+    <li>It looks for <strong>cracks</strong>: surfaces that the movement jumps across. If there are any, the report says
+    how far they opened and where, and the map <strong>Jump across a crack</strong> shows them. It can also be the
+    boundary between two things. In simulated scans, cracks open by a quarter of a voxel and more were found, and
+    strain that only rises steeply was not taken for one. Points whose cube reaches a crack are off.</li>
     <li>If most of the specimen is still not found, it may be turned further than that.
     A few cubes are then looked for turned every way, up to 35 degrees, and the rest
     is followed from there. A cube found like this is believed only if the points
@@ -3358,6 +3362,8 @@ part5_body = """
     some higher and some lower, with the board and the pattern both in every
     picture. Three is the least. The places need not be the same next
     time.</li>
+    <li>Take one of them from close to where the reference photograph was taken. Cracks are looked
+    for in that one, and small ones show only there.</li>
     <li>End with the first place once more. It shows best whether the specimen
     moved while you walked around it.</li>
     <li>Put the photographs of each time in a folder of its own. Such a

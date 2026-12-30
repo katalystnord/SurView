@@ -4,6 +4,7 @@
 #include "core/StrainError.h"
 #include "core/TurnSearch.h"
 #include "core/VolumeBlocks.h"
+#include "core/VolumeCracks.h"
 #include "core/VolumePair.h"
 
 #include <QElapsedTimer>
@@ -227,7 +228,7 @@ static void stateStrainErrors(VolumeResult &result)
     result.leastFlatteningSeen = leastSeen(bends);
 }
 
-void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResult &found, const std::vector<int> &steps,
+void finishVolume(VolumeResult &result, const Volume &reference, const Volume &target, VolumePairResult &found, const std::vector<int> &steps,
                   const std::vector<float> &noise, const MaterialMask &material, const std::atomic<bool> *stop)
 {
     const VolumeSettings &settings = result.settings;
@@ -241,6 +242,15 @@ void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResul
     result.changedTooMuch = found.tooMuch;
 
     const auto kept = [&](size_t i) { return !found.contradicted[i] && measured(pois[i], settings.leastCorrelation); };
+    // ⚑ Before the scanner's own change is taken out: the later scan is laid back as it is.
+    std::vector<float> jump(pois.size(), 0.f);
+    if (!stopped()) {
+        std::vector<char> good(pois.size());
+        for (size_t i = 0; i < pois.size(); i++)
+            good[i] = kept(i);
+        result.cracks = findVolumeCracks(reference, target, pois, good, result.grid, radius, material, threads, stop, jump);
+        result.cracksLookedFor = !stopped();
+    }
     if (result.drift.isValid()) {
         for (size_t i = 0; i < pois.size(); i++)
             if (kept(i))
@@ -328,6 +338,7 @@ void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResul
                                                               found.kept ? found.kept.get() : material.valid.get()))
                                     : noise[size_t(i)];
         point.error = found.errors[size_t(i)];
+        point.crackJump = jump[size_t(i)];
         point.without = found.without[size_t(i)];
         point.strainFitted = poi.strain_reach > 0.f;
         if (point.strainFitted) {
@@ -397,7 +408,7 @@ VolumeResult measureVolume(const Volume &reference, const Volume &target, const 
         result.cardTrouble = found.cardTrouble;
         if (progress && settings.strain && !(stop && stop->load()))
             progress(0, 0, QObject::tr("fitting strain"));
-        finishVolume(result, reference, found, {}, {}, material, stop);
+        finishVolume(result, reference, target, found, {}, {}, material, stop);
     } catch (const std::bad_alloc &) {
         result.failure = QObject::tr("There is not enough memory for volumes of this size.");
         return result;
@@ -485,6 +496,8 @@ QString volumeReport(const VolumeResult &result)
     }
     if (result.drift.isValid())
         said << result.drift.describe();
+    if (!result.cracks.isEmpty())
+        said << volumeCrackReport(result);
     if (result.solved == 0) {
         said << QObject::tr("No part of the first volume was found again in the second. Check that both show the "
                             "same specimen the same way round, turned by no more than %1 degrees, and that a subset holds "
@@ -584,6 +597,11 @@ QVector<VolumeChannelInfo> volumeChannels(const VolumeResult &result)
                                 "strain changes within the radius. Zero where nothing stands out of the noise. A smaller strain "
                                 "radius loses less.")});
     }
+    if (!result.cracks.isEmpty()) {
+        all.append({VolumeChannel::CrackJump, QObject::tr("Jump across a crack"), voxels,
+                    QObject::tr("How far one side moved from the other, at the points that lie at a crack or at the boundary between two "
+                                "things. 0 everywhere else.")});
+    }
     all.append({VolumeChannel::Recovered, QObject::tr("Measured on a second try"), QString(),
                 QObject::tr("1 where the first try failed and a start from the neighbors succeeded."), false, true});
     if (result.inSeries) {
@@ -612,6 +630,7 @@ double volumeValue(const VolumePoint &p, VolumeChannel channel, const std::array
     case VolumeChannel::StrainError: return p.strainFitted && p.strainError >= 0 ? double(p.strainError) : none;
     case VolumeChannel::StrainFlattened: return p.strainFitted && p.strainFlattened >= 0 ? double(p.strainFlattened) : none;
     case VolumeChannel::Steps: return p.steps;
+    case VolumeChannel::CrackJump: return p.crackJump;
     case VolumeChannel::Recovered: return p.recovered ? 1.0 : 0.0;
     default: break;
     }

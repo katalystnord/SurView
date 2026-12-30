@@ -89,6 +89,7 @@ struct VolumePoint
     std::array<float, 6> strain{};  // xx yy zz xy yz zx, shear as tensor components
     float strainFlattened = -1; // what the fit lost of it (strainBend()); 0 for none told from noise, -1 where it cannot be
     float strainError = -1;     // of the least known of them (core/StrainError.h); -1 where there is none
+    float crackJump = 0;        // voxels, how far the movement jumps where the point lies at a crack; 0 elsewhere
 };
 
 // Where a run can place points, or why it can place none.
@@ -108,6 +109,14 @@ VolumeGrid volumeGrid(int x, int y, int z, const VolumeSettings &settings);
 // Why this box cannot serve as still ground, or empty. ⚑ Every cube must lie wholly on it, or
 // what moved beside it would pull at what stood still.
 QString groundRefusal(const VolumeBox &box, const VolumeRecord &size, const VolumeSettings &settings);
+
+// A surface the movement jumps across (core/VolumeCracks.h).
+struct VolumeCrack
+{
+    int points = 0;             // of the grid, along it
+    std::array<float, 3> from{}, to{};      // voxels, the box it lies in
+    float largestJump = 0;      // voxels
+};
 
 struct VolumeResult
 {
@@ -134,6 +143,9 @@ struct VolumeResult
     // correlates there. A point more than half a subset radius from where most of
     // the points right around it went is tried again, and set aside if it stays.
     int contradicted = 0;
+    // Surfaces the movement jumps across.
+    bool cracksLookedFor = false;
+    QVector<VolumeCrack> cracks;
     // Found, and left out for matching worse than settings.leastCorrelation.
     int tooPoor = 0;
     // With less of the specimen in their cubes than the solver goes by.
@@ -171,7 +183,7 @@ double volumeNoise(const Volume &reference, int x, int y, int z, int radius, dou
 // The run in a few sentences.
 QString volumeReport(const VolumeResult &result);
 
-enum class VolumeChannel { Movement, U, V, W, Exx, Eyy, Ezz, Exy, Eyz, Ezx, Correlation, Noise, Error, StrainError, Recovered, Steps, StrainFlattened };
+enum class VolumeChannel { Movement, U, V, W, Exx, Eyy, Ezz, Exy, Eyz, Ezx, Correlation, Noise, Error, StrainError, Recovered, Steps, StrainFlattened, CrackJump };
 struct VolumeChannelInfo
 {
     VolumeChannel channel;

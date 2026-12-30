@@ -1,6 +1,7 @@
 #include "core/VolumeExport.h"
 
 #include "core/FieldExport.h"
+#include "core/VolumeCracks.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -19,6 +20,8 @@
 #include <vtkUnsignedCharArray.h>
 #include <vtkUnstructuredGrid.h>
 #include <vtkXMLUnstructuredGridWriter.h>
+
+#include <limits>
 
 namespace {
 
@@ -114,6 +117,15 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
             without->InsertNextValue(p.without);
         grid->GetPointData()->AddArray(without);
         number<vtkDoubleArray>(grid, "changed_material", {result.changedShare});
+    }
+    if (result.cracksLookedFor) {
+        vtkNew<vtkFloatArray> jump;
+        jump->SetName("crack_jump");
+        for (const VolumePoint &p : result.points)
+            jump->InsertNextValue(p.solved ? p.crackJump : std::numeric_limits<float>::quiet_NaN());
+        grid->GetPointData()->AddArray(jump);
+        state(grid, "cracks", result.cracks.isEmpty() ? QObject::tr("none found") : volumeCrackReport(result));
+        number<vtkIntArray>(grid, "crack_count", {int(result.cracks.size())});
     }
     if (result.inSeries) {
         vtkNew<vtkIntArray> steps;

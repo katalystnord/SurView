@@ -7,6 +7,7 @@
 
 #include <Eigen/Core>
 
+#include <array>
 #include <functional>
 #include <vector>
 
@@ -21,7 +22,7 @@ struct RegionShape;
 struct RegionOfInterest;
 
 // Lines the movement jumps across: a crack that opened, or the edge between two things that
-// moved apart. Looked for after every run with one camera, and said; nothing is measured differently for it.
+// moved apart. Looked for after every run on photographs, and said; nothing is measured differently for it.
 //
 // ⚑ The measured points alone cannot tell a crack from strain that rises steeply: a subset over a
 // crack answers somewhere in between, and the crack comes out as wide as the subset. So the points
@@ -32,7 +33,7 @@ struct CrackPlace
 {
     QPointF at;             // reference px
     double angle = 0;       // of the line there, radians, x toward y
-    double jump = 0;        // how far one side moved from the other, px
+    double jump = 0;        // how far one side moved from the other, px; mm after thoseThatMoved()
 };
 
 struct CrackLine
@@ -52,6 +53,12 @@ struct PointLattice
 QVector<CrackLine> findCracks(const Eigen::MatrixXf &reference, opencorr::QuinticBspline &target,
                               const std::vector<opencorr::POI2D> &points, const std::vector<int> &gridIndex,
                               const PointLattice &lattice, int radius, const RegionOfInterest &region, int threads);
+
+// Of lines found between photographs taken from different places, those the movement itself steps across, with that step
+// for their jump. ⚑ An edge with something farther away behind it steps too when seen from elsewhere, and nothing moved.
+// `movements`: of each point, along three axes, not-a-number where there is none.
+QVector<CrackLine> thoseThatMoved(QVector<CrackLine> lines, const std::vector<std::array<float, 3>> &movements,
+                                  const std::vector<int> &gridIndex, const PointLattice &lattice, int radius);
 
 // The line as a thin cut, carried on to the region's edge where it ends just short of it.
 RegionShape cutAlong(const CrackLine &line, const std::function<bool(int, int)> &inside);

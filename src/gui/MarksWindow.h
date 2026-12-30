@@ -21,6 +21,7 @@ class MarkView;
 class vtkLookupTable;
 class QCheckBox;
 class NoteLabel;
+class QScrollArea;
 class QComboBox;
 class QLabel;
 class QListWidget;
@@ -101,6 +102,8 @@ private:
     void dropResult();
     void showStrain();
     void holdAgainstMaps();
+    void bringReport();
+    void scrollToReport();
     void write(const QString &path, const QString &text, const QString &what);
     void fill();            // table, lengths and buttons from what is held
     void showPhotograph();
@@ -134,6 +137,8 @@ private:
     QTableWidget *m_table = nullptr;
     QListWidget *m_lengths = nullptr;
     QPushButton *m_follow = nullptr, *m_stopButton = nullptr, *m_save = nullptr;
+    QScrollArea *m_column = nullptr;
+    bool m_bringing = false;
     NoteLabel *m_note = nullptr, *m_report = nullptr, *m_stillNote = nullptr;
     QLabel *m_stage = nullptr;
     QProgressBar *m_progress = nullptr;

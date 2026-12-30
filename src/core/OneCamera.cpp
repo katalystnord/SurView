@@ -71,6 +71,7 @@ struct Side : PatternSearch
     std::vector<float> sigma;           // of a point
     std::vector<Known> depth;           // how deep the reference photograph has it, 1/z
     QMap<int, QString> lost;            // a later state, and why it could not be measured
+    QMap<int, QVector<CrackLine>> stepsIn;      // of a later state, in the one photograph asked
     std::vector<std::vector<QVector<Sight>>> located;   // of a state, of a point: what places it
 
     explicit Side(Common &c) : all(c), result(c.result) {}
@@ -224,6 +225,10 @@ struct Side : PatternSearch
                 moved[size_t(i)] = {*x, *y, *z};
         }
 
+        // Cracks are looked for in the photograph taken from nearest to where the reference was.
+        const int nearestView = *std::max_element(views.begin(), views.end(), [&](int a, int b) {
+            return all.looked(a).dot(all.looked(referenceView)) < all.looked(b).dot(all.looked(referenceView));
+        });
         for (int k = 0; k < views.size(); k++) {
             const int view = views.at(k);
             Seen &here = seen[size_t(view)];
@@ -278,6 +283,8 @@ struct Side : PatternSearch
                     sigma[i] = judgedHere[i].result.sigma;
             }
             here.pulls = pullsIn(*photo, here.points);
+            if (state > 0 && view == nearestView && settings.lattice.columns > 0)
+                stepsIn[state] = cracksIn(*photo, here.points);
             step(0.4 + 0.6 * double(k + 1) / double(views.size()));
         }
 
@@ -592,6 +599,18 @@ struct Side : PatternSearch
                 from.append(out.axes.place(out.reference.at(i).place));
                 least.push_back(std::min(out.reference.at(i).zncc, point.leftZncc));
             }
+            if (settings.lattice.columns > 0) {
+                std::vector<std::array<float, 3>> moved;
+                std::vector<int> index;
+                const PointLattice &of = settings.lattice;
+                for (int i = 0; i < int(points.size()); i++) {
+                    const SpacePoint &by = frame.points.at(i).movement;
+                    moved.push_back({float(by.x), float(by.y), float(by.z)});
+                    index.push_back(qRound((points.at(i).y() - of.originY) / of.step) * of.columns + qRound((points.at(i).x() - of.originX) / of.step));
+                }
+                frame.cracksLookedFor = true;
+                frame.cracks = thoseThatMoved(stepsIn.value(state), moved, index, of, settings.subsetRadius);
+            }
             if (frame.measured == 0)
                 frame.problem = QObject::tr("Nothing of the reference could be found in these photographs.");
             else if (settings.strain)
@@ -631,6 +650,7 @@ struct Measurer : Common
             sides.back()->settings = job.settings;
             sides.back()->settings.cuts = one.cuts;
             sides.back()->settings.region = one.region;
+            sides.back()->settings.lattice = one.lattice;
             sides.back()->threads = threads;
         }
     }

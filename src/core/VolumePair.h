@@ -87,6 +87,6 @@ ScannerDrift measureGround(const Volume &reference, const Volume &target, const 
 // What a run states, from what was found for each point of the grid: strain is fitted
 // here, on the movements given, at the places they are given for. `steps` and `noise`
 // may be empty: then every point was measured directly, and the noise is worked out.
-void finishVolume(VolumeResult &result, const Volume &reference, VolumePairResult &found,
+void finishVolume(VolumeResult &result, const Volume &reference, const Volume &target, VolumePairResult &found,
                   const std::vector<int> &steps, const std::vector<float> &noise, const MaterialMask &material,
                   const std::atomic<bool> *stop);

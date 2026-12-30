@@ -34,16 +34,23 @@ constexpr int kLeastPlaces = 3;
 
 using Plane = Eigen::Matrix<double, 3, 2>;      // 1, x, y by u, v
 
-struct Search
+// What was measured at the points on either side of a line.
+struct Beside
 {
-    const Eigen::MatrixXf &reference;
-    QuinticBspline &target;
     const PointLattice &lattice;
-    const std::function<bool(int, int)> &inside;
-    int threads;
     double gap, reach, along;
-    int half;
+    double floor;       // the least error ever stated
     std::vector<const POI2D *> at;
+
+    // ⚑ A subset over the crack answers in between, so the planes begin where none reaches it.
+    Beside(const PointLattice &of, int radius, double least, const std::vector<POI2D> &points, const std::vector<int> &gridIndex)
+        : lattice(of), gap(radius), reach(std::max(1.75 * radius, 3.5 * of.step)), along(std::max(1.25 * radius, 2.5 * of.step)), floor(least),
+          at(size_t(of.columns) * size_t(of.rows), nullptr)
+    {
+        for (size_t i = 0; i < points.size(); i++)
+            if (gridIndex[i] >= 0 && gridIndex[i] < int(at.size()) && points[i].result.zncc > 0.f)
+                at[size_t(gridIndex[i])] = &points[i];
+    }
 
     // The planes on either side of a line through (x, y), and how uncertain their difference there is.
     struct Sides { Plane plus, minus; double jump = 0, error = 0; };
@@ -88,8 +95,16 @@ struct Search
             variance += 4.0 * left / (2.0 * (many[k] - 3)) * lu.inverse()(0, 0);
         }
         const double jump = (plane[0].row(0) - plane[1].row(0)).norm();
-        return Sides{plane[0], plane[1], jump, std::max(std::sqrt(variance), 0.003)};
+        return Sides{plane[0], plane[1], jump, std::max(std::sqrt(variance), floor)};
     }
+};
+
+struct Search : Beside
+{
+    const Eigen::MatrixXf &reference;
+    QuinticBspline &target;
+    const std::function<bool(int, int)> &inside;
+    int threads, half;
 
     struct Pixels { std::vector<double> dx, dy, was; };
     Pixels window(double x, double y) const
@@ -277,12 +292,7 @@ QVector<CrackLine> findCracks(const Eigen::MatrixXf &reference, QuinticBspline &
     const int nodes = lattice.columns * lattice.rows;
     if (nodes <= 0 || points.size() != gridIndex.size())
         return found;
-    // ⚑ A subset over the crack answers in between, so the planes begin where none reaches it.
-    Search search{reference, target, lattice, inside, std::max(1, threads), double(radius), std::max(1.75 * radius, 3.5 * lattice.step),
-                  std::max(1.25 * radius, 2.5 * lattice.step), std::max(20, radius + 4), std::vector<const POI2D *>(size_t(nodes), nullptr)};
-    for (size_t i = 0; i < points.size(); i++)
-        if (gridIndex[i] >= 0 && gridIndex[i] < nodes && points[i].result.zncc > 0.f)
-            search.at[size_t(gridIndex[i])] = &points[i];
+    const Search search{Beside(lattice, radius, 0.003, points, gridIndex), reference, target, inside, std::max(1, threads), std::max(20, radius + 4)};
 
     // --- where planes on either side disagree ---
     struct Hint { double jump = 0, angle = 0; };
@@ -378,6 +388,37 @@ QVector<CrackLine> findCracks(const Eigen::MatrixXf &reference, QuinticBspline &
     return found;
 }
 
+QVector<CrackLine> thoseThatMoved(QVector<CrackLine> lines, const std::vector<std::array<float, 3>> &movements,
+                                  const std::vector<int> &gridIndex, const PointLattice &lattice, int radius)
+{
+    // Two of the three at a time, as the points have two.
+    std::array<std::vector<POI2D>, 2> as;
+    for (size_t i = 0; i < movements.size(); i++) {
+        const int column = gridIndex[i] % lattice.columns, row = gridIndex[i] / lattice.columns;
+        for (size_t k = 0; k < 2; k++) {
+            POI2D poi(float(lattice.originX + column * lattice.step), float(lattice.originY + row * lattice.step));
+            poi.deformation.u = k == 0 ? movements[i][0] : movements[i][2];
+            poi.deformation.v = k == 0 ? movements[i][1] : 0.f;
+            poi.result.zncc = movements[i][2] == movements[i][2] ? 1.f : -1.f;
+            as[k].push_back(poi);
+        }
+    }
+    const Beside alongIt(lattice, radius, 1e-6, as[0], gridIndex), outOfIt(lattice, radius, 1e-6, as[1], gridIndex);
+    QVector<CrackLine> kept;
+    for (CrackLine &line : lines) {
+        int told = 0, stepped = 0;
+        for (CrackPlace &place : line.places) {
+            const auto a = alongIt.sides(place.at.x(), place.at.y(), place.angle), b = outOfIt.sides(place.at.x(), place.at.y(), place.angle);
+            place.jump = a && b ? std::hypot(a->jump, b->jump) : 0;
+            told += a && b;
+            stepped += a && b && (a->jump > kErrors * a->error || b->jump > kErrors * b->error);
+        }
+        if (2 * stepped > told)
+            kept << line;
+    }
+    return kept;
+}
+
 RegionShape cutAlong(const CrackLine &line, const std::function<bool(int, int)> &inside)
 {
     RegionShape cut;
@@ -429,12 +470,15 @@ QStringList crackReport(const CorrelationResult &result)
         return lines;
     for (const CrackLine &line : result.cracks) {
         const QPointF a = line.places.first().at, b = line.places.last().at;
-        lines << (result.twoCameras.used
+        lines << (result.twoCameras.carried
+                      ? QObject::tr("The movement jumps by up to %1 mm across a line from (%2, %3) to (%4, %5): a crack, or the edge between "
+                                    "two things.")
+                  : result.twoCameras.used
                       ? QObject::tr("In the left photograph the movement jumps by up to %1 px across a line from (%2, %3) to (%4, %5): a "
                                     "crack, or the edge between two things.")
                       : QObject::tr("The movement jumps by up to %1 px across a line from (%2, %3) to (%4, %5): a crack, or the edge between "
                                     "two things."))
-                     .arg(line.largestJump(), 0, 'f', 2).arg(qRound(a.x())).arg(qRound(a.y())).arg(qRound(b.x())).arg(qRound(b.y()));
+                     .arg(line.largestJump(), 0, 'f', result.twoCameras.carried ? 3 : 2).arg(qRound(a.x())).arg(qRound(a.y())).arg(qRound(b.x())).arg(qRound(b.y()));
     }
     lines << QObject::tr("Points within a subset of it are off, and strain across it is not the material's. Analysis > %1, and run again.")
                  .arg(cutAlongCracksLabel());

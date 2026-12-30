@@ -24,6 +24,8 @@
 #include <QPushButton>
 #include <QSaveFile>
 #include <QSignalBlocker>
+#include <QScrollBar>
+#include <QTimer>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTableWidget>
@@ -205,9 +207,13 @@ MarksWindow::MarksWindow(QWidget *parent) : QWidget(parent, Qt::Window), m_color
     runColumn->addWidget(m_report);
     column->addWidget(run);
 
-    auto *scroll = new PanelScrollArea;
-    scroll->setWidget(panel);
-    split->addWidget(scroll);
+    m_column = new PanelScrollArea;
+    m_column->setWidget(panel);
+    split->addWidget(m_column);
+    connect(m_column->verticalScrollBar(), &QScrollBar::rangeChanged, this, [this] {
+        if (m_bringing)
+            QTimer::singleShot(0, this, &MarksWindow::scrollToReport);
+    });
 
     auto *right = new QWidget;
     auto *rightColumn = new QVBoxLayout(right);
@@ -569,11 +575,13 @@ void MarksWindow::follow()
                 m_pairs = *pairs;
             if (!pairs->problem.isEmpty()) {
                 m_report->setText(pairs->problem);
+                bringReport();
                 fill();
                 return;
             }
             if (frames->isEmpty()) {
                 m_report->setText(tr("Stopped before the first photograph was done."));
+                bringReport();
                 return;
             }
             m_frames = *frames;
@@ -588,6 +596,7 @@ void MarksWindow::follow()
                 report += QLatin1Char(' ') + tr("Stopped after %1 of %2 photographs.").arg(m_frames.size()).arg(m_targets.size());
             m_found = report;
             holdAgainstMaps();
+            bringReport();
             const QString held = markAgainstMapReport(m_marks, m_triangles, m_strains, m_mapStrains);
             emit said(held.isEmpty() ? report : report + QLatin1Char(' ') + held);
             m_shown->setCurrentIndex(int(m_frames.size()));
@@ -619,6 +628,7 @@ void MarksWindow::write(const QString &path, const QString &text, const QString 
     const QByteArray bytes = text.toUtf8();
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
         m_report->setText(tr("%1 could not be written: %2").arg(path, file.errorString()));
+        bringReport();
         return;
     }
     emit said(what);
@@ -638,6 +648,21 @@ void MarksWindow::setMaps(const QHash<QString, CorrelationResult> &maps)
     holdAgainstMaps();
     showStrain();
     updateButtons();
+}
+
+// It lies at the foot of a column taller than most screens, so without this a run seems to have said nothing.
+void MarksWindow::bringReport()
+{
+    // The column grows to hold it in more than one step.
+    m_bringing = true;
+    QTimer::singleShot(300, this, [this] { m_bringing = false; });
+    scrollToReport();
+}
+
+void MarksWindow::scrollToReport()
+{
+    const int top = m_report->mapTo(m_column->widget(), QPoint(0, 0)).y();
+    m_column->verticalScrollBar()->setValue(std::min(top - 8, top + m_report->height() + 12 - m_column->viewport()->height()));
 }
 
 void MarksWindow::holdAgainstMaps()
@@ -685,7 +710,7 @@ void MarksWindow::showStrain()
     for (const MarkStrain &strain : strains.at(shown))
         values.append(markStrainValue(strain, MarkStrainKind(kind)));
     m_view->setTriangles(m_triangles.all, values, colors);
-    m_scale->show(-most, most, less ? tr("strain, less the map's") : tr("strain"), false, colors);
+    m_scale->show(-most, most, less ? tr("difference") : tr("strain"), false, colors);
     m_scale->QWidget::show();
 }
 

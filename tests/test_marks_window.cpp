@@ -27,6 +27,7 @@
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QScrollArea>
 #include <QtTest>
 
 class TestMarksWindow : public QObject
@@ -411,6 +412,18 @@ private slots:
         QCOMPARE(w.frames()[1].found(), 0);
         QVERIFY(w.frames()[1].problem.contains("no photograph of the right camera"));
         QVERIFY(says(w, "mm from the left camera"));
+        // what a run found is on the screen when it ends, all of it, and not below what is seen of the column
+        for (auto *label : w.findChildren<QLabel *>())
+            if (label->text().contains("mm from the left camera")) {
+                const auto *seen = w.findChild<QScrollArea *>()->viewport();
+                const auto top = [&] { return label->mapTo(seen, QPoint(0, 0)).y(); };
+                const auto now = [&] {
+                    return qPrintable(QStringLiteral("%1 high, needs %2, from %3 of %4").arg(label->height())
+                                          .arg(label->heightForWidth(label->width())).arg(top()).arg(seen->height()));
+                };
+                QTRY_VERIFY2_WITH_TIMEOUT(label->height() >= label->heightForWidth(label->width()), now(), 2000);
+                QTRY_VERIFY2_WITH_TIMEOUT(top() >= 0 && (top() + label->height() <= seen->height() || top() < 20), now(), 2000);
+            }
         auto *shown = w.findChild<QComboBox *>();
         shown->setCurrentIndex(1);
         QVERIFY(table->horizontalHeaderItem(3)->text().contains("mm"));

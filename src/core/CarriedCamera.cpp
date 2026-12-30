@@ -275,6 +275,7 @@ void CarriedRunner::run()
         settings.cuts = {};
         one.region = settings.region;
         settings.region = {};
+        one.lattice = {grid.columns, grid.rows, grid.step, double(grid.originX), double(grid.originY)};
         m_job.settings = settings;
         base.twoCameras.carried = true;
         base.twoCameras.side = k;

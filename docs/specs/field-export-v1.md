@@ -434,6 +434,10 @@ Where material that changed was looked for, the field value `changed_material` i
 voxels looked at that changed, and the point array `changed_share` the part of each point's cube
 left out for it.
 
+Where cracks were looked for (since 2026-12-30), `crack_count` says how many surfaces the movement jumps across, `cracks`
+is the sentence of the report, and the point array `crack_jump` says how far one side moved from the other, in voxels
+along x: 0 at a measured point that lies at none, not-a-number where nothing was measured.
+
 Where still ground was marked, the scanner's own change is not in the movements and strains,
 and the file says what it was: `scanner_drift` (the sentence of the report), `scanner_scale`
 with `scanner_scale_error`, `scanner_movement` (three rows of four, x' = A x + b, in voxels

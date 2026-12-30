@@ -73,6 +73,7 @@ set(SURVIEW_UNIT_TESTS
     test_code_markers
     test_marks
     test_mark_against_map
+    test_volume_cracks
     test_mark_strain
     test_stereo_marks
     test_relief
@@ -86,6 +87,7 @@ set(SURVIEW_UNIT_TESTS
     test_board_still
     test_one_camera
     test_one_camera_round
+    test_one_camera_cracks
     test_side_overlap
     test_carried_camera
     test_volume
@@ -131,7 +133,7 @@ endforeach()
 
 # One at a time, whatever ctest -j says: they hold many photographs, and nine beside each other
 # once took a whole computer's memory (2026-12-27).
-set_tests_properties(test_one_camera test_one_camera_round test_stereo_match test_stereo_measure test_cameras_moved test_two_cameras test_stereo_marks
+set_tests_properties(test_one_camera test_one_camera_round test_one_camera_cracks test_stereo_match test_stereo_measure test_cameras_moved test_two_cameras test_stereo_marks
     test_stereo_calibration PROPERTIES RESOURCE_LOCK many_photographs)
 
 # The calibration window has no OpenGL in it, so it runs offscreen with the unit

@@ -33,6 +33,7 @@ struct OneCameraSideJob
     QVector<QPoint> points;
     RegionOfInterest cuts;      // drawn on that photograph, and so this side's alone
     RegionOfInterest region;    // the same, whether or not its cuts are left out of the patches
+    PointLattice lattice;       // the grid the points are of, for the search for cracks; none is made without
 };
 
 struct OneCameraJob
