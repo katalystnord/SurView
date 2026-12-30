@@ -166,6 +166,7 @@ private slots:
         w.saveStrain(table);
         QFile file(table);
         QVERIFY(file.open(QIODevice::ReadOnly) && file.readAll().count('\n') == 4 + 2 * 4);
+        file.close();       // Windows does not replace a file that is held open
         // held against the full map of the same photograph, which here has y 1 per cent more
         QCheckBox *less = nullptr;
         for (auto *box : w.findChildren<QCheckBox *>())

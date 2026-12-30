@@ -3625,7 +3625,7 @@ void TestWorkspaceWalkthrough::strain_from_radiographs_is_drawn_against_time_and
     controlLabelled<QDoubleSpinBox>(shadows, QStringLiteral("Voxel size"))->setValue(rf::kVoxelUm);
     shadows->addVisits(visits);
     byVisibleText<QPushButton>(shadows, QStringLiteral("Measure"))->click();
-    QTRY_VERIFY_WITH_TIMEOUT(!shadows->isBusy(), 60000);
+    QTRY_VERIFY_WITH_TIMEOUT(!shadows->isBusy(), 240000);    // a minute under the sanitizers
 
     auto *plot = window.findChild<PlotPanel *>();
     QComboBox *offered = comboOffering(plot, QStringLiteral("Radiographs: Strain along the specimen"));
@@ -3650,7 +3650,7 @@ void TestWorkspaceWalkthrough::strain_from_radiographs_is_drawn_against_time_and
     QVERIFY(logView(&window)->toPlainText().contains(QStringLiteral("not where it was: first.txrm")));
     // the visit that is away costs only itself
     byVisibleText<QPushButton>(shadows, QStringLiteral("Measure"))->click();
-    QTRY_VERIFY_WITH_TIMEOUT(!shadows->isBusy(), 60000);
+    QTRY_VERIFY_WITH_TIMEOUT(!shadows->isBusy(), 240000);    // a minute under the sanitizers
     QVERIFY(!shadows->result().visits.at(0).trouble.isEmpty());
     QVERIFY(std::abs(shadows->result().visits.at(1).strain - 0.008) < 2e-4);
 }
