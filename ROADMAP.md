@@ -1644,6 +1644,9 @@ as a backlog with everything in it.
     With metal powder on the surface both read within 0.03 per cent up to 3 per cent and 0.07 at 10; fillers a tenth denser
     within 0.1. Wood's grain and plain plastic have nothing to follow: they read anything, 17 per cent at rest, with a match
     of 0.99, and are now refused.
+  - **Several pictures of a direction, averaged: not worth it, 2026-12-30.** On the real bar at rest, twice the noise moved a reading by
+    0.004 to 0.012 per cent, and another direction by 0.03 (few readings). What a direction reads at rest is taken off already. For less noise,
+    expose longer.
   - Open: visits weeks apart, real wood and plastic, the 0.04 on the second bar, and other scanners' files.
 - **GPU acceleration** through WebGPU, cross-vendor. The prototype exists
   (2026-12-23, `webgpu/` on the fork's branch `webgpu-spike`): one shader for

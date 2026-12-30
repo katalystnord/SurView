@@ -5,7 +5,8 @@
 // a wrong voxel size not noticed; the reading at rest made anew for each visit, or from any direction; directions counted
 // past a full turn; another file in a visit's place; the scan's distances taken for the visit's; the difference of
 // two pictures measured; the visit's own empty picture not used; no reading written as zero; the material cut too close;
-// the scan's own radiographs that cannot be measured taken for none being there.
+// the scan's own radiographs that cannot be measured taken for none being there; a visit not found not held against them, so
+// that a wrong voxel size was put down to the specimen.
 
 #include "core/RadiographSeries.h"
 #include "radiograph_files.h"
@@ -160,6 +161,17 @@ private slots:
             QVERIFY2(r.trouble.contains("probably not") && r.visits.isEmpty(), qPrintable(r.trouble));
         }
         m_settings.voxelUm = kVoxelUm;
+    }
+
+    // So far off nothing is found again, not even in the scan's own radiographs, and it was put down to the specimen.
+    void a_voxel_size_far_off_is_not_blamed_on_the_specimen()
+    {
+        const RadiographPair p = visit("r.txrm", 0.004);
+        m_settings.voxelUm = 1.05 * kVoxelUm;
+        const RadiographSeriesResult r = measureRadiographSeries(m_scan, m_own, {p}, m_settings, 8);
+        m_settings.voxelUm = kVoxelUm;
+        const QString said = radiographReport(r);
+        QVERIFY2(said.contains("voxels") && said.contains("4.2 micrometers"), qPrintable(said));
     }
 
     void a_run_can_be_stopped_and_a_scan_without_its_empty_picture_is_refused()

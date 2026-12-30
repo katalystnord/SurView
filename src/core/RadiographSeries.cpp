@@ -332,12 +332,14 @@ RadiographSeriesResult measureRadiographSeries(const Volume &scan, const QString
             if (visit.pictures[j].empty())
                 reading.trouble = why;
         }
-        if (reading.trouble.isEmpty())
+        const bool looked = reading.trouble.isEmpty();
+        if (looked)
             reading = measure(visit);
         if (stopped())
             return refuse(QObject::tr("Stopped."));
         double atRest = std::numeric_limits<double>::quiet_NaN();
-        if (reading.trouble.isEmpty()) {
+        // ⚑ a visit that was not found is held against the scan's own as well: where those are not either, it is not the visit
+        if (reading.trouble.isEmpty() || looked) {
             say(share + 0.2 / double(visits.size()), QObject::tr("Visit %1 of %2: what the scan's own radiographs read").arg(v + 1).arg(visits.size()));
             const size_t which = restFor(visits.at(v));
             if (stopped())
@@ -345,8 +347,9 @@ RadiographSeriesResult measureRadiographSeries(const Volume &scan, const QString
             const std::vector<RadiographReading> &all = rests[which].readings;
             // ⚑ no radiographs of its own there is one thing, and radiographs that cannot be read another
             if (all.empty() && !rests[which].trouble.isEmpty())
-                reading.trouble = QObject::tr("The scan's own radiographs could not be measured in these directions either. %1").arg(rests[which].trouble);
-            if (!all.empty()) {
+                reading.trouble = QObject::tr("The scan's own radiographs could not be measured in these directions either. The size of the scan's voxels may "
+                                              "not be %1 micrometers. If it is: %2").arg(result.voxelUm, 0, 'g', 5).arg(rests[which].trouble);
+            if (reading.trouble.isEmpty() && !all.empty()) {
                 atRest = 0;
                 for (const RadiographReading &r : all)
                     atRest += r.strain / double(all.size());
