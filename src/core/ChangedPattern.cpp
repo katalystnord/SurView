@@ -288,7 +288,9 @@ WithoutChanged leaveOutChanged(const Image2D &reference, Image2D &target, std::v
         std::vector<POI2D> again;
         for (int i = 0; i < int(queue.size()); i++) {
             const POI2D &poi = queue[size_t(i)];
-            if (!reached[size_t(i)])
+            // ⚑ One that an earlier round reached and this one does not has its whole subset back, and
+            // is measured on it, or it would keep an answer from less than is stated.
+            if (!reached[size_t(i)] && !result.without[size_t(i)])
                 continue;
             const int by = found.judgedBy[size_t(i)];
             if (by < 0 && lost(size_t(i)))
@@ -309,10 +311,11 @@ WithoutChanged leaveOutChanged(const Image2D &reference, Image2D &target, std::v
                     continue;
                 givenUp->points[i] = 0;
             }
-            result.without[i] = again[k].result.zncc > 0.f;
-            if (result.without[i])
+            const bool answered = again[k].result.zncc > 0.f;
+            result.without[i] = answered && reached[i];
+            if (answered)
                 queue[i] = again[k];
-            else
+            else if (reached[i])
                 result.stayed[i] = 1;
         }
         result.tooMuch = int(std::count(result.stayed.begin(), result.stayed.end(), 1));

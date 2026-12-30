@@ -112,6 +112,8 @@ times. Turned by more than about ten degrees a subset gains less.
   The published stereo answers were made with the cubic one: 0.0002 px from ours before, 0.003 now.
 - **At the edge of a large changed patch** a point asks a better neighbor how it moves and what is usual
   there: 0.43 px became 0.07.
+- **A point given its whole subset back is measured on it** (2026-12-30). Where a later look no longer took a place
+  for changed, the points there kept the answer without it: 37 of a simulated half year, by up to 0.01 px.
 - **A changed pattern is left out with two cameras too.** One speckle in twenty gone: along the surface
   0.021 and 0.020 mm off became 0.007 and 0.002, what an untouched pattern gives.
 - The simplex search has 1,000 steps by default, not 200: 54 of 54 points settle, not 27.

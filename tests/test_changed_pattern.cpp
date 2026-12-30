@@ -10,6 +10,7 @@
 // subset; the share not stated, and the points with too little left not counted.
 // Caught as well: no far better neighbor asked how a point moves, or not asked what is usual; the
 // changed pixels taken for something that divides the specimen.
+// Caught, 2026-12-30: a point given its whole subset back keeping its earlier answer (3 of 770, 0.0034 px).
 // NOT caught: the second-order terms left out in the judging, which are small over the few
 // pixels that each point judges.
 #include "core/Correlation.h"
@@ -194,6 +195,31 @@ private slots:
         const Scores a = score(in, around), b = score(out, around);
         qInfo() << said(a, b).constData();
         QVERIFY2(b.n >= 10 && b.truth < a.truth / 5, said(a, b));
+    }
+
+    void a_point_that_nothing_changed_for_after_all_is_measured_on_its_whole_subset()
+    {
+        // The first look, by answers the patch still pulled at, takes too much for changed. A later
+        // one gives some of it back, and the points there kept the answer without it.
+        const auto speckles = pattern(3);
+        const cv::Mat before = drawn(speckles, false, 1);
+        cv::Mat after = drawn(speckles, true, 2);
+        const cv::Rect patch(170, 140, 80, 80);
+        drawn(pattern(77), true, 5)(patch).copyTo(after(patch));
+        const CorrelationResult in = measure(before, after, false), out = measure(before, after, true);
+        int whole = 0, off = 0;
+        double worst = 0;
+        for (int i = 0; i < in.points.size(); i++) {
+            const CorrelationPoint &p = out.points[i], &q = in.points[i];
+            if (!p.converged || !q.converged || p.changedShare != 0.f || q.zncc < 0.9f)
+                continue;
+            const double d = std::hypot(p.u - q.u, p.v - q.v);
+            whole++;
+            off += d > 0.001;
+            worst = std::max(worst, d);
+        }
+        QVERIFY(whole > 500);
+        QVERIFY2(off == 0, qPrintable(QStringLiteral("%1 of %2, up to %3 px").arg(off).arg(whole).arg(worst)));
     }
 };
 
