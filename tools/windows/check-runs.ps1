@@ -12,28 +12,27 @@ $Out = (New-Item -ItemType Directory -Force $Out).FullName
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 $env:GALLIUM_DRIVER = 'llvmpipe'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type 'using System; using System.Runtime.InteropServices; public class Mouse {
+Add-Type 'using System; using System.Runtime.InteropServices; public class Window {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr w, int how);
-  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-  [DllImport("user32.dll")] public static extern void mouse_event(uint what, uint x, uint y, uint data, UIntPtr extra);
-  public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); } }'
+  }'
 
-# The share of the picture in the middle in strong colors, percent: a map has them, a gray photograph has not.
+# The share of the picture in the middle in any color, percent: a map has it, a gray photograph has not.
 # ⚑ Places here are for GitHub's screen, 1024 by 768.
 function Picture($name) {
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
     [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
     $picture.Save("$Out\$name.png")
-    $strong = 0; $all = 0
+    $colored = 0; $all = 0
     for ($y = 230; $y -lt 310; $y += 4) {
         for ($x = 310; $x -lt 550; $x += 4) {
             $all++
-            if ($picture.GetPixel($x, $y).GetSaturation() -gt 0.6) { $strong++ }
+            $at = $picture.GetPixel($x, $y); $three = $at.R, $at.G, $at.B | Measure-Object -Minimum -Maximum
+            if ($three.Maximum - $three.Minimum -gt 30) { $colored++ }
         }
     }
-    100.0 * $strong / $all
+    100.0 * $colored / $all
 }
 
 $photos = Get-ChildItem "$Folder\share\surview\examples\synthetic" -Filter translation_*.tif | Sort-Object Name | Select-Object -First 2
@@ -44,15 +43,16 @@ Start-Sleep 12
 if ($run.HasExited) { throw "SurView ended by itself, with $($run.ExitCode)" }
 $run.Refresh()
 if ($run.MainWindowTitle -notmatch 'SurView') { throw "no window of SurView, but '$($run.MainWindowTitle)'" }
-$null = [Mouse]::ShowWindow($run.MainWindowHandle, 3)
-$null = [Mouse]::SetForegroundWindow($run.MainWindowHandle)
+$null = [Window]::ShowWindow($run.MainWindowHandle, 3)
+$null = [Window]::SetForegroundWindow($run.MainWindowHandle)
 Start-Sleep 2
 $before = Picture 'started'
-[Mouse]::Click(855, 82)        # Run Correlation
+# Run Correlation, by its key: its place on the screen changes whenever the toolbars do.
+[System.Windows.Forms.SendKeys]::SendWait('{F5}')
 Start-Sleep 15
 $after = Picture 'measured'
 if ($run.HasExited) { throw "SurView ended while it measured, with $($run.ExitCode)" }
 $run.Kill()
-"strong colors over $([math]::Round($before, 1)) percent of the middle before, $([math]::Round($after, 1)) after"
+"colors over $([math]::Round($before, 1)) percent of the middle before, $([math]::Round($after, 1)) after"
 if ($after -lt $before + 10) { throw 'no map appeared' }
 'opens and measures'

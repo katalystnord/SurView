@@ -382,6 +382,7 @@ void MainWindow::createActions()
 
     m_actRun = new QAction(
         toolIcon(QStringLiteral("run")), tr("Run Correlation"), this);
+    m_actRun->setShortcut(Qt::Key_F5);      // as in GridForge
     connect(m_actRun, &QAction::triggered, this, &MainWindow::runCorrelation);
 
     m_actStop = new QAction(
@@ -435,10 +436,13 @@ void MainWindow::createActions()
             &MainWindow::compareWithKnownAnswer);
 
     m_actNew = new QAction(tr("&New Project"), this);
+    m_actNew->setShortcut(QKeySequence::New);
     connect(m_actNew, &QAction::triggered, this, &MainWindow::newProject);
     m_actOpen = new QAction(toolIcon(QStringLiteral("pqOpen")), tr("&Open Project…"), this);
+    m_actOpen->setShortcut(QKeySequence::Open);
     connect(m_actOpen, &QAction::triggered, this, &MainWindow::openProject);
     m_actSave = new QAction(toolIcon(QStringLiteral("pqSave")), tr("&Save Project…"), this);
+    m_actSave->setShortcut(QKeySequence::Save);
     connect(m_actSave, &QAction::triggered, this, &MainWindow::saveProjectAs);
     m_actReference = new QAction(toolIcon(QStringLiteral("photo")), tr("Import &Reference Image…"), this);
     m_actReference->setToolTip(tr("Import the reference image, taken before the specimen was loaded"));

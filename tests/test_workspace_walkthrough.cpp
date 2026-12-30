@@ -450,6 +450,7 @@ private slots:
     void a_measured_field_can_also_leave_as_a_table_anything_opens();
     void the_first_screen_shows_the_whole_path_not_only_its_first_step();
     void every_tool_has_an_icon_and_says_its_name_under_the_pointer();
+    void the_usual_keys_do_the_usual_things();
     void the_status_bar_says_the_next_step_all_the_way();
     void the_colors_and_the_scale_of_a_map_can_be_chosen();
     void the_shipped_examples_can_be_opened_from_the_menu();
@@ -3855,6 +3856,25 @@ void TestWorkspaceWalkthrough::every_tool_has_an_icon_and_says_its_name_under_th
         }
     }
     QVERIFY2(actions >= 15, "the toolbars lost actions");
+}
+
+void TestWorkspaceWalkthrough::the_usual_keys_do_the_usual_things()
+{
+    // The same as in GridForge, and shown beside each in the menus.
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto keyOf = [&](const char *name) { return menuActionLabelled(&window, QLatin1String(name))->shortcut(); };
+    QCOMPARE(keyOf("New Project"), QKeySequence(QKeySequence::New));
+    QCOMPARE(keyOf("Open Project"), QKeySequence(QKeySequence::Open));
+    QCOMPARE(keyOf("Save Project"), QKeySequence(QKeySequence::Save));
+
+    window.openReferenceImage(fixture(QStringLiteral("shift_reference.tif")));
+    window.addTargetImages({fixture(QStringLiteral("shift_target.tif"))});
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QTest::keyClick(&window, Qt::Key_F5);
+    QTRY_VERIFY_WITH_TIMEOUT(window.lastResult().converged > 0, 20000);
 }
 
 void TestWorkspaceWalkthrough::the_status_bar_says_the_next_step_all_the_way()

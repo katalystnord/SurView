@@ -23,18 +23,16 @@ export HOME=/tmp/home APPIMAGE_EXTRACT_AND_RUN=1 DISPLAY=:9 LIBGL_ALWAYS_SOFTWAR
 mkdir -p "$HOME"
 Xvfb :9 -screen 0 1600x1000x24 >/dev/null 2>&1 & sleep 1
 openbox >/dev/null 2>&1 &
-/SurView.AppImage > /tmp/log 2>&1 &
+(cd /tmp && /SurView.AppImage --appimage-extract "usr/share/surview/examples/synthetic/tension_*" >/dev/null)
+/SurView.AppImage /tmp/squashfs-root/usr/share/surview/examples/synthetic/tension_0[01].tif > /tmp/log 2>&1 &
 for i in $(seq 40); do xdotool search --name "SurView DIC" >/dev/null 2>&1 && break; sleep 0.5; done
 sleep 4
 import -window root /tmp/start.png
-# By the link in the middle of the empty window and by keys, not by places in the File menu: a
-# row added there sent the click to the wrong one (0.7.1). From the end of the list, "Tension".
-xdotool mousemove 688 495 click 1; sleep 1
-xdotool key Up Up; sleep 0.5; xdotool key Return; sleep 5
-xdotool mousemove 1030 115 click 1; sleep 14
+# By its key and not by a place on the screen, which changes whenever the toolbars do.
+xdotool key F5; sleep 14
 import -window root /tmp/measured.png
-# The middle of the window: nothing but dark before, and the colors of a map after.
-hues() { convert "$1" -crop 520x500+440+150 +repage -colorspace HSL -channel G -separate -threshold 60% -format "%[fx:round(100*mean)]" info:; }
+# The middle of the picture: a gray photograph before, and the colors of a map after.
+hues() { convert "$1" -crop 420x260+520+190 +repage -colorspace HSB -channel G -separate -threshold 15% -format "%[fx:round(100*mean)]" info:; }
 echo "$(hues /tmp/start.png) $(hues /tmp/measured.png) $(identify -format %k /tmp/start.png) $(grep -c "Unrecognized OpenGL" /tmp/log)" > /tmp/seen
 cat /tmp/log >&2
 cat /tmp/seen

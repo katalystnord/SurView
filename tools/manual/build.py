@@ -3689,6 +3689,7 @@ appendix_body = """
       <tr><td>Save the picture with its map and scale</td><td>File menu or toolbar: <strong>Save Picture</strong></td></tr>
       <tr><td>See which way each point moved</td><td><strong>Arrows</strong>, beside "Color by"; the line under it gives their drawing scale</td></tr>
       <tr><td>See which measured points carry a caution, and how many</td><td>Field bar over the image: <strong>Cautions</strong></td></tr>
+      <tr><td>Run the measurement</td><td>Analysis menu or toolbar: <strong>Run Correlation</strong> (F5)</td></tr>
       <tr><td>Bring the whole image back after zooming</td><td>View menu: <strong>Fit Image to Window</strong> (Ctrl+0)</td></tr>
       <tr><td>Place a virtual extensometer</td><td>Analysis menu or toolbar: <strong>Extensometer</strong>, then two clicks on the specimen</td></tr>
       <tr><td>Plot the map on screen along a line</td><td>Analysis menu or toolbar: <strong>Line Probe</strong>, then two clicks on the specimen</td></tr>
