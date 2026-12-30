@@ -387,14 +387,20 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QCOMPARE(volumes.voxelMm, 0.0041);
     QCOMPARE(volumes.landmarks.size(), 2);
     const RadiographSession &shots = loaded.project.radiographs, &before = saved.radiographs;
-    QVERIFY(shots.scan.sha256 == before.scan.sha256 && shots.scan.files == before.scan.files && shots.own == before.own);
+    // "/scans" has a drive's letter in front of it on Windows
+    const auto whole = [](const QString &path) { return QFileInfo(path).absoluteFilePath(); };
+    QCOMPARE(shots.scan.sha256, before.scan.sha256);
+    QCOMPARE(shots.scan.files.size(), before.scan.files.size());
+    for (int i = 0; i < shots.scan.files.size(); i++)
+        QCOMPARE(shots.scan.files.at(i), whole(before.scan.files.at(i)));
+    QCOMPARE(shots.own, whole(before.own));
     QVERIFY(shots.settings.one.heights == 13 && shots.settings.one.from == 40 && shots.settings.one.to == 210 && shots.settings.voxelUm == 4.125);
     QCOMPARE(shots.visits.size(), 2);
     for (int i = 0; i < 2; i++) {
         QVERIFY(shots.visits[i].seconds == before.visits[i].seconds && shots.visits[i].newtons == before.visits[i].newtons);
         for (size_t j = 0; j < 2; j++) {
             const RadiographPlace &a = shots.visits[i].places[j], &b = before.visits[i].places[j];
-            QVERIFY(a.path == b.path && a.picture == b.picture && a.angle == b.angle && a.taken == b.taken);
+            QVERIFY(a.path == whole(b.path) && a.picture == b.picture && a.angle == b.angle && a.taken == b.taken);
         }
     }
     for (int i = 0; i < 2; i++) {

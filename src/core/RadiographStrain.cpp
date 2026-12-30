@@ -42,7 +42,9 @@ cv::Mat fitted(const std::vector<double> &at, const std::vector<double> &values,
     for (int i = 0; i < lines.rows; i++)
         for (int k = 0; k <= degree; k++)
             lines.at<double>(i, k) = std::pow(at[size_t(i)] - middle, k);
-    cv::solve(lines, cv::Mat(values), by, cv::DECOMP_SVD);
+    // ⚑ A column, said outright: cv::Mat(values) has one dimension since OpenCV 5, and is refused.
+    const cv::Mat right(lines.rows, 1, CV_64F, const_cast<double *>(values.data()));
+    cv::solve(lines, right, by, cv::DECOMP_SVD);
     return by;
 }
 
