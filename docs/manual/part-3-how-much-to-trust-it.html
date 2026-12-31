@@ -379,7 +379,7 @@ footer a:hover { color: var(--accent-strong); }
   <p>
     It is deliberately a <em>count</em>, not a confidence. Nothing here
     converts to a probability that a point is right, and a percentage
-    labelled confidence would claim a calibration the instrument does not
+    labeled confidence would claim a calibration the instrument does not
     have. "154 of 160 measured points carry no caution; 6 do, 5 of them
     mostly clipped" says exactly what is known and where to look.
     Cautioned points are not removed: they stay in the field, marked.
@@ -424,7 +424,7 @@ footer a:hover { color: var(--accent-strong); }
   </p>
 
   <figure class="plate tight">
-    <img src="../assets/point-readout.png" alt="A point readout panel listing the reference pixel, displacement, magnitude, correlation, noise floor sigma, match conditioning beta, and fitted strain for one measured point, each with a sentence beneath it saying what it cannot tell you.">
+    <img src="../assets/point-readout.png" alt="A point readout panel listing the reference pixel, displacement, magnitude, correlation, noise floor, expected error, match conditioning and fitted strain for one measured point beside a hole, each with a sentence beneath it saying what it cannot tell you.">
     <figcaption>
       <b>One point, and what each of its numbers is not.</b> Every channel
       carries a sentence stating its own limits, next to the number rather
@@ -436,39 +436,39 @@ footer a:hover { color: var(--accent-strong); }
 
   <h1 id="reading-critically">10. Reading a field critically</h1>
   <p class="lede">
-    A colour map is persuasive by nature - smooth gradients look
+    A color map is persuasive by nature - smooth gradients look
     authoritative whether or not they deserve to. This chapter is a
     checklist for looking at any DIC field, from any tool, without being
     talked into more confidence than the data actually earns.
   </p>
 
-  <h2>Read the scale before reading the colours</h2>
+  <h2>Read the scale before reading the colors</h2>
   <p>
     What is the range, and what are the units? A field that runs from
     3.000000 to 3.000002 pixels is, for all practical purposes, uniform
-    - and drawn with the same rainbow as a field that genuinely
-    spans a wide range, it can look just as dramatic. The colours alone
+    - and drawn with the same colors as a field that genuinely
+    spans a wide range, it can look just as dramatic. The colors alone
     cannot distinguish real variation from noise sitting at the sixth
     decimal place; only the number on the scale can.
   </p>
 
-  <h2>Is zero centred, or is it not?</h2>
+  <h2>Is zero centered, or is it not?</h2>
   <p>
-    A strain scale should be centred on zero, because zero strain is a
+    A strain scale should be centered on zero, because zero strain is a
     real physical state and the sign either side of it means something
     (tension against compression). A displacement scale should not be,
     because a specimen that merely translated across the frame has no
     reason for its displacement to straddle zero at all. If a scale's
-    centring does not match which kind of quantity is on screen, treat
-    every colour on it with suspicion until that is understood.
+    centering does not match which kind of quantity is on screen, treat
+    every color on it with suspicion until that is understood.
   </p>
 
   <h2>Which direction is "worse"?</h2>
   <p>
     For an ordinary measurement, a large value is just a large value. For
     a reliability channel (Chapter 9), a large value is a warning. The
-    same warm-to-cool colour ramp can be used for both, and nothing about
-    the colours themselves tells you which reading applies - only
+    same warm-to-cool color ramp can be used for both, and nothing about
+    the colors themselves tells you which reading applies - only
     the label does. Check what is actually being shown before deciding
     whether the red patch is the interesting result or the part to
     distrust.
@@ -503,7 +503,7 @@ footer a:hover { color: var(--accent-strong); }
     turn it. It follows the frame and the map chosen in the main window.
   </p>
   <figure class="plate">
-    <img src="../assets/strain-relief.png" alt="A window with a lattice of thin lines on dark blue. It rises to a red peak beside each of two holes. Words in the picture say: a graph of strain, not a shape, 0.01 of strain stands 100 px tall.">
+    <img src="../assets/strain-relief.png" alt="A window with a lattice of thin lines on dark blue. It has two holes, and is higher and redder beside them. Words in the picture say: a graph of strain, not a shape, 0.01 of strain stands 100 px tall.">
     <figcaption>
       <b>A strip with two holes, pulled lengthwise.</b> The strain rises
       beside each hole. The strip itself is flat.
@@ -522,7 +522,7 @@ footer a:hover { color: var(--accent-strong); }
   <div class="callout">
     <p class="callout-label">The five-question pass</p>
     <p>
-      Scale and units. Centred on zero, or not. Which direction is worse.
+      Scale and units. Centered on zero, or not. Which direction is worse.
       Are the gaps real. Does this field outrun what it was built from.
       Running through these five before reading any conclusion off a DIC
       field takes seconds, and it is where most confident misreadings
@@ -579,10 +579,10 @@ footer a:hover { color: var(--accent-strong); }
     </li>
   </ul>
   <p>
-    The first two panels share one colour scale, and the third is centred
+    The first two panels share one color scale, and the third is centered
     on zero. The shared scale is what makes the comparison mean anything:
     ranged separately, a field wrong by half would be painted in exactly
-    the colours of the answer it missed.
+    the colors of the answer it missed.
   </p>
 
   <h2>Strain is compared in the measure you chose</h2>
@@ -631,7 +631,7 @@ footer a:hover { color: var(--accent-strong); }
     <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">Roadmap</a>
     <a href="https://github.com/katalystnord/SurView">GitHub</a>
   </div>
-  <p>The SurView DIC Manual, version 0.8.0 (2026-12-30).<br>
+  <p>The SurView DIC Manual, version 0.9.0 (2026-12-30).<br>
   A Katalyst Nord project. Free and open source, LGPL-2.1-or-later.</p>
 </footer>
 

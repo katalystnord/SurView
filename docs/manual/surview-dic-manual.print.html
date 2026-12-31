@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>The SurView DIC Manual 0.8.0</title>
+<title>The SurView DIC Manual 0.9.0</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 @page {
@@ -88,19 +88,19 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
 </head>
 <body>
 <div class="cover">
-  <div class="ver">Version 0.8.0</div>
+  <div class="ver">Version 0.9.0</div>
   <h1>Digital image correlation,<br>measured carefully</h1>
   <p class="sub">
     What a DIC measurement actually is, what it can and cannot tell you,
     and how to run one that holds up. The manual for SurView DIC.
   </p>
   <div class="meta">
-    <strong>SurView DIC</strong> &middot; version 0.8.0 &middot; 2026-12-30<br>
+    <strong>SurView DIC</strong> &middot; version 0.9.0 &middot; 2026-12-30<br>
     A Katalyst Nord project. Free and open source, LGPL-2.1-or-later.<br>
     github.com/katalystnord/SurView
   </div>
 </div>
-<div class="contents"><h2>Contents</h2><div class="part">Part I. What DIC measures</div><ol><li><span class="pg">4</span><a href="#the-idea">1. Two photographs and a question</a></li><li><span class="pg">7</span><a href="#displacement-and-strain">2. Displacement is measured, strain is fitted</a></li><li><span class="pg">10</span><a href="#absence-not-zero">3. A rejected point is not a zero</a></li><li><span class="pg">12</span><a href="#coordinate-frame">4. One coordinate frame</a></li></ol><div class="part">Part II. Running a measurement</div><ol><li><span class="pg">14</span><a href="#region-and-holes">5. The region, and what a hole means</a></li><li><span class="pg">18</span><a href="#sequences">6. Sequences: order matters, reference matters</a></li><li><span class="pg">20</span><a href="#reference-updating">7. When the reference goes stale</a></li><li><span class="pg">22</span><a href="#recovery">8. Points that fail, and the pass that repairs them</a></li></ol><div class="part">Part III. How much to trust it</div><ol><li><span class="pg">25</span><a href="#two-questions">9. Two questions, never one score</a></li><li><span class="pg">30</span><a href="#reading-critically">10. Reading a field critically</a></li><li><span class="pg">33</span><a href="#known-answer">11. Checking against a known answer</a></li></ol><div class="part">Part IV. Beyond one field</div><ol><li><span class="pg">35</span><a href="#sequence-as-curve">12. Reading a sequence as a curve</a></li><li><span class="pg">38</span><a href="#leaving-the-application">13. The field leaving the application</a></li><li><span class="pg">42</span><a href="#separate-sessions">14. A reference and a target from separate sessions</a></li></ol><div class="part">Part V. Practice</div><ol><li><span class="pg">47</span><a href="#speckling">15. Speckling a specimen</a></li><li><span class="pg">49</span><a href="#subset-and-step">16. Choosing subset radius and grid step</a></li><li><span class="pg">51</span><a href="#lighting-and-imaging">17. Lighting and imaging</a></li><li><span class="pg">53</span><a href="#calibrating-two-cameras">18. Calibrating two cameras</a></li><li><span class="pg">56</span><a href="#measuring-with-two-cameras">19. Measuring with two cameras</a></li><li><span class="pg">61</span><a href="#inside-a-specimen">20. Measuring inside a specimen</a></li><li><span class="pg">67</span><a href="#separate-marks">21. Following separate marks</a></li><li><span class="pg">70</span><a href="#one-camera-in-3d">22. In 3D with one camera</a></li><li><span class="pg">74</span><a href="#strain-from-radiographs">23. Strain from two radiographs</a></li></ol><div class="part">Reference</div><ol><li><span class="pg">3</span><a href="#glossary">Glossary</a></li><li><span class="pg">3</span><a href="#on-screen">Where to find it on screen</a></li><li><span class="pg">3</span><a href="#not-yet">What is not in this manual yet</a></li></ol></div>
+<div class="contents"><h2>Contents</h2><div class="part">Part I. What DIC measures</div><ol><li><span class="pg">4</span><a href="#the-idea">1. Two photographs and a question</a></li><li><span class="pg">7</span><a href="#displacement-and-strain">2. Displacement is measured, strain is fitted</a></li><li><span class="pg">10</span><a href="#absence-not-zero">3. A rejected point is not a zero</a></li><li><span class="pg">12</span><a href="#coordinate-frame">4. One coordinate frame</a></li></ol><div class="part">Part II. Running a measurement</div><ol><li><span class="pg">14</span><a href="#region-and-holes">5. The region, and what a hole means</a></li><li><span class="pg">18</span><a href="#sequences">6. Sequences: order matters, reference matters</a></li><li><span class="pg">20</span><a href="#reference-updating">7. When the reference goes stale</a></li><li><span class="pg">22</span><a href="#recovery">8. Points that fail, and the pass that repairs them</a></li></ol><div class="part">Part III. How much to trust it</div><ol><li><span class="pg">24</span><a href="#two-questions">9. Two questions, never one score</a></li><li><span class="pg">29</span><a href="#reading-critically">10. Reading a field critically</a></li><li><span class="pg">32</span><a href="#known-answer">11. Checking against a known answer</a></li></ol><div class="part">Part IV. Beyond one field</div><ol><li><span class="pg">34</span><a href="#sequence-as-curve">12. Reading a sequence as a curve</a></li><li><span class="pg">37</span><a href="#leaving-the-application">13. The field leaving the application</a></li><li><span class="pg">41</span><a href="#separate-sessions">14. A reference and a target from separate sessions</a></li></ol><div class="part">Part V. Practice</div><ol><li><span class="pg">46</span><a href="#speckling">15. Speckling a specimen</a></li><li><span class="pg">48</span><a href="#subset-and-step">16. Choosing subset radius and grid step</a></li><li><span class="pg">50</span><a href="#lighting-and-imaging">17. Lighting and imaging</a></li><li><span class="pg">52</span><a href="#calibrating-two-cameras">18. Calibrating two cameras</a></li><li><span class="pg">55</span><a href="#measuring-with-two-cameras">19. Measuring with two cameras</a></li><li><span class="pg">59</span><a href="#inside-a-specimen">20. Measuring inside a specimen</a></li><li><span class="pg">65</span><a href="#separate-marks">21. Following separate marks</a></li><li><span class="pg">68</span><a href="#one-camera-in-3d">22. In 3D with one camera</a></li><li><span class="pg">72</span><a href="#strain-from-radiographs">23. Strain from two radiographs</a></li></ol><div class="part">Reference</div><ol><li><span class="pg">3</span><a href="#glossary">Glossary</a></li><li><span class="pg">3</span><a href="#on-screen">Where to find it on screen</a></li><li><span class="pg">3</span><a href="#not-yet">What is not in this manual yet</a></li></ol></div>
 
 <div class="part-body">
   <p class="kicker">Part I &middot; What DIC measures</p>
@@ -123,7 +123,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   <p>
     The surface has to carry a random, high-contrast texture: a
     <strong>speckle pattern</strong>. This is not decoration. It is what
-    makes the measurement possible at all. A patch of featureless grey has
+    makes the measurement possible at all. A patch of featureless gray has
     nothing distinguishing it from the patch next to it, so there is no way
     to say which pixel in the target corresponds to which pixel in the
     reference - the correspondence is genuinely ambiguous, not merely
@@ -140,7 +140,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     the target image for the patch of pixels whose pattern of light and
     dark most closely matches it - allowing that patch to have moved,
     stretched, rotated, or sheared slightly, since the surface genuinely did
-    those things between the two photographs. The centre of the best match
+    those things between the two photographs. The center of the best match
     is where that point of the surface now is. The distance between where
     it started and where it was found is the <strong>displacement</strong>
     at that point, in pixels.
@@ -149,7 +149,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     Do this at every point of the grid and the result is a
     <strong>displacement field</strong>: not one number, but a value at
     every measured point, which can be drawn as a picture - usually a
-    colour map, warm where the movement was large, cool where it was small.
+    color map, warm where the movement was large, cool where it was small.
   </p>
 
   <h2>How sure the match is</h2>
@@ -268,21 +268,21 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   <p>
     A correlation finds where one subset went. That answer belongs entirely
     to that one point: ask "how far did this point move" and the field has
-    a direct answer, measured by comparing that point's own neighbourhood
+    a direct answer, measured by comparing that point's own neighborhood
     in the reference against the target.
   </p>
 
   <h2>Strain does not</h2>
   <p>
     Strain is a measure of local stretching or shearing - how much a
-    small patch of material deformed relative to its own neighbours, not
-    how far it travelled. That is a <em>gradient</em> of displacement, and a
+    small patch of material deformed relative to its own neighbors, not
+    how far it traveled. That is a <em>gradient</em> of displacement, and a
     gradient has no meaning at a single point on its own: it is a
     comparison between a point and the points around it. So strain is not
     measured directly at all. It is <strong>fitted</strong>: a plane (or a
     more general surface) is fitted through the displacements of every
-    measured point inside a small neighbourhood, and the slope of that fit
-    is the strain reported at the centre.
+    measured point inside a small neighborhood, and the slope of that fit
+    is the strain reported at the center.
   </p>
   <p>
     This has real consequences, and each of them is easy to miss unless a
@@ -291,7 +291,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
 
   <h3>A declined fit is not a strain of zero</h3>
   <p>
-    A fit can fail to find enough well-correlated neighbours to fit through
+    A fit can fail to find enough well-correlated neighbors to fit through
     at all. When that happens, the honest answer is "not established here",
     and a tool that quietly reports zero in that case is lying in the most
     dangerous possible direction: zero looks like a real, specific,
@@ -314,9 +314,9 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     on holes.
   </p>
 
-  <h3>Neighbourhoods can be silently substituted</h3>
+  <h3>Neighborhoods can be silently substituted</h3>
   <p>
-    A fit needs a minimum number of neighbouring points inside its
+    A fit needs a minimum number of neighboring points inside its
     subregion. If a subregion does not contain enough of them - near
     an edge of the measured area, or near a hole, or wherever the
     displacement field itself is sparse - some engines will quietly
@@ -342,10 +342,10 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
 
   <h3>The trap that is easiest to fall into: extrapolation dressed as measurement</h3>
   <p>
-    Here is the one worth reading twice. A strain fit is centred on a
-    point and built from that point's <em>neighbours</em>. Nothing stops
-    the fit from succeeding at a centre point whose own displacement was
-    <em>rejected</em>: the centre simply excludes itself from its own
+    Here is the one worth reading twice. A strain fit is centered on a
+    point and built from that point's <em>neighbors</em>. Nothing stops
+    the fit from succeeding at a center point whose own displacement was
+    <em>rejected</em>: the center simply excludes itself from its own
     regression and still receives a strain value extrapolated entirely from
     points around it. That value describes a place the instrument never
     actually got a reading from, and on the screen it is completely
@@ -360,9 +360,9 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     points the instrument had already given up on. The fix is a rule that
     is nowhere in the correlation engine itself and has to be added on
     top: <strong>strain is reported only at a point whose own displacement
-    was measured.</strong> A rejected centre gets no strain value, however
-    good its neighbours look, because a value there would be an
-    extrapolation wearing the same colour as a measurement.
+    was measured.</strong> A rejected center gets no strain value, however
+    good its neighbors look, because a value there would be an
+    extrapolation wearing the same color as a measurement.
   </p>
 
   <div class="callout warn">
@@ -379,25 +379,25 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   <h2>Two display choices that follow from this</h2>
   <p>
     Because strain and displacement are different kinds of quantity, they
-    should not share a colour convention. A strain field's scale is
-    centred on zero, because zero strain is a real physical state (nothing
+    should not share a color convention. A strain field's scale is
+    centered on zero, because zero strain is a real physical state (nothing
     stretched) and the sign either side of it is meaningful (tension
-    against compression). A displacement field's scale is not centred,
+    against compression). A displacement field's scale is not centered,
     because a displacement of zero is only "wherever the reference frame
     happens to sit" - a specimen that simply translated across the
-    frame would spend half its colour range on values that cannot occur if
+    frame would spend half its color range on values that cannot occur if
     the scale were forced to straddle zero.
   </p>
 
   <figure class="plate">
-    <img src="../assets/strain-rotation.png" alt="A strain field over a speckled specimen that was rotated rather than deformed. The map is near-uniform on a diverging scale centred on zero, running from -0.000457 to 0.000116.">
+    <img src="../assets/strain-rotation.png" alt="A strain field over a speckled specimen that was rotated rather than deformed. The map is near-uniform on a diverging scale centered on zero, running from -0.000475 to 0.000107.">
     <figcaption>
       <b>A rotation is not a strain.</b> This specimen was turned, not
       stretched, and the correct answer is zero strain everywhere. The
-      fitted field reads -0.000457 to 0.000116 across the whole specimen:
+      fitted field reads -0.000475 to 0.000107 across the whole specimen:
       zero, to within the method's own noise. A shape function that
       mistook rotation for strain would read around 0.017 here, the sine
-      of the angle, and it would look entirely plausible on a colour map.
+      of the angle, and it would look entirely plausible on a color map.
     </figcaption>
   </figure>
 
@@ -424,7 +424,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   <p>
     The fix is the same everywhere it applies: use a value that cannot be
     mistaken for a measurement - not-a-number, a missing entry, a
-    hole in a colour map - and carry a separate flag saying whether a
+    hole in a color map - and carry a separate flag saying whether a
     value was actually established. "Nothing here" and "zero here" have to
     stay two different, unconfusable states, all the way from the engine
     to the screen to whatever file the result is exported into.
@@ -508,7 +508,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     pattern.
   </p>
   <p>
-    The only reliable fix is to normalise every image, on the way in, to
+    The only reliable fix is to normalize every image, on the way in, to
     one stated row order, and to make every other coordinate in the system
     (a click on screen, a region's corners, a measured point, a rendered
     field) agree with that same order and with nothing else. Once that is
@@ -546,7 +546,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     photograph - the specimen fills only part of the frame, and the
     background around it correlates against itself perfectly well while
     telling you nothing you want to know. Restricting where points are
-    placed is not just an optimisation; it changes what the result can
+    placed is not just an optimization; it changes what the result can
     honestly claim.
   </p>
 
@@ -586,8 +586,8 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     A region of interest can be drawn by hand, shape by shape, or
     proposed automatically by segmenting the image for wherever the
     speckle is strong enough to correlate well. The two are not the same
-    kind of claim: a hand-drawn boundary is a person's judgement about
-    where the specimen is, and a detected one is an algorithm's judgement
+    kind of claim: a hand-drawn boundary is a person's judgment about
+    where the specimen is, and a detected one is an algorithm's judgment
     about where the pattern is measurable, which are related but different
     questions. A result should carry which kind of boundary produced it,
     because a reader deciding how much to trust the edge of a field needs
@@ -596,7 +596,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
 
   <h2>What a region actually restricts</h2>
   <p>
-    A region decides where the <em>centres</em> of measurement points are
+    A region decides where the <em>centers</em> of measurement points are
     allowed to sit. By itself it does not shrink the subset each point
     correlates over: a point near the edge of a region still looks at a
     full subset of pixels around it, some of which lie outside the
@@ -613,7 +613,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     chose not to measure is fairly harmless to include, and a hole showing
     the background behind the specimen is not. Ask of any tool which of
     the two it does, because a full subset near a boundary and a masked
-    one produce different numbers there and neither is labelled.
+    one produce different numbers there and neither is labeled.
   </p>
 
   <h2>A hole is not decoration</h2>
@@ -661,7 +661,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   <p>
     The same softness that applies at the outer boundary applies at a
     hole's edge too, and for the same reason: a subset extends beyond the
-    single point it is centred on. A point just outside a hole can still
+    single point it is centered on. A point just outside a hole can still
     have a subset that reaches partway into it, picking up some pixels
     that are genuinely background and do not move with the specimen. That
     pulls its answer very slightly toward "did not move," in the same
@@ -914,7 +914,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     field - if it is built so that it can never make anything worse.
   </p>
 
-  <h2>Borrowing from the neighbours, then re-solving in full</h2>
+  <h2>Borrowing from the neighbors, then re-solving in full</h2>
   <p>
     A subset's correlation search has to start somewhere, and if that
     starting guess is far from the real answer, the search can fail to
@@ -930,7 +930,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     it has been correlated properly from that guess - with its own,
     independently earned correlation score. Reporting the fitted value
     directly, without re-solving, would put an interpolation borrowed from
-    a point's neighbours into the field wearing the same appearance as a
+    a point's neighbors into the field wearing the same appearance as a
     real measurement, which is exactly the trap Chapter 2 describes for
     strain, one step further along the same idea.
   </p>
@@ -946,8 +946,8 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   </p>
   <p>
     Recovery spreads in rounds: points recovered in one round become
-    trustworthy neighbours for the next, so repair can work its way into
-    the middle of a large failed patch that had no good neighbour at all
+    trustworthy neighbors for the next, so repair can work its way into
+    the middle of a large failed patch that had no good neighbor at all
     on the very first attempt.
   </p>
 
@@ -966,13 +966,13 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   </p>
 
   <figure class="plate">
-    <img src="../assets/repair-map.png" alt="A map showing which points a second pass repaired on a real dogbone specimen. Most of the field is one flat colour for points measured on the first solve, with patches of a second colour around the two holes, along the edges, and in a band across the gauge length.">
+    <img src="../assets/repair-map.png" alt="A map showing which points a second pass repaired on a real dogbone specimen. Most of the field is one flat color for points measured on the first solve, with patches of a second color around the two holes, and along the edges.">
     <figcaption>
-      <b>Where the repairs fell.</b> 2531 of 9044 measured points on this
+      <b>Where the repairs fell.</b> 982 of 6675 measured points on this
       real specimen were recovered by the second pass. The map answers what
       the count cannot: they cluster around the holes and along the edges,
       which is the specimen talking, rather than scattering evenly, which
-      would point at the correlation settings instead. Two flat colours and
+      would point at the correlation settings instead. Two flat colors and
       no gradient between them, because the channel has exactly two states
       and a ramp would imply readings that cannot occur.
     </figcaption>
@@ -1174,7 +1174,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   <p>
     It is deliberately a <em>count</em>, not a confidence. Nothing here
     converts to a probability that a point is right, and a percentage
-    labelled confidence would claim a calibration the instrument does not
+    labeled confidence would claim a calibration the instrument does not
     have. "154 of 160 measured points carry no caution; 6 do, 5 of them
     mostly clipped" says exactly what is known and where to look.
     Cautioned points are not removed: they stay in the field, marked.
@@ -1219,7 +1219,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   </p>
 
   <figure class="plate tight">
-    <img src="../assets/point-readout.png" alt="A point readout panel listing the reference pixel, displacement, magnitude, correlation, noise floor sigma, match conditioning beta, and fitted strain for one measured point, each with a sentence beneath it saying what it cannot tell you.">
+    <img src="../assets/point-readout.png" alt="A point readout panel listing the reference pixel, displacement, magnitude, correlation, noise floor, expected error, match conditioning and fitted strain for one measured point beside a hole, each with a sentence beneath it saying what it cannot tell you.">
     <figcaption>
       <b>One point, and what each of its numbers is not.</b> Every channel
       carries a sentence stating its own limits, next to the number rather
@@ -1231,39 +1231,39 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
 
   <h1 id="reading-critically">10. Reading a field critically</h1>
   <p class="lede">
-    A colour map is persuasive by nature - smooth gradients look
+    A color map is persuasive by nature - smooth gradients look
     authoritative whether or not they deserve to. This chapter is a
     checklist for looking at any DIC field, from any tool, without being
     talked into more confidence than the data actually earns.
   </p>
 
-  <h2>Read the scale before reading the colours</h2>
+  <h2>Read the scale before reading the colors</h2>
   <p>
     What is the range, and what are the units? A field that runs from
     3.000000 to 3.000002 pixels is, for all practical purposes, uniform
-    - and drawn with the same rainbow as a field that genuinely
-    spans a wide range, it can look just as dramatic. The colours alone
+    - and drawn with the same colors as a field that genuinely
+    spans a wide range, it can look just as dramatic. The colors alone
     cannot distinguish real variation from noise sitting at the sixth
     decimal place; only the number on the scale can.
   </p>
 
-  <h2>Is zero centred, or is it not?</h2>
+  <h2>Is zero centered, or is it not?</h2>
   <p>
-    A strain scale should be centred on zero, because zero strain is a
+    A strain scale should be centered on zero, because zero strain is a
     real physical state and the sign either side of it means something
     (tension against compression). A displacement scale should not be,
     because a specimen that merely translated across the frame has no
     reason for its displacement to straddle zero at all. If a scale's
-    centring does not match which kind of quantity is on screen, treat
-    every colour on it with suspicion until that is understood.
+    centering does not match which kind of quantity is on screen, treat
+    every color on it with suspicion until that is understood.
   </p>
 
   <h2>Which direction is "worse"?</h2>
   <p>
     For an ordinary measurement, a large value is just a large value. For
     a reliability channel (Chapter 9), a large value is a warning. The
-    same warm-to-cool colour ramp can be used for both, and nothing about
-    the colours themselves tells you which reading applies - only
+    same warm-to-cool color ramp can be used for both, and nothing about
+    the colors themselves tells you which reading applies - only
     the label does. Check what is actually being shown before deciding
     whether the red patch is the interesting result or the part to
     distrust.
@@ -1298,7 +1298,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     turn it. It follows the frame and the map chosen in the main window.
   </p>
   <figure class="plate">
-    <img src="../assets/strain-relief.png" alt="A window with a lattice of thin lines on dark blue. It rises to a red peak beside each of two holes. Words in the picture say: a graph of strain, not a shape, 0.01 of strain stands 100 px tall.">
+    <img src="../assets/strain-relief.png" alt="A window with a lattice of thin lines on dark blue. It has two holes, and is higher and redder beside them. Words in the picture say: a graph of strain, not a shape, 0.01 of strain stands 100 px tall.">
     <figcaption>
       <b>A strip with two holes, pulled lengthwise.</b> The strain rises
       beside each hole. The strip itself is flat.
@@ -1317,7 +1317,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   <div class="callout">
     <p class="callout-label">The five-question pass</p>
     <p>
-      Scale and units. Centred on zero, or not. Which direction is worse.
+      Scale and units. Centered on zero, or not. Which direction is worse.
       Are the gaps real. Does this field outrun what it was built from.
       Running through these five before reading any conclusion off a DIC
       field takes seconds, and it is where most confident misreadings
@@ -1374,10 +1374,10 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     </li>
   </ul>
   <p>
-    The first two panels share one colour scale, and the third is centred
+    The first two panels share one color scale, and the third is centered
     on zero. The shared scale is what makes the comparison mean anything:
     ranged separately, a field wrong by half would be painted in exactly
-    the colours of the answer it missed.
+    the colors of the answer it missed.
   </p>
 
   <h2>Strain is compared in the measure you chose</h2>
@@ -1448,7 +1448,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     a large, smooth-looking, entirely fictitious strain reading.
   </p>
   <p>
-    The trap in verifying this: testing only with a pure stretch centred
+    The trap in verifying this: testing only with a pure stretch centered
     on the origin will not catch the bug, because under that specific kind
     of deformation the two calculations happen to agree by coincidence. It
     takes a genuinely rigid translation, tested on its own, to tell the
@@ -1680,7 +1680,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     the force of each frame comes from.
   </p>
   <p>
-    <strong>Test record, by time</strong> reads a TenSense test record and
+    <strong>Test record, by time</strong> reads a MatterSense test record and
     looks up each frame's time in it. The testing machine and the camera
     each count from their own start, so you say what the record's clock
     read at frame time 0. Get this wrong and every force is shifted, so
@@ -1788,7 +1788,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     Each target is measured against the reference on its own. A point
     followed from one target to the next would sit in that target's
     camera, which no alignment describes, so with the switch on the
-    reference is never re-anchored (Chapter 7), and the panel greys that
+    reference is never re-anchored (Chapter 7), and the panel grays that
     control and says why beside it.
   </p>
 
@@ -1869,13 +1869,13 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   </p>
 
   <figure class="plate">
-    <img src="../assets/separate-sessions.png" alt="A speckled rig with a specimen disc on it. Two tall blue rectangles at the left and right edges mark stationary ground; a green ellipse marks the region measured on the disc, which carries a displacement field coloured from blue to red, 1.04 to 1.92 px.">
+    <img src="../assets/separate-sessions.png" alt="A speckled rig with a specimen disc on it. Two tall blue rectangles at the left and right edges mark stationary ground; a green ellipse marks the region measured on the disc, which carries a displacement field colored from blue to red, 1.05 to 1.92 px.">
     <figcaption>
       <b>A target from a second session, aligned on ground.</b> The target
       was photographed 7 per cent closer, turned 3.5 degrees and shifted,
       in an image of another size. The two blue rectangles are ground
       marked on the rig; the field on the disc is the specimen's own
-      movement, 1.04 to 1.92 px, in the reference's pixels, with the
+      movement, 1.05 to 1.92 px, in the reference's pixels, with the
       camera move taken out.
     </figcaption>
   </figure>
@@ -2190,7 +2190,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     Both settings can also be drawn over the reference image, at the size
     they will actually be measured at, from the switches beside them on
     the Analysis panel. The square is the subset the correlation will
-    solve - two radii plus one pixel across, its own centre pixel
+    solve - two radii plus one pixel across, its own center pixel
     included - and the circle is the subregion the strain fit will span.
     Both are placed at the nearest point the run would really measure,
     and they follow the pointer over the image, so a candidate setting can
@@ -2389,8 +2389,8 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   <figure class="plate">
     <img src="../assets/calibrate-two-cameras.png" alt="The calibration window. At the left the board, a list of eight photograph pairs with their tilt, error, check and size, and the numbers of both cameras with their uncertainties; at the right a left and a right photograph of a tilted board of dots with a cross drawn on every dot found.">
     <figcaption>
-      <b>Eight simulated pairs.</b> The cross on each dot is where it was
-      found. The cameras that took these pictures had focal lengths of 2400
+      <b>Eight simulated pairs.</b> One was knocked and is left out by hand, and in
+      one a ring of the board is hidden. The cross on each dot is where it was found. The cameras that took these pictures had focal lengths of 2400
       and 2430 px.
     </figcaption>
   </figure>
@@ -2470,10 +2470,10 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
 
   <h2>What comes back</h2>
   <figure class="plate">
-    <img src="../assets/two-cameras.png" alt="The main window after a run with two cameras. The project list shows each left image with its right partner; the picture shows part of a speckled cylinder colored by height, highest along its middle; the Cameras section says two pairs of target images are ready.">
+    <img src="../assets/two-cameras.png" alt="The main window after a run with two cameras. The project list shows each left image with its right partner; the picture shows part of a speckled cylinder colored by strain, with a red band across its middle; the Cameras section says three pairs of target images are ready.">
     <figcaption>
-      <b>A simulated cylinder, 60 mm in radius, moved 4 mm toward the
-      cameras.</b> The map is its height above a flat plane.
+      <b>A simulated cylinder, 60 mm in radius, that stretches most in a band
+      across its middle.</b> The map is the strain along it.
     </figcaption>
   </figure>
   <p>
@@ -2501,10 +2501,9 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     window: choose another frame or another map there and it changes here.
   </p>
   <figure class="plate">
-    <img src="../assets/surface-3d.png" alt="The 3D window: a curved, speckled surface colored by height, seen a little from one side, with axes in millimeters and a color scale. The words above it say that shape and movement are at their true size and that 15 of 3364 points were not measured.">
+    <img src="../assets/surface-3d.png" alt="The 3D window: a curved, speckled surface colored by strain, seen a little from one side, with a red band across it, axes in millimeters and a color scale.">
     <figcaption>
-      <b>The same cylinder, seen from one side.</b> The notches at its edge
-      are points that were not measured.
+      <b>The same cylinder, seen from one side.</b>
     </figcaption>
   </figure>
   <p>
@@ -3252,7 +3251,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
     radius.</dd>
 
     <dt>Grid step</dt>
-    <dd>The spacing, in pixels, between neighbouring measurement points.</dd>
+    <dd>The spacing, in pixels, between neighboring measurement points.</dd>
 
     <dt>Correlation coefficient (ZNCC)</dt>
     <dd>A number stating how closely a candidate match in the target
@@ -3278,7 +3277,7 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
 
     <dt>Strain</dt>
     <dd>Local stretching or shearing, fitted from the displacements of
-    neighbouring points rather than measured directly at any one point.
+    neighboring points rather than measured directly at any one point.
     Reported in three common forms: Cauchy (small-strain), Green-Lagrange,
     and Euler-Almansi, which agree closely at small deformations and
     diverge at large ones.</dd>
@@ -3333,9 +3332,9 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
   <table class="data">
     <thead><tr><th>To do this</th><th>Look here</th></tr></thead>
     <tbody>
-      <tr><td>Import the reference or target images</td><td>Toolbar: <strong>Reference</strong>, <strong>Target</strong></td></tr>
-      <tr><td>Draw or auto-detect a region</td><td>Toolbar: <strong>Add to Region</strong> (rectangle, ellipse or polygon), <strong>Auto-detect ROI</strong></td></tr>
-      <tr><td>Cut a hole out of a region</td><td>Toolbar: <strong>Cut from Region</strong> (needs a region first)</td></tr>
+      <tr><td>Import the reference or target images</td><td>File menu or toolbar: <strong>Import Reference Image</strong>, <strong>Import Target Image(s)</strong></td></tr>
+      <tr><td>Draw or auto-detect a region</td><td>Analysis menu or toolbar: <strong>Add to Region</strong> (rectangle, ellipse or polygon), <strong>Auto-detect ROI</strong></td></tr>
+      <tr><td>Cut a hole out of a region</td><td>Analysis menu or toolbar: <strong>Cut from Region</strong> (needs a region first)</td></tr>
       <tr><td>Take one shape out of the region</td><td>Select it in the project list, then Analysis &gt; <strong>Remove Shape</strong></td></tr>
       <tr><td>Choose the solver, subset, grid step, strain settings</td><td><strong>Analysis</strong> panel</td></tr>
       <tr><td>Turn reference updating on and see its cost</td><td><strong>Analysis</strong> panel, "Reference" group</td></tr>
@@ -3344,14 +3343,19 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
       <tr><td>Leave cuts out of the subsets beside them, and the least share kept</td><td>Analysis panel, <strong>Correlation</strong> section</td></tr>
       <tr><td>Leave out where paint came off or a stain appeared</td><td>Analysis panel, <strong>Correlation</strong> section</td></tr>
       <tr><td>Follow stains with soft edges, bleaching and shade</td><td>Analysis panel, <strong>Correlation</strong> section</td></tr>
-      <tr><td>Start or stop measuring</td><td>Toolbar: <strong>Run Correlation</strong>, <strong>Stop</strong></td></tr>
+      <tr><td>Start or stop measuring</td><td>Analysis menu or toolbar: <strong>Run Correlation</strong>, <strong>Stop</strong></td></tr>
       <tr><td>Read a value at one point of the field</td><td><strong>Point</strong> panel; hover the field, click to pin</td></tr>
-      <tr><td>Switch between displacement, strain, and reliability channels</td><td>The "Showing" selector above the field</td></tr>
-      <tr><td>See which way each point moved</td><td><strong>Arrows</strong>, beside the "Showing" selector; the line under it gives their drawing scale</td></tr>
+      <tr><td>Switch between displacement, strain, and reliability channels</td><td>"Color by" above the field</td></tr>
+      <tr><td>Choose other colors for a map</td><td>The strip of colors beside "Color by". The choice stays with that map</td></tr>
+      <tr><td>Compare frames, or a prediction, on one scale</td><td>The button beside the colors: <strong>Over All Frames</strong>, or <strong>Set the Range</strong>. What lies beyond a set range has a color of its own, named under the selector</td></tr>
+      <tr><td>Go through the frames</td><td>View menu or toolbar: <strong>First</strong>, <strong>Previous</strong>, <strong>Play</strong>, <strong>Next</strong>, <strong>Last</strong></td></tr>
+      <tr><td>Save the picture with its map and scale</td><td>File menu or toolbar: <strong>Save Picture</strong></td></tr>
+      <tr><td>See which way each point moved</td><td><strong>Arrows</strong>, beside "Color by"; the line under it gives their drawing scale</td></tr>
       <tr><td>See which measured points carry a caution, and how many</td><td>Field bar over the image: <strong>Cautions</strong></td></tr>
+      <tr><td>Run the measurement</td><td>Analysis menu or toolbar: <strong>Run Correlation</strong> (F5)</td></tr>
       <tr><td>Bring the whole image back after zooming</td><td>View menu: <strong>Fit Image to Window</strong> (Ctrl+0)</td></tr>
-      <tr><td>Place a virtual extensometer</td><td>Toolbar: <strong>Extensometer</strong>, then two clicks on the specimen</td></tr>
-      <tr><td>Plot the map on screen along a line</td><td>Toolbar: <strong>Line Probe</strong>, then two clicks on the specimen</td></tr>
+      <tr><td>Place a virtual extensometer</td><td>Analysis menu or toolbar: <strong>Extensometer</strong>, then two clicks on the specimen</td></tr>
+      <tr><td>Plot the map on screen along a line</td><td>Analysis menu or toolbar: <strong>Line Probe</strong>, then two clicks on the specimen</td></tr>
       <tr><td>Plot a quantity against frame</td><td><strong>Plot</strong> panel</td></tr>
       <tr><td>See provenance for an imported image</td><td><strong>Record</strong> panel</td></tr>
       <tr><td>Export a field</td><td>File menu: <code>.vtu</code> for ParaView and FreeCAD, or <code>.csv</code>. A sequence also gets a <code>.pvd</code> that opens every frame as one animation</td></tr>
@@ -3362,10 +3366,10 @@ dl.glossary dd { margin: 1mm 0 0; color: var(--text-dim); }
       <tr><td>Say when each frame was taken</td><td><strong>Analysis</strong> panel, "Frame times" group</td></tr>
       <tr><td>Measure a target photographed after the camera moved</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Reference and target from separate sessions</strong></td></tr>
       <tr><td>Fit a camera that also tilted between the sessions</td><td><strong>Analysis</strong> panel, "Reference" group: <strong>Camera tilted between the sessions (perspective)</strong></td></tr>
-      <tr><td>Mark ground that did not move between the sessions</td><td>Toolbar: <strong>Mark Ground</strong> (rectangle, ellipse or polygon; with the switch above on)</td></tr>
+      <tr><td>Mark ground that did not move between the sessions</td><td>Analysis menu or toolbar: <strong>Mark Ground</strong> (rectangle, ellipse or polygon; with the switch above on)</td></tr>
       <tr><td>See the reference and a target one over the other</td><td>Analysis menu: <strong>Flip Between Photographs</strong></td></tr>
-      <tr><td>Align on printed code markers, where the bench is bare</td><td>Toolbar: <strong>Mark Ground</strong> menu, <strong>Mark Code Markers as Ground</strong></td></tr>
-      <tr><td>Mark a length that did not change, where there is no ground</td><td>Toolbar: <strong>Mark Ground</strong> menu, <strong>Mark Known Length</strong>, then two clicks</td></tr>
+      <tr><td>Align on printed code markers, where the bench is bare</td><td>Analysis menu or toolbar: <strong>Mark Ground</strong> menu, <strong>Mark Code Markers as Ground</strong></td></tr>
+      <tr><td>Mark a length that did not change, where there is no ground</td><td>Analysis menu or toolbar: <strong>Mark Ground</strong> menu, <strong>Mark Known Length</strong>, then two clicks</td></tr>
     </tbody>
   </table>
 

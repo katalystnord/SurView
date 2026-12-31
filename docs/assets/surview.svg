@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- SurView DIC's mark: a square of speckle and where it moved, in ember
+       (226, 92, 29) on the graphite of the view, as GridForge's and
+       PatternFab's are. tools/make-icon.sh makes the window's PNG from it. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#666a6e"/>
+      <stop offset="1" stop-color="#2e3033"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="40" fill="url(#g)"/>
+  <g stroke="#e25c1d" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <path d="M44 84 L172 84 L172 212 L44 212 Z" stroke-width="6" opacity="0.7" stroke-dasharray="2 14"/>
+    <path d="M80 44 L216 60 L200 196 L64 180 Z" stroke-width="10"/>
+  </g>
+  <g fill="#e25c1d">
+    <circle cx="112" cy="84" r="16"/><circle cx="165" cy="92" r="11"/><circle cx="138" cy="122" r="18"/>
+    <circle cx="96" cy="136" r="11"/><circle cx="176" cy="150" r="15"/><circle cx="124" cy="163" r="10"/>
+  </g>
+</svg>

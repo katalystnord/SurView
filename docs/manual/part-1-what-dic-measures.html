@@ -228,7 +228,7 @@ footer a:hover { color: var(--accent-strong); }
   <p>
     The surface has to carry a random, high-contrast texture: a
     <strong>speckle pattern</strong>. This is not decoration. It is what
-    makes the measurement possible at all. A patch of featureless grey has
+    makes the measurement possible at all. A patch of featureless gray has
     nothing distinguishing it from the patch next to it, so there is no way
     to say which pixel in the target corresponds to which pixel in the
     reference - the correspondence is genuinely ambiguous, not merely
@@ -245,7 +245,7 @@ footer a:hover { color: var(--accent-strong); }
     the target image for the patch of pixels whose pattern of light and
     dark most closely matches it - allowing that patch to have moved,
     stretched, rotated, or sheared slightly, since the surface genuinely did
-    those things between the two photographs. The centre of the best match
+    those things between the two photographs. The center of the best match
     is where that point of the surface now is. The distance between where
     it started and where it was found is the <strong>displacement</strong>
     at that point, in pixels.
@@ -254,7 +254,7 @@ footer a:hover { color: var(--accent-strong); }
     Do this at every point of the grid and the result is a
     <strong>displacement field</strong>: not one number, but a value at
     every measured point, which can be drawn as a picture - usually a
-    colour map, warm where the movement was large, cool where it was small.
+    color map, warm where the movement was large, cool where it was small.
   </p>
 
   <h2>How sure the match is</h2>
@@ -373,21 +373,21 @@ footer a:hover { color: var(--accent-strong); }
   <p>
     A correlation finds where one subset went. That answer belongs entirely
     to that one point: ask "how far did this point move" and the field has
-    a direct answer, measured by comparing that point's own neighbourhood
+    a direct answer, measured by comparing that point's own neighborhood
     in the reference against the target.
   </p>
 
   <h2>Strain does not</h2>
   <p>
     Strain is a measure of local stretching or shearing - how much a
-    small patch of material deformed relative to its own neighbours, not
-    how far it travelled. That is a <em>gradient</em> of displacement, and a
+    small patch of material deformed relative to its own neighbors, not
+    how far it traveled. That is a <em>gradient</em> of displacement, and a
     gradient has no meaning at a single point on its own: it is a
     comparison between a point and the points around it. So strain is not
     measured directly at all. It is <strong>fitted</strong>: a plane (or a
     more general surface) is fitted through the displacements of every
-    measured point inside a small neighbourhood, and the slope of that fit
-    is the strain reported at the centre.
+    measured point inside a small neighborhood, and the slope of that fit
+    is the strain reported at the center.
   </p>
   <p>
     This has real consequences, and each of them is easy to miss unless a
@@ -396,7 +396,7 @@ footer a:hover { color: var(--accent-strong); }
 
   <h3>A declined fit is not a strain of zero</h3>
   <p>
-    A fit can fail to find enough well-correlated neighbours to fit through
+    A fit can fail to find enough well-correlated neighbors to fit through
     at all. When that happens, the honest answer is "not established here",
     and a tool that quietly reports zero in that case is lying in the most
     dangerous possible direction: zero looks like a real, specific,
@@ -419,9 +419,9 @@ footer a:hover { color: var(--accent-strong); }
     on holes.
   </p>
 
-  <h3>Neighbourhoods can be silently substituted</h3>
+  <h3>Neighborhoods can be silently substituted</h3>
   <p>
-    A fit needs a minimum number of neighbouring points inside its
+    A fit needs a minimum number of neighboring points inside its
     subregion. If a subregion does not contain enough of them - near
     an edge of the measured area, or near a hole, or wherever the
     displacement field itself is sparse - some engines will quietly
@@ -447,10 +447,10 @@ footer a:hover { color: var(--accent-strong); }
 
   <h3>The trap that is easiest to fall into: extrapolation dressed as measurement</h3>
   <p>
-    Here is the one worth reading twice. A strain fit is centred on a
-    point and built from that point's <em>neighbours</em>. Nothing stops
-    the fit from succeeding at a centre point whose own displacement was
-    <em>rejected</em>: the centre simply excludes itself from its own
+    Here is the one worth reading twice. A strain fit is centered on a
+    point and built from that point's <em>neighbors</em>. Nothing stops
+    the fit from succeeding at a center point whose own displacement was
+    <em>rejected</em>: the center simply excludes itself from its own
     regression and still receives a strain value extrapolated entirely from
     points around it. That value describes a place the instrument never
     actually got a reading from, and on the screen it is completely
@@ -465,9 +465,9 @@ footer a:hover { color: var(--accent-strong); }
     points the instrument had already given up on. The fix is a rule that
     is nowhere in the correlation engine itself and has to be added on
     top: <strong>strain is reported only at a point whose own displacement
-    was measured.</strong> A rejected centre gets no strain value, however
-    good its neighbours look, because a value there would be an
-    extrapolation wearing the same colour as a measurement.
+    was measured.</strong> A rejected center gets no strain value, however
+    good its neighbors look, because a value there would be an
+    extrapolation wearing the same color as a measurement.
   </p>
 
   <div class="callout warn">
@@ -484,25 +484,25 @@ footer a:hover { color: var(--accent-strong); }
   <h2>Two display choices that follow from this</h2>
   <p>
     Because strain and displacement are different kinds of quantity, they
-    should not share a colour convention. A strain field's scale is
-    centred on zero, because zero strain is a real physical state (nothing
+    should not share a color convention. A strain field's scale is
+    centered on zero, because zero strain is a real physical state (nothing
     stretched) and the sign either side of it is meaningful (tension
-    against compression). A displacement field's scale is not centred,
+    against compression). A displacement field's scale is not centered,
     because a displacement of zero is only "wherever the reference frame
     happens to sit" - a specimen that simply translated across the
-    frame would spend half its colour range on values that cannot occur if
+    frame would spend half its color range on values that cannot occur if
     the scale were forced to straddle zero.
   </p>
 
   <figure class="plate">
-    <img src="../assets/strain-rotation.png" alt="A strain field over a speckled specimen that was rotated rather than deformed. The map is near-uniform on a diverging scale centred on zero, running from -0.000457 to 0.000116.">
+    <img src="../assets/strain-rotation.png" alt="A strain field over a speckled specimen that was rotated rather than deformed. The map is near-uniform on a diverging scale centered on zero, running from -0.000475 to 0.000107.">
     <figcaption>
       <b>A rotation is not a strain.</b> This specimen was turned, not
       stretched, and the correct answer is zero strain everywhere. The
-      fitted field reads -0.000457 to 0.000116 across the whole specimen:
+      fitted field reads -0.000475 to 0.000107 across the whole specimen:
       zero, to within the method's own noise. A shape function that
       mistook rotation for strain would read around 0.017 here, the sine
-      of the angle, and it would look entirely plausible on a colour map.
+      of the angle, and it would look entirely plausible on a color map.
     </figcaption>
   </figure>
 
@@ -529,7 +529,7 @@ footer a:hover { color: var(--accent-strong); }
   <p>
     The fix is the same everywhere it applies: use a value that cannot be
     mistaken for a measurement - not-a-number, a missing entry, a
-    hole in a colour map - and carry a separate flag saying whether a
+    hole in a color map - and carry a separate flag saying whether a
     value was actually established. "Nothing here" and "zero here" have to
     stay two different, unconfusable states, all the way from the engine
     to the screen to whatever file the result is exported into.
@@ -613,7 +613,7 @@ footer a:hover { color: var(--accent-strong); }
     pattern.
   </p>
   <p>
-    The only reliable fix is to normalise every image, on the way in, to
+    The only reliable fix is to normalize every image, on the way in, to
     one stated row order, and to make every other coordinate in the system
     (a click on screen, a region's corners, a measured point, a rendered
     field) agree with that same order and with nothing else. Once that is
@@ -655,7 +655,7 @@ footer a:hover { color: var(--accent-strong); }
     <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">Roadmap</a>
     <a href="https://github.com/katalystnord/SurView">GitHub</a>
   </div>
-  <p>The SurView DIC Manual, version 0.8.0 (2026-12-30).<br>
+  <p>The SurView DIC Manual, version 0.9.0 (2026-12-30).<br>
   A Katalyst Nord project. Free and open source, LGPL-2.1-or-later.</p>
 </footer>
 

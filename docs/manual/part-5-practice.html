@@ -358,7 +358,7 @@ footer a:hover { color: var(--accent-strong); }
     Both settings can also be drawn over the reference image, at the size
     they will actually be measured at, from the switches beside them on
     the Analysis panel. The square is the subset the correlation will
-    solve - two radii plus one pixel across, its own centre pixel
+    solve - two radii plus one pixel across, its own center pixel
     included - and the circle is the subregion the strain fit will span.
     Both are placed at the nearest point the run would really measure,
     and they follow the pointer over the image, so a candidate setting can
@@ -557,8 +557,8 @@ footer a:hover { color: var(--accent-strong); }
   <figure class="plate">
     <img src="../assets/calibrate-two-cameras.png" alt="The calibration window. At the left the board, a list of eight photograph pairs with their tilt, error, check and size, and the numbers of both cameras with their uncertainties; at the right a left and a right photograph of a tilted board of dots with a cross drawn on every dot found.">
     <figcaption>
-      <b>Eight simulated pairs.</b> The cross on each dot is where it was
-      found. The cameras that took these pictures had focal lengths of 2400
+      <b>Eight simulated pairs.</b> One was knocked and is left out by hand, and in
+      one a ring of the board is hidden. The cross on each dot is where it was found. The cameras that took these pictures had focal lengths of 2400
       and 2430 px.
     </figcaption>
   </figure>
@@ -638,10 +638,10 @@ footer a:hover { color: var(--accent-strong); }
 
   <h2>What comes back</h2>
   <figure class="plate">
-    <img src="../assets/two-cameras.png" alt="The main window after a run with two cameras. The project list shows each left image with its right partner; the picture shows part of a speckled cylinder colored by height, highest along its middle; the Cameras section says two pairs of target images are ready.">
+    <img src="../assets/two-cameras.png" alt="The main window after a run with two cameras. The project list shows each left image with its right partner; the picture shows part of a speckled cylinder colored by strain, with a red band across its middle; the Cameras section says three pairs of target images are ready.">
     <figcaption>
-      <b>A simulated cylinder, 60 mm in radius, moved 4 mm toward the
-      cameras.</b> The map is its height above a flat plane.
+      <b>A simulated cylinder, 60 mm in radius, that stretches most in a band
+      across its middle.</b> The map is the strain along it.
     </figcaption>
   </figure>
   <p>
@@ -669,10 +669,9 @@ footer a:hover { color: var(--accent-strong); }
     window: choose another frame or another map there and it changes here.
   </p>
   <figure class="plate">
-    <img src="../assets/surface-3d.png" alt="The 3D window: a curved, speckled surface colored by height, seen a little from one side, with axes in millimeters and a color scale. The words above it say that shape and movement are at their true size and that 15 of 3364 points were not measured.">
+    <img src="../assets/surface-3d.png" alt="The 3D window: a curved, speckled surface colored by strain, seen a little from one side, with a red band across it, axes in millimeters and a color scale.">
     <figcaption>
-      <b>The same cylinder, seen from one side.</b> The notches at its edge
-      are points that were not measured.
+      <b>The same cylinder, seen from one side.</b>
     </figcaption>
   </figure>
   <p>
@@ -1408,7 +1407,7 @@ footer a:hover { color: var(--accent-strong); }
     <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">Roadmap</a>
     <a href="https://github.com/katalystnord/SurView">GitHub</a>
   </div>
-  <p>The SurView DIC Manual, version 0.8.0 (2026-12-30).<br>
+  <p>The SurView DIC Manual, version 0.9.0 (2026-12-30).<br>
   A Katalyst Nord project. Free and open source, LGPL-2.1-or-later.</p>
 </footer>
 
