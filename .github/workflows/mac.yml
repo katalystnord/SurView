@@ -47,8 +47,8 @@ jobs:
       - name: Build
         id: build
         run: cmake --build build -- -k 0
-      - name: Test
-        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 3 -LE needs_x11 --timeout 900
+      - name: Test   # one at a time: each takes all the cores there are
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -LE needs_x11 --timeout 900
       # The image is made after a failed test too: one run says all it can. The job is red either way.
       - name: The disk image
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

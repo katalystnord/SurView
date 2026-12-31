@@ -11,7 +11,13 @@
 # kept in memory, as on many Linux systems, they pile up there.
 # Several tests run at once. Each taking every processor, and waiting for its threads at full speed, made one of 12 seconds
 # need more than 300 on a busy computer.
-set(SURVIEW_TEST_THREADS "OMP_NUM_THREADS=8;OMP_WAIT_POLICY=passive;LP_NUM_THREADS=8")
+# ⚑ Never more than there are cores: Eigen's threads wait for each other without letting go of theirs, and on
+# a Mac with three cores calibrating two cameras took nine minutes with eight.
+cmake_host_system_information(RESULT surview_threads QUERY NUMBER_OF_LOGICAL_CORES)
+if(surview_threads GREATER 8 OR surview_threads LESS 1)
+    set(surview_threads 8)
+endif()
+set(SURVIEW_TEST_THREADS "OMP_NUM_THREADS=${surview_threads};OMP_WAIT_POLICY=passive;LP_NUM_THREADS=${surview_threads}")
 set(SURVIEW_TEST_TMP ${CMAKE_CURRENT_BINARY_DIR}/tmp)
 file(MAKE_DIRECTORY ${SURVIEW_TEST_TMP})
 
