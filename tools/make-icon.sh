@@ -25,3 +25,22 @@ inkscape --export-type=png --export-width=256 --export-height=256 \
          "$repo/packaging/surview.svg"
 
 echo "make-icon: wrote packaging/surview-256.png"
+
+# The Mac's icon and its disk image's window: one TIFF with a 1x and a 2x page, as ParaView's.
+work="$(mktemp -d "$repo/packaging/icon.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+for size in 16 32 64 128 256 512 1024; do
+    rsvg-convert -w "$size" -o "$work/$size.png" "$repo/packaging/surview.svg"
+done
+python3 - "$work" "$repo/packaging/macos/SurView.icns" <<'PY'
+import sys
+from PIL import Image
+pictures = [Image.open(f"{sys.argv[1]}/{s}.png").convert("RGBA") for s in (16, 32, 64, 128, 256, 512, 1024)]
+pictures[-1].save(sys.argv[2], format="ICNS", append_images=pictures[:-1])
+PY
+rsvg-convert -w 500 -h 365 -o "$work/1x.png" "$repo/packaging/macos/dmg-background.svg"
+rsvg-convert -w 1000 -h 730 -o "$work/2x.png" "$repo/packaging/macos/dmg-background.svg"
+magick \( "$work/1x.png" -set units PixelsPerInch -set density 72 \) \
+       \( "$work/2x.png" -set units PixelsPerInch -set density 144 \) \
+       -alpha off -compress lzw "$repo/packaging/macos/dmg-background.tiff"
+echo "make-icon: wrote packaging/macos/SurView.icns and dmg-background.tiff"

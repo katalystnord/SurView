@@ -1,0 +1,17 @@
+# What SurView is built against for the Mac: conda-forge has Qt 6, VTK and OpenCV for both kinds of it.
+name: surview
+channels:
+  - conda-forge
+dependencies:
+  - cmake
+  - ninja
+  - python
+  - qt6-main
+  # Ubuntu 26.04's versions, so a run and its picture are the same everywhere.
+  - vtk-base=9.5.2
+  - libopencv=4.10.0
+  - eigen=3.4.0
+  - tbb-devel
+  - llvm-openmp
+  # VTK's CMake files name this module on macOS, where conda-forge ships it apart. SurView loads none of it.
+  - vtk-io-ffmpeg=9.5.2

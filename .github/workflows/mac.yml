@@ -1,0 +1,77 @@
+name: mac
+
+# SurView's disk images, for Apple silicon and Intel: built from conda-forge's libraries, tested, and the app
+# run out of its image. Apart from release.yml, because GitHub's Macs are often all taken: the images are the
+# run's artifacts, and a person puts them on the release.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  mac:
+    name: SurView on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-26, wgpu: macos-aarch64}
+          - {os: macos-15-intel, wgpu: macos-x86_64}
+    defaults:
+      run:
+        shell: bash -el {0}
+    env:
+      # The oldest macOS the app runs on; tools/macos/smoke-test.sh checks that nothing in it asks for a newer.
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: SurView
+      # ⚑ Not cached: a cache keeps the libraries and leaves out the packages their licenses are in.
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: SurView/packaging/macos/environment.yml
+      - name: Check out the pinned engine
+        run: |
+          . SurView/cmake/opencorr.pin
+          git clone -q --filter=blob:none "$SURVIEW_OPENCORR_REMOTE" OpenCorr
+          git -C OpenCorr checkout -q --detach "$SURVIEW_OPENCORR_PIN"
+          OpenCorr/tools/fetch-wgpu-native.sh ${{ matrix.wgpu }} wgpu
+      - name: Configure
+        run: |
+          cmake -S SurView -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$CONDA_PREFIX" \
+            -DOpenMP_ROOT="$CONDA_PREFIX" -DSURVIEW_MAC_APP=ON -DSURVIEW_WGPU_DIR="$PWD/wgpu"
+      - name: Build
+        id: build
+        run: cmake --build build -- -k 0
+      - name: Test
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 3 -LE needs_x11 --timeout 900
+      # The image is made after a failed test too: one run says all it can. The job is red either way.
+      - name: The disk image
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 20
+        run: |
+          cpack="$(dirname "$(command -v cmake)")/cpack"
+          # hdiutil now and then says "Resource busy" on these machines; that, and nothing else, is tried again.
+          set -o pipefail
+          for try in 1 2 3; do
+            if (cd build && "$cpack" -G DragNDrop -B "$GITHUB_WORKSPACE/packages") 2>&1 | tee cpack.log; then break; fi
+            if [ "$try" = 3 ] || ! grep -q 'Resource busy' cpack.log; then exit 1; fi
+            rm -rf packages
+            sleep 20
+          done
+          rm -rf packages/_CPack_Packages
+          ls -l packages
+      - name: The image mounts and its app runs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: SMOKE_PICTURE="$PWD/window.png" SurView/tools/macos/dmg-test.sh packages "$CONDA_PREFIX/lib"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: SurView-${{ matrix.wgpu }}
+          path: |
+            packages/SurView-*.dmg
+            window.png

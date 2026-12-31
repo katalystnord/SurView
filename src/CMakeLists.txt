@@ -307,7 +307,13 @@ vtk_module_autoinit(
 # beside the bin directory.
 include(GNUInstallDirs)
 
-install(TARGETS SurView RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+option(SURVIEW_MAC_APP "macOS: install as SurView.app, with every library it loads" OFF)
+if(APPLE AND SURVIEW_MAC_APP)
+    install(TARGETS SurView RUNTIME_DEPENDENCY_SET surview_runtime RUNTIME DESTINATION MacOS)
+    set(CMAKE_INSTALL_DOCDIR share/doc/surview)
+else()
+    install(TARGETS SurView RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 
 # ⚑ The desktop entry and the icon are what turn an installed tree into an
 # application a desktop can OFFER, rather than a binary somebody has to know the
@@ -330,3 +336,7 @@ install(FILES ${CMAKE_SOURCE_DIR}/resources/icons/paraview/Copyright.txt ${CMAKE
 # along with a program.
 install(FILES ${SURVIEW_OPENCORR_DIR}/LICENSE ${SURVIEW_OPENCORR_DIR}/THIRD-PARTY-LICENSES.md
         DESTINATION ${CMAKE_INSTALL_DOCDIR}/OpenCorr)
+
+if(APPLE AND SURVIEW_MAC_APP)
+    include(${CMAKE_SOURCE_DIR}/packaging/macos/bundle.cmake)
+endif()

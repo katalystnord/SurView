@@ -1,9 +1,8 @@
-name: windows and macos
+name: windows
 
-# Whether SurView builds and measures on Windows and macOS. A package for either comes after that.
+# Whether SurView builds and measures on Windows, and its installer and .zip. The Mac has mac.yml.
 #
-# Windows by a push to the branch windows-macos or by hand, macOS by hand only: it takes a while, and
-# neither system is released for yet.
+# By a push to the branch windows-macos, by hand, or by release.yml: it takes a while.
 
 on:
   push:
@@ -151,37 +150,3 @@ jobs:
           name: windows-check
           path: check
           if-no-files-found: ignore
-
-  macos:
-    # Only when asked for by hand, and only on an Intel Mac (David, 2026-12-28). Homebrew compiles
-    # everything SurView needs there itself: 90 minutes went by without a line of ours (2026-12-27).
-    if: github.event_name == 'workflow_dispatch'
-    name: macOS (Intel)
-    runs-on: macos-15-intel
-    concurrency:
-      group: macos-15-intel-${{ github.ref }}
-      cancel-in-progress: true
-    timeout-minutes: 350
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: SurView
-      - name: Install dependencies
-        run: brew install --quiet ninja qt vtk opencv eigen libomp
-      - name: Check out the pinned engine
-        run: |
-          . SurView/cmake/opencorr.pin
-          git clone -q --filter=blob:none "$SURVIEW_OPENCORR_REMOTE" OpenCorr
-          git -C OpenCorr checkout -q --detach "$SURVIEW_OPENCORR_PIN"
-      - name: Configure
-        run: cmake -S SurView -B build -G Ninja -DOpenMP_ROOT="$(brew --prefix libomp)"
-      - name: Build
-        run: cmake --build build -- -k 0
-      - name: Test
-        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -j 3 -LE needs_x11 --timeout 900
-      - name: The engine's fast loops, and its answers
-        if: always()
-        run: |
-          cmake -S OpenCorr -B engine -G Ninja -DOPENCORR_BUILD_SMOKE_TEST=ON -DOpenMP_ROOT="$(brew --prefix libomp)"
-          cmake --build engine --target wide_loops_smoke_test same_answers_smoke_test
-          ctest --test-dir engine -R 'wide_loops|same_answers' -V

@@ -1236,7 +1236,8 @@ Understood well enough to start, large enough to need their own care.
   transforms with pocketfft since 2026-12-25 (BSD), and the container keeps out what
   else came along under the GPL: Poppler, a database client and JBIG-KIT.
   ~~Then the `.deb`~~: `tools/make-deb.sh` since 2026-12-31, for Ubuntu 26.04 and
-  newer, the first whose VTK is built with Qt 6. macOS remains.
+  newer, the first whose VTK is built with Qt 6. The Mac's disk images are made by `.github/workflows/mac.yml`,
+  apart from the release, which does not wait for them.
 
 ## Big
 

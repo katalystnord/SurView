@@ -328,6 +328,8 @@ makes it on a clean system and `tools/check-deb.sh` measures an example with it 
 - ⚑ **What is handed out is built with `--release`, in a Debian 12 container** (`tools/appimage/`): an AppImage
   does not carry the C library, and Ubuntu's OpenCV brought GPL libraries, which are refused by name.
   `tools/appimage/check-runs.sh` measures an example on three bare systems and looks at the picture.
+- **The Mac's disk images** come from `.github/workflows/mac.yml` (`packaging/macos`, `tools/macos`), apart from
+  the release, which never waits for them. ⚑ `library-notices.py` refuses a library under the GPL.
 - ⚑ SurView is linked to `libGL.so.1` in the package: a carried `libOpenGL.so.0` newer than the system's half
   gave a black window.
 - ⚑ **A column of settings is a `PanelScrollArea`, never a plain QScrollArea**, which asks for no width.
