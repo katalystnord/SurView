@@ -226,6 +226,10 @@ MainWindow::~MainWindow()
         m_workerThread->quit();
         m_workerThread->wait();
     }
+    // ⚑ A dock says that it is hidden while Qt takes the window apart, after everything this
+    // class holds is gone. Found by the sanitizers: every window test shows it there, none without.
+    for (QDockWidget *dock : findChildren<QDockWidget *>())
+        disconnect(dock, nullptr, this, nullptr);
 }
 
 void MainWindow::createActions()

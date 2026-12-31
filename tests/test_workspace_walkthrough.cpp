@@ -4799,12 +4799,14 @@ void TestWorkspaceWalkthrough::the_points_drawn_in_the_subregion_are_the_ones_th
     step->setValue(40);
     QVERIFY2(viewport->settingsPreviewShowsNeighbours(),
              "a wide-open grid still refused to mark its points");
-    step->setValue(2);
+    // The finest step there is: at 2 px it hung on how much of the window the picture was
+    // given, and with another computer's letters that was enough to open the grid.
+    step->setValue(1);
     QVERIFY2(!viewport->settingsPreviewShowsNeighbours(),
              "a grid too fine to tell apart was drawn point by point anyway");
     // The count on the panel is exact either way, which is what makes hiding
     // the marks honest rather than a loss.
-    QVERIFY(somethingOnScreenSays(&window, QString::number(gridPointsInSubregion(30.0, 2))));
+    QVERIFY(somethingOnScreenSays(&window, QString::number(gridPointsInSubregion(30.0, 1))));
 
     step->setValue(7);
 
