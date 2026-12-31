@@ -239,7 +239,7 @@ void RecordPanel::setExtremeRow(QLabel *row, const ImageRecord &record,
                                 bool isTypeLimit)
 {
     if (!record.extremesCounted) {
-        row->setText(tr("not counted - sample type not recognised"));
+        row->setText(tr("not counted - sample type not recognized"));
         return;
     }
 

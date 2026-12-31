@@ -175,7 +175,7 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
                               QObject::tr("The first solve did not measure this "
                                           "point well. It was solved again from "
                                           "a displacement fitted to its reliable "
-                                          "neighbours, and the correlation below "
+                                          "neighbors, and the correlation below "
                                           "is its own."),
                               false});
     }
@@ -311,7 +311,7 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
                                            measured(double(point.eyy)),
                                            measured(double(point.exy))),
                                   QObject::tr("Fitted from the displacements of "
-                                              "this point's neighbours, not "
+                                              "this point's neighbors, not "
                                               "measured here."),
                                   false});
             if (point.strainError >= 0.f) {
@@ -328,7 +328,7 @@ PointReadout pointReadout(const CorrelationResult &result, int index)
         } else {
             readout.lines.append({QObject::tr("Strain exx, eyy, exy"),
                                   QObject::tr("not fitted here"),
-                                  QObject::tr("Too few neighbours cleared the "
+                                  QObject::tr("Too few neighbors cleared the "
                                               "correlation floor for a fit. Not "
                                               "a strain of zero."),
                                   true});

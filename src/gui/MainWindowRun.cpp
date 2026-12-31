@@ -542,7 +542,7 @@ void MainWindow::logFrameResult(int frame, QString name, const CorrelationResult
     if (result.recoveryRequested) {
         if (result.recoveredPoints > 0) {
             log(tr("  %1 of those points were measured on the second pass, "
-                   "from a displacement fitted to their reliable neighbours "
+                   "from a displacement fitted to their reliable neighbors "
                    "and then solved again (%2 round(s)). Each carries its own "
                    "correlation and is marked as recovered.")
                     .arg(result.recoveredPoints)
@@ -631,7 +631,7 @@ void MainWindow::logFrameResult(int frame, QString name, const CorrelationResult
                     .arg(double(kStrainFitCorrelationFloor), 0, 'g', 2));
         }
         if (result.strainFitted == 0) {
-            log(tr("  No point had enough well-correlated neighbours inside its "
+            log(tr("  No point had enough well-correlated neighbors inside its "
                    "subregion. Widen the subregion, lower the minimum, or "
                    "improve the correlation."));
         }

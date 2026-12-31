@@ -287,14 +287,14 @@ void ComparisonWindow::redraw()
     m_stated.caption->setText(
         tr("The answer this frame states, at every one of the %1 points the run "
            "attempted, including the ones it could not measure. %2. On the same "
-           "colour scale as the panel beside it, which is what makes the two "
+           "color scale as the panel beside it, which is what makes the two "
            "comparable at a glance.")
             .arg(count(attempted), rangeText(stated, channel)));
 
     if (accuracy.valid) {
         m_error.caption->setText(
             tr("Measured minus stated, at the %1 points measured. Mean error %2, "
-               "worst %3 at (%4, %5), RMS %6. Centred on zero, because zero here "
+               "worst %3 at (%4, %5), RMS %6. Centered on zero, because zero here "
                "is the answer being right.")
                 .arg(count(accuracy.compared),
                      quantity(accuracy.meanAbsolute, channel),

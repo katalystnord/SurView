@@ -71,7 +71,7 @@ PoiGridExtent poiGridExtent(int imageWidth, int imageHeight, int subsetRadius,
         if (extent.lastX < extent.firstX || extent.lastY < extent.firstY) {
             extent.refusal =
                 tr("The region of interest lies entirely within %1 px of the "
-                   "image border, and a subset of that radius cannot be centred "
+                   "image border, and a subset of that radius cannot be centered "
                    "there.")
                     .arg(subsetRadius);
             return extent;

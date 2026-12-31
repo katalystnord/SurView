@@ -357,7 +357,7 @@ index_body = """
     simplify the right ones away.
   </p>
 
-  <h2>How it is organised</h2>
+  <h2>How it is organized</h2>
   <p>
     Five parts, in the order a measurement actually happens. <strong>Part
     I</strong> is the physics: what a correlation measures, why strain is a
@@ -366,7 +366,7 @@ index_body = """
     measurement: the region, the sequence, the reference, and what happens
     when a point cannot be measured. <strong>Part III</strong> is trust: the
     two numbers that say how far a result can be relied on, and how to read
-    a coloured field without being misled by it. <strong>Part IV</strong> is
+    a colored field without being misled by it. <strong>Part IV</strong> is
     what comes after one field: reading a whole test as a curve, and taking
     a result somewhere else. <strong>Part V</strong> is practice: speckling
     a specimen, choosing settings, lighting a rig.
@@ -404,7 +404,7 @@ index_body = """
       State the version, because what a result means depends on it: the
       recovery pass, reference updating and the reliability figures each
       arrived in a specific version, and a reader reproducing your
-      measurement needs to know which behaviour they are matching.
+      measurement needs to know which behavior they are matching.
     </p>
   </div>
 
@@ -412,7 +412,7 @@ index_body = """
     <p class="callout-label">Where to start</p>
     <p>
       New to DIC: begin at Chapter 1 and read Part I straight through.
-      Already know DIC and want SurView's specific behaviour: start at
+      Already know DIC and want SurView's specific behavior: start at
       Part II. Only want to know whether to trust a result you already
       have: go straight to Part III.
     </p>
@@ -445,7 +445,7 @@ part1_body = """
   <p>
     The surface has to carry a random, high-contrast texture: a
     <strong>speckle pattern</strong>. This is not decoration. It is what
-    makes the measurement possible at all. A patch of featureless grey has
+    makes the measurement possible at all. A patch of featureless gray has
     nothing distinguishing it from the patch next to it, so there is no way
     to say which pixel in the target corresponds to which pixel in the
     reference - the correspondence is genuinely ambiguous, not merely
@@ -462,7 +462,7 @@ part1_body = """
     the target image for the patch of pixels whose pattern of light and
     dark most closely matches it - allowing that patch to have moved,
     stretched, rotated, or sheared slightly, since the surface genuinely did
-    those things between the two photographs. The centre of the best match
+    those things between the two photographs. The center of the best match
     is where that point of the surface now is. The distance between where
     it started and where it was found is the <strong>displacement</strong>
     at that point, in pixels.
@@ -471,7 +471,7 @@ part1_body = """
     Do this at every point of the grid and the result is a
     <strong>displacement field</strong>: not one number, but a value at
     every measured point, which can be drawn as a picture - usually a
-    colour map, warm where the movement was large, cool where it was small.
+    color map, warm where the movement was large, cool where it was small.
   </p>
 
   <h2>How sure the match is</h2>
@@ -590,21 +590,21 @@ part1_body = """
   <p>
     A correlation finds where one subset went. That answer belongs entirely
     to that one point: ask "how far did this point move" and the field has
-    a direct answer, measured by comparing that point's own neighbourhood
+    a direct answer, measured by comparing that point's own neighborhood
     in the reference against the target.
   </p>
 
   <h2>Strain does not</h2>
   <p>
     Strain is a measure of local stretching or shearing - how much a
-    small patch of material deformed relative to its own neighbours, not
-    how far it travelled. That is a <em>gradient</em> of displacement, and a
+    small patch of material deformed relative to its own neighbors, not
+    how far it traveled. That is a <em>gradient</em> of displacement, and a
     gradient has no meaning at a single point on its own: it is a
     comparison between a point and the points around it. So strain is not
     measured directly at all. It is <strong>fitted</strong>: a plane (or a
     more general surface) is fitted through the displacements of every
-    measured point inside a small neighbourhood, and the slope of that fit
-    is the strain reported at the centre.
+    measured point inside a small neighborhood, and the slope of that fit
+    is the strain reported at the center.
   </p>
   <p>
     This has real consequences, and each of them is easy to miss unless a
@@ -613,7 +613,7 @@ part1_body = """
 
   <h3>A declined fit is not a strain of zero</h3>
   <p>
-    A fit can fail to find enough well-correlated neighbours to fit through
+    A fit can fail to find enough well-correlated neighbors to fit through
     at all. When that happens, the honest answer is "not established here",
     and a tool that quietly reports zero in that case is lying in the most
     dangerous possible direction: zero looks like a real, specific,
@@ -636,9 +636,9 @@ part1_body = """
     on holes.
   </p>
 
-  <h3>Neighbourhoods can be silently substituted</h3>
+  <h3>Neighborhoods can be silently substituted</h3>
   <p>
-    A fit needs a minimum number of neighbouring points inside its
+    A fit needs a minimum number of neighboring points inside its
     subregion. If a subregion does not contain enough of them - near
     an edge of the measured area, or near a hole, or wherever the
     displacement field itself is sparse - some engines will quietly
@@ -664,10 +664,10 @@ part1_body = """
 
   <h3>The trap that is easiest to fall into: extrapolation dressed as measurement</h3>
   <p>
-    Here is the one worth reading twice. A strain fit is centred on a
-    point and built from that point's <em>neighbours</em>. Nothing stops
-    the fit from succeeding at a centre point whose own displacement was
-    <em>rejected</em>: the centre simply excludes itself from its own
+    Here is the one worth reading twice. A strain fit is centered on a
+    point and built from that point's <em>neighbors</em>. Nothing stops
+    the fit from succeeding at a center point whose own displacement was
+    <em>rejected</em>: the center simply excludes itself from its own
     regression and still receives a strain value extrapolated entirely from
     points around it. That value describes a place the instrument never
     actually got a reading from, and on the screen it is completely
@@ -682,9 +682,9 @@ part1_body = """
     points the instrument had already given up on. The fix is a rule that
     is nowhere in the correlation engine itself and has to be added on
     top: <strong>strain is reported only at a point whose own displacement
-    was measured.</strong> A rejected centre gets no strain value, however
-    good its neighbours look, because a value there would be an
-    extrapolation wearing the same colour as a measurement.
+    was measured.</strong> A rejected center gets no strain value, however
+    good its neighbors look, because a value there would be an
+    extrapolation wearing the same color as a measurement.
   </p>
 
   <div class="callout warn">
@@ -701,25 +701,25 @@ part1_body = """
   <h2>Two display choices that follow from this</h2>
   <p>
     Because strain and displacement are different kinds of quantity, they
-    should not share a colour convention. A strain field's scale is
-    centred on zero, because zero strain is a real physical state (nothing
+    should not share a color convention. A strain field's scale is
+    centered on zero, because zero strain is a real physical state (nothing
     stretched) and the sign either side of it is meaningful (tension
-    against compression). A displacement field's scale is not centred,
+    against compression). A displacement field's scale is not centered,
     because a displacement of zero is only "wherever the reference frame
     happens to sit" - a specimen that simply translated across the
-    frame would spend half its colour range on values that cannot occur if
+    frame would spend half its color range on values that cannot occur if
     the scale were forced to straddle zero.
   </p>
 
   <figure class="plate">
-    <img src="../assets/strain-rotation.png" alt="A strain field over a speckled specimen that was rotated rather than deformed. The map is near-uniform on a diverging scale centred on zero, running from -0.000475 to 0.000107.">
+    <img src="../assets/strain-rotation.png" alt="A strain field over a speckled specimen that was rotated rather than deformed. The map is near-uniform on a diverging scale centered on zero, running from -0.000475 to 0.000107.">
     <figcaption>
       <b>A rotation is not a strain.</b> This specimen was turned, not
       stretched, and the correct answer is zero strain everywhere. The
       fitted field reads -0.000475 to 0.000107 across the whole specimen:
       zero, to within the method's own noise. A shape function that
       mistook rotation for strain would read around 0.017 here, the sine
-      of the angle, and it would look entirely plausible on a colour map.
+      of the angle, and it would look entirely plausible on a color map.
     </figcaption>
   </figure>
 
@@ -746,7 +746,7 @@ part1_body = """
   <p>
     The fix is the same everywhere it applies: use a value that cannot be
     mistaken for a measurement - not-a-number, a missing entry, a
-    hole in a colour map - and carry a separate flag saying whether a
+    hole in a color map - and carry a separate flag saying whether a
     value was actually established. "Nothing here" and "zero here" have to
     stay two different, unconfusable states, all the way from the engine
     to the screen to whatever file the result is exported into.
@@ -830,7 +830,7 @@ part1_body = """
     pattern.
   </p>
   <p>
-    The only reliable fix is to normalise every image, on the way in, to
+    The only reliable fix is to normalize every image, on the way in, to
     one stated row order, and to make every other coordinate in the system
     (a click on screen, a region's corners, a measured point, a rendered
     field) agree with that same order and with nothing else. Once that is
@@ -871,7 +871,7 @@ part2_body = """
     photograph - the specimen fills only part of the frame, and the
     background around it correlates against itself perfectly well while
     telling you nothing you want to know. Restricting where points are
-    placed is not just an optimisation; it changes what the result can
+    placed is not just an optimization; it changes what the result can
     honestly claim.
   </p>
 
@@ -911,8 +911,8 @@ part2_body = """
     A region of interest can be drawn by hand, shape by shape, or
     proposed automatically by segmenting the image for wherever the
     speckle is strong enough to correlate well. The two are not the same
-    kind of claim: a hand-drawn boundary is a person's judgement about
-    where the specimen is, and a detected one is an algorithm's judgement
+    kind of claim: a hand-drawn boundary is a person's judgment about
+    where the specimen is, and a detected one is an algorithm's judgment
     about where the pattern is measurable, which are related but different
     questions. A result should carry which kind of boundary produced it,
     because a reader deciding how much to trust the edge of a field needs
@@ -921,7 +921,7 @@ part2_body = """
 
   <h2>What a region actually restricts</h2>
   <p>
-    A region decides where the <em>centres</em> of measurement points are
+    A region decides where the <em>centers</em> of measurement points are
     allowed to sit. By itself it does not shrink the subset each point
     correlates over: a point near the edge of a region still looks at a
     full subset of pixels around it, some of which lie outside the
@@ -938,7 +938,7 @@ part2_body = """
     chose not to measure is fairly harmless to include, and a hole showing
     the background behind the specimen is not. Ask of any tool which of
     the two it does, because a full subset near a boundary and a masked
-    one produce different numbers there and neither is labelled.
+    one produce different numbers there and neither is labeled.
   </p>
 
   <h2>A hole is not decoration</h2>
@@ -986,7 +986,7 @@ part2_body = """
   <p>
     The same softness that applies at the outer boundary applies at a
     hole's edge too, and for the same reason: a subset extends beyond the
-    single point it is centred on. A point just outside a hole can still
+    single point it is centered on. A point just outside a hole can still
     have a subset that reaches partway into it, picking up some pixels
     that are genuinely background and do not move with the specimen. That
     pulls its answer very slightly toward "did not move," in the same
@@ -1239,7 +1239,7 @@ part2_body = """
     field - if it is built so that it can never make anything worse.
   </p>
 
-  <h2>Borrowing from the neighbours, then re-solving in full</h2>
+  <h2>Borrowing from the neighbors, then re-solving in full</h2>
   <p>
     A subset's correlation search has to start somewhere, and if that
     starting guess is far from the real answer, the search can fail to
@@ -1255,7 +1255,7 @@ part2_body = """
     it has been correlated properly from that guess - with its own,
     independently earned correlation score. Reporting the fitted value
     directly, without re-solving, would put an interpolation borrowed from
-    a point's neighbours into the field wearing the same appearance as a
+    a point's neighbors into the field wearing the same appearance as a
     real measurement, which is exactly the trap Chapter 2 describes for
     strain, one step further along the same idea.
   </p>
@@ -1271,8 +1271,8 @@ part2_body = """
   </p>
   <p>
     Recovery spreads in rounds: points recovered in one round become
-    trustworthy neighbours for the next, so repair can work its way into
-    the middle of a large failed patch that had no good neighbour at all
+    trustworthy neighbors for the next, so repair can work its way into
+    the middle of a large failed patch that had no good neighbor at all
     on the very first attempt.
   </p>
 
@@ -1291,13 +1291,13 @@ part2_body = """
   </p>
 
   <figure class="plate">
-    <img src="../assets/repair-map.png" alt="A map showing which points a second pass repaired on a real dogbone specimen. Most of the field is one flat colour for points measured on the first solve, with patches of a second colour around the two holes, and along the edges.">
+    <img src="../assets/repair-map.png" alt="A map showing which points a second pass repaired on a real dogbone specimen. Most of the field is one flat color for points measured on the first solve, with patches of a second color around the two holes, and along the edges.">
     <figcaption>
       <b>Where the repairs fell.</b> 982 of 6675 measured points on this
       real specimen were recovered by the second pass. The map answers what
       the count cannot: they cluster around the holes and along the edges,
       which is the specimen talking, rather than scattering evenly, which
-      would point at the correlation settings instead. Two flat colours and
+      would point at the correlation settings instead. Two flat colors and
       no gradient between them, because the channel has exactly two states
       and a ramp would imply readings that cannot occur.
     </figcaption>
@@ -1502,7 +1502,7 @@ part3_body = """
   <p>
     It is deliberately a <em>count</em>, not a confidence. Nothing here
     converts to a probability that a point is right, and a percentage
-    labelled confidence would claim a calibration the instrument does not
+    labeled confidence would claim a calibration the instrument does not
     have. "154 of 160 measured points carry no caution; 6 do, 5 of them
     mostly clipped" says exactly what is known and where to look.
     Cautioned points are not removed: they stay in the field, marked.
@@ -1559,39 +1559,39 @@ part3_body = """
 
   <h1 id="reading-critically">10. Reading a field critically</h1>
   <p class="lede">
-    A colour map is persuasive by nature - smooth gradients look
+    A color map is persuasive by nature - smooth gradients look
     authoritative whether or not they deserve to. This chapter is a
     checklist for looking at any DIC field, from any tool, without being
     talked into more confidence than the data actually earns.
   </p>
 
-  <h2>Read the scale before reading the colours</h2>
+  <h2>Read the scale before reading the colors</h2>
   <p>
     What is the range, and what are the units? A field that runs from
     3.000000 to 3.000002 pixels is, for all practical purposes, uniform
     - and drawn with the same colors as a field that genuinely
-    spans a wide range, it can look just as dramatic. The colours alone
+    spans a wide range, it can look just as dramatic. The colors alone
     cannot distinguish real variation from noise sitting at the sixth
     decimal place; only the number on the scale can.
   </p>
 
-  <h2>Is zero centred, or is it not?</h2>
+  <h2>Is zero centered, or is it not?</h2>
   <p>
-    A strain scale should be centred on zero, because zero strain is a
+    A strain scale should be centered on zero, because zero strain is a
     real physical state and the sign either side of it means something
     (tension against compression). A displacement scale should not be,
     because a specimen that merely translated across the frame has no
     reason for its displacement to straddle zero at all. If a scale's
-    centring does not match which kind of quantity is on screen, treat
-    every colour on it with suspicion until that is understood.
+    centering does not match which kind of quantity is on screen, treat
+    every color on it with suspicion until that is understood.
   </p>
 
   <h2>Which direction is "worse"?</h2>
   <p>
     For an ordinary measurement, a large value is just a large value. For
     a reliability channel (Chapter 9), a large value is a warning. The
-    same warm-to-cool colour ramp can be used for both, and nothing about
-    the colours themselves tells you which reading applies - only
+    same warm-to-cool color ramp can be used for both, and nothing about
+    the colors themselves tells you which reading applies - only
     the label does. Check what is actually being shown before deciding
     whether the red patch is the interesting result or the part to
     distrust.
@@ -1645,7 +1645,7 @@ part3_body = """
   <div class="callout">
     <p class="callout-label">The five-question pass</p>
     <p>
-      Scale and units. Centred on zero, or not. Which direction is worse.
+      Scale and units. Centered on zero, or not. Which direction is worse.
       Are the gaps real. Does this field outrun what it was built from.
       Running through these five before reading any conclusion off a DIC
       field takes seconds, and it is where most confident misreadings
@@ -1702,10 +1702,10 @@ part3_body = """
     </li>
   </ul>
   <p>
-    The first two panels share one colour scale, and the third is centred
+    The first two panels share one color scale, and the third is centered
     on zero. The shared scale is what makes the comparison mean anything:
     ranged separately, a field wrong by half would be painted in exactly
-    the colours of the answer it missed.
+    the colors of the answer it missed.
   </p>
 
   <h2>Strain is compared in the measure you chose</h2>
@@ -1779,7 +1779,7 @@ part4_body = """
     a large, smooth-looking, entirely fictitious strain reading.
   </p>
   <p>
-    The trap in verifying this: testing only with a pure stretch centred
+    The trap in verifying this: testing only with a pure stretch centered
     on the origin will not catch the bug, because under that specific kind
     of deformation the two calculations happen to agree by coincidence. It
     takes a genuinely rigid translation, tested on its own, to tell the
@@ -2119,7 +2119,7 @@ part4_body = """
     Each target is measured against the reference on its own. A point
     followed from one target to the next would sit in that target's
     camera, which no alignment describes, so with the switch on the
-    reference is never re-anchored (Chapter 7), and the panel greys that
+    reference is never re-anchored (Chapter 7), and the panel grays that
     control and says why beside it.
   </p>
 
@@ -2200,7 +2200,7 @@ part4_body = """
   </p>
 
   <figure class="plate">
-    <img src="../assets/separate-sessions.png" alt="A speckled rig with a specimen disc on it. Two tall blue rectangles at the left and right edges mark stationary ground; a green ellipse marks the region measured on the disc, which carries a displacement field coloured from blue to red, 1.05 to 1.92 px.">
+    <img src="../assets/separate-sessions.png" alt="A speckled rig with a specimen disc on it. Two tall blue rectangles at the left and right edges mark stationary ground; a green ellipse marks the region measured on the disc, which carries a displacement field colored from blue to red, 1.05 to 1.92 px.">
     <figcaption>
       <b>A target from a second session, aligned on ground.</b> The target
       was photographed 7 per cent closer, turned 3.5 degrees and shifted,
@@ -2524,7 +2524,7 @@ part5_body = """
     Both settings can also be drawn over the reference image, at the size
     they will actually be measured at, from the switches beside them on
     the Analysis panel. The square is the subset the correlation will
-    solve - two radii plus one pixel across, its own centre pixel
+    solve - two radii plus one pixel across, its own center pixel
     included - and the circle is the subregion the strain fit will span.
     Both are placed at the nearest point the run would really measure,
     and they follow the pointer over the image, so a candidate setting can
@@ -3588,7 +3588,7 @@ appendix_body = """
     radius.</dd>
 
     <dt>Grid step</dt>
-    <dd>The spacing, in pixels, between neighbouring measurement points.</dd>
+    <dd>The spacing, in pixels, between neighboring measurement points.</dd>
 
     <dt>Correlation coefficient (ZNCC)</dt>
     <dd>A number stating how closely a candidate match in the target
@@ -3614,7 +3614,7 @@ appendix_body = """
 
     <dt>Strain</dt>
     <dd>Local stretching or shearing, fitted from the displacements of
-    neighbouring points rather than measured directly at any one point.
+    neighboring points rather than measured directly at any one point.
     Reported in three common forms: Cauchy (small-strain), Green-Lagrange,
     and Euler-Almansi, which agree closely at small deformations and
     diverge at large ones.</dd>
@@ -3737,7 +3737,7 @@ print("all bodies staged")
 pages = [
     ("index",                          "Front matter",
      "Digital image correlation, measured carefully",
-     "Who this manual is for, how it is organised, and what is not written yet.",
+     "Who this manual is for, how it is organized, and what is not written yet.",
      index_body, None),
     ("part-1-what-dic-measures",       "Part I: What DIC measures",
      "Part I. What DIC measures - The SurView DIC Manual",
@@ -3981,7 +3981,7 @@ def read_back_page_numbers(pdf_path):
     """Which printed page each chapter and reference section starts on.
 
     Read out of the rendered PDF with pdftotext, one page at a time, by
-    looking for the chapter's own heading text. Matched on a normalised,
+    looking for the chapter's own heading text. Matched on a normalized,
     space-collapsed form because the PDF's extracted text breaks lines
     wherever the layout did, and only the FIRST page a heading appears on
     counts - a chapter mentioned again later must not move its own entry.

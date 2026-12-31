@@ -314,7 +314,7 @@ QString fieldChannelNote(FieldChannel channel)
     case FieldChannel::StrainXX:
     case FieldChannel::StrainYY:
     case FieldChannel::StrainXY:
-        return QObject::tr("Fitted from the displacements of neighbouring "
+        return QObject::tr("Fitted from the displacements of neighboring "
                            "points, not measured at this one, so it describes a "
                            "subregion rather than a pixel.");
     case FieldChannel::NoiseFloor:

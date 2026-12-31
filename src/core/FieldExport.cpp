@@ -487,7 +487,7 @@ QString writeFieldVtu(const QString &path, const CorrelationResult &result,
     state(grid, "coordinate_frame",
           twoCameras ? spaceStatement()
                      : QObject::tr("Reference image pixels: x right, y down, origin at the "
-                                   "top-left pixel centre. Displacement u and v are in the "
+                                   "top-left pixel center. Displacement u and v are in the "
                                    "same frame, so a positive v is movement DOWN the image."));
 
     state(grid, "reference_image", provenance.reference.filePath);
@@ -892,7 +892,7 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                              "would read as a real measurement of no movement, "
                              "and nothing downstream could tell the two apart."));
     csvNote(out, QObject::tr("Coordinates are reference image pixels: x right, "
-                             "y down, origin at the top-left pixel centre. "
+                             "y down, origin at the top-left pixel center. "
                              "Displacement u and v are in the same frame, so a "
                              "positive v is movement DOWN the image."));
     const bool twoCameras = result.twoCameras.used;
@@ -964,7 +964,7 @@ QString writeFieldCsv(const QString &path, const CorrelationResult &result,
                                    "from at least %3 points, excluding any "
                                    "point correlating below %4. Fitted at %5 of "
                                    "%6 points. Strain is FITTED from the "
-                                   "neighbours of a point, not measured at it. ")
+                                   "neighbors of a point, not measured at it. ")
                                .arg(strainMeasureName(result.strainMeasure))
                                .arg(result.strainRadius, 0, 'g', 4)
                                .arg(settings.strainMinPoints)

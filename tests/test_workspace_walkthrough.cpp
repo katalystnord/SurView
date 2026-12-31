@@ -921,7 +921,7 @@ void TestWorkspaceWalkthrough::the_panel_warns_when_the_strain_subregion_cannot_
     // outside. Until 2026-12-23 the panel counted those four and said nothing.
     strainMinimum->setValue(4);
     QVERIFY2(somethingOnScreenSays(&window, QStringLiteral("nearest")),
-             "a subregion holding only its own centre drew no warning");
+             "a subregion holding only its own center drew no warning");
     strainRadius->setValue(20.5);
     QVERIFY2(!somethingOnScreenSays(&window, QStringLiteral("nearest")),
              "the warning stayed up after the settings were made satisfiable");
@@ -1418,7 +1418,7 @@ void TestWorkspaceWalkthrough::the_colour_scale_is_clear_of_the_legend_the_bar_a
         QVERIFY2(!scale.intersects(bar->geometry()),
                  qPrintable(where + QStringLiteral(", under the explanation bar")));
         QVERIFY2(!image.intersects(QRectF(scale)),
-                 qPrintable(where + QStringLiteral(", the image runs under the colour "
+                 qPrintable(where + QStringLiteral(", the image runs under the color "
                                                    "scale (%1, %2) to (%3, %4)")
                                         .arg(image.left()).arg(image.top())
                                         .arg(image.right()).arg(image.bottom())));
@@ -4182,10 +4182,10 @@ void TestWorkspaceWalkthrough::the_second_pass_is_on_screen_and_says_what_it_doe
     QVERIFY(gridStep);
     gridStep->setValue(3);
     QVERIFY2(somethingOnScreenSays(&window, QStringLiteral("within 12 px")),
-             "the derived neighbourhood is not stated for a 3 px grid step");
+             "the derived neighborhood is not stated for a 3 px grid step");
     gridStep->setValue(5);
     QVERIFY2(somethingOnScreenSays(&window, QStringLiteral("within 20 px")),
-             "the stated neighbourhood did not follow the grid step it is "
+             "the stated neighborhood did not follow the grid step it is "
              "derived from, so the panel is describing a run that will not "
              "happen");
 }

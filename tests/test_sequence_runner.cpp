@@ -266,9 +266,9 @@ void TestSequenceRunner::stopping_reaches_into_the_frame_that_is_running()
 
     QCOMPARE(done.size(), 1);
     QVERIFY2(done.at(0).at(1).toBool(),
-             "a cancelled sequence reported itself as a clean finish");
+             "a canceled sequence reported itself as a clean finish");
     QVERIFY2(delivered < targets.size(),
-             qPrintable(QStringLiteral("cancelling measured %1 of %2 frames anyway")
+             qPrintable(QStringLiteral("canceling measured %1 of %2 frames anyway")
                             .arg(delivered)
                             .arg(targets.size())));
 

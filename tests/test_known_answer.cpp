@@ -802,7 +802,7 @@ void TestKnownAnswer::a_run_that_measured_nothing_is_still_scaled_against_what_i
 
     // Only when there is nothing on either side is there no range to give.
     QVERIFY2(!sharedColourRange(nothingMeasured, nothingMeasured, false, lowest, highest),
-             "two empty fields produced a colour range out of nothing");
+             "two empty fields produced a color range out of nothing");
 }
 
 QTEST_MAIN(TestKnownAnswer)

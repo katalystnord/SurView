@@ -107,7 +107,7 @@ QStringList alignmentReport(const SessionAlignmentRecord &alignment)
         const double *h = alignment.homography;
         lines << tr("Target from a separate session (%1 x %2 px), aligned on %3, as a "
                     "camera tilted between the sessions: its scale runs from %4 to %5 "
-                    "across the region measured, and it turns the region's centre by "
+                    "across the region measured, and it turns the region's center by "
                     "%6 degrees.")
                      .arg(alignment.targetWidth)
                      .arg(alignment.targetHeight)

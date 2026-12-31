@@ -224,7 +224,7 @@ void TestRecovery::the_defaults_are_permissive_about_what_is_tried_and_strict_ab
 
     QVERIFY2(fresh.enabled,
              "the pass runs by default: it cannot make a solved point worse, "
-             "and neighbour-guided initialisation is the norm of the field "
+             "and neighbor-guided initialization is the norm of the field "
              "rather than an extra");
     QVERIFY2(fresh.retryBelowZncc > 0.5,
              "permissive: retry more than the engine's own example does");
@@ -324,7 +324,7 @@ void TestRecovery::a_pass_nobody_asked_for_and_a_field_with_nothing_to_repair_bo
     CorrelationResult repairable = perfect;
     repairable.points[9] = rejected(9);
     QVERIFY2(recoveryCanRun(repairable, RecoveryPolicy{}),
-             "a field with a failed point and nine good neighbours declined");
+             "a field with a failed point and nine good neighbors declined");
 }
 
 void TestRecovery::a_field_with_exactly_enough_seeds_can_run()
@@ -581,7 +581,7 @@ void TestRecovery::the_derivation_says_on_screen_where_its_numbers_came_from()
              qPrintable(QStringLiteral("derivation must state the radius it "
                                        "produced, said: ") + said));
     QVERIFY2(said.contains(QStringLiteral("9")),
-             qPrintable(QStringLiteral("derivation must state the neighbour "
+             qPrintable(QStringLiteral("derivation must state the neighbor "
                                        "floor, said: ") + said));
 }
 

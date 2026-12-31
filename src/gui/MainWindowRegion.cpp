@@ -590,7 +590,7 @@ void MainWindow::showRoiInProject()
         notes << groundSummary(m_roi);
     if (m_roi.knownLength.isValid())
         notes << m_roi.knownLength.describe();
-    notes << tr("Selects the point centres that get measured. Each subset still "
+    notes << tr("Selects the point centers that get measured. Each subset still "
                 "reaches up to its radius beyond the boundary, so pixels just "
                 "outside it contribute to the points near its edge.");
     if (!m_roi.limitation.isEmpty())
@@ -612,7 +612,7 @@ void MainWindow::onRoiDrawn(const RegionOfInterest &roi)
 
     const QRect box = m_roi.bounds();
     log(tr("Region of interest adjusted - %1, bounding box "
-           "%2×%3 px at (%4, %5). Point centres are taken inside it; each "
+           "%2×%3 px at (%4, %5). Point centers are taken inside it; each "
            "subset still reaches up to its radius beyond it.")
             .arg(regionSummary(m_roi))
             .arg(box.width())

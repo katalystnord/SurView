@@ -117,7 +117,7 @@ void TestSubsetOverlay::the_overlay_sits_on_the_grid_the_run_will_lay_out()
         const SubsetOverlay overlay = overlayAt(pointer.x(), pointer.y());
         QVERIFY(overlay.valid);
         QVERIFY2(isARunPosition(positions, overlay.centreX, overlay.centreY),
-                 qPrintable(QStringLiteral("centred at (%1, %2), which is not a "
+                 qPrintable(QStringLiteral("centered at (%1, %2), which is not a "
                                            "position the run measures")
                                 .arg(overlay.centreX).arg(overlay.centreY)));
 
@@ -145,7 +145,7 @@ void TestSubsetOverlay::it_is_never_drawn_where_the_run_could_not_place_a_point(
                      && overlay.centreY - overlay.subsetRadius >= 0.0
                      && overlay.centreX + overlay.subsetRadius <= kWidth - 1
                      && overlay.centreY + overlay.subsetRadius <= kHeight - 1,
-                 qPrintable(QStringLiteral("a subset centred at (%1, %2) reaches "
+                 qPrintable(QStringLiteral("a subset centered at (%1, %2) reaches "
                                            "outside the picture")
                                 .arg(overlay.centreX).arg(overlay.centreY)));
     }
@@ -163,7 +163,7 @@ void TestSubsetOverlay::a_region_keeps_the_overlay_inside_what_will_be_measured(
     const SubsetOverlay overlay = overlayAt(600.0, 440.0, 16, 10, true, 25.0, roi);
     QVERIFY(overlay.valid);
     QVERIFY2(roi.bounds().contains(QPoint(int(overlay.centreX), int(overlay.centreY))),
-             qPrintable(QStringLiteral("centred at (%1, %2), outside the region "
+             qPrintable(QStringLiteral("centered at (%1, %2), outside the region "
                                        "being measured")
                             .arg(overlay.centreX).arg(overlay.centreY)));
 }
@@ -211,7 +211,7 @@ void TestSubsetOverlay::near_an_edge_only_the_neighbours_that_exist_are_drawn()
     const SubsetOverlay corner = overlayAt(0.0, 0.0, 16, 10, true, 40.0);
     QVERIFY(middle.valid && corner.valid);
     QVERIFY2(corner.neighbours.size() < middle.neighbours.size(),
-             qPrintable(QStringLiteral("the corner drew %1 neighbours and the "
+             qPrintable(QStringLiteral("the corner drew %1 neighbors and the "
                                        "middle %2")
                             .arg(corner.neighbours.size())
                             .arg(middle.neighbours.size())));
@@ -227,7 +227,7 @@ void TestSubsetOverlay::every_point_drawn_is_a_point_the_run_would_place()
 
     for (const QPointF &point : overlay.neighbours) {
         QVERIFY2(isARunPosition(positions, point.x(), point.y()),
-                 qPrintable(QStringLiteral("drew a neighbour at (%1, %2), where "
+                 qPrintable(QStringLiteral("drew a neighbor at (%1, %2), where "
                                            "the run places nothing")
                                 .arg(point.x()).arg(point.y())));
         // And inside the subregion it is drawn as being in.
@@ -266,7 +266,7 @@ void TestSubsetOverlay::every_point_drawn_at_every_edge_is_one_the_run_would_pla
         for (const QPointF &point : overlay.neighbours) {
             QVERIFY2(isARunPosition(positions, point.x(), point.y()),
                      qPrintable(QStringLiteral("at the %1 the overlay drew a "
-                                               "neighbour at (%2, %3), where the "
+                                               "neighbor at (%2, %3), where the "
                                                "run places nothing")
                                     .arg(QString::fromLatin1(corner.where))
                                     .arg(point.x()).arg(point.y())));
@@ -394,9 +394,9 @@ void TestSubsetOverlay::a_neighbour_exactly_on_the_grids_own_edge_is_one_of_its_
             touchesFirstY = true;
     }
     QVERIFY2(touchesFirstX,
-             "the neighbour sitting exactly on the grid's first column was dropped");
+             "the neighbor sitting exactly on the grid's first column was dropped");
     QVERIFY2(touchesFirstY,
-             "the neighbour sitting exactly on the grid's first row was dropped");
+             "the neighbor sitting exactly on the grid's first row was dropped");
 
     // The far bounds are a separate pair of comparisons in the code.
     const SubsetOverlay far =
@@ -413,9 +413,9 @@ void TestSubsetOverlay::a_neighbour_exactly_on_the_grids_own_edge_is_one_of_its_
             touchesLastY = true;
     }
     QVERIFY2(touchesLastX,
-             "the neighbour sitting exactly on the grid's last column was dropped");
+             "the neighbor sitting exactly on the grid's last column was dropped");
     QVERIFY2(touchesLastY,
-             "the neighbour sitting exactly on the grid's last row was dropped");
+             "the neighbor sitting exactly on the grid's last row was dropped");
 }
 
 void TestSubsetOverlay::a_strain_subregion_of_exactly_no_radius_is_not_a_subregion()
@@ -428,7 +428,7 @@ void TestSubsetOverlay::a_strain_subregion_of_exactly_no_radius_is_not_a_subregi
     const SubsetOverlay none = overlayAt(320.0, 240.0, 16, 10, true, 0.0);
     QVERIFY(none.valid);
     QVERIFY2(!none.hasSubregion, "a subregion of no radius is not drawn");
-    QVERIFY2(none.neighbours.isEmpty(), "and has no neighbours");
+    QVERIFY2(none.neighbours.isEmpty(), "and has no neighbors");
 
     const SubsetOverlay negative = overlayAt(320.0, 240.0, 16, 10, true, -5.0);
     QVERIFY2(!negative.hasSubregion, "nor is one of negative radius");
@@ -439,7 +439,7 @@ void TestSubsetOverlay::a_strain_subregion_of_exactly_no_radius_is_not_a_subregi
     QCOMPARE(int(exact.neighbours.size()), 1);
     const SubsetOverlay small = overlayAt(320.0, 240.0, 16, 10, true, 10.5);
     QVERIFY2(small.hasSubregion, "a subregion just over one grid step is drawn");
-    QVERIFY2(small.neighbours.size() > 1, "and holds more than its own centre");
+    QVERIFY2(small.neighbours.size() > 1, "and holds more than its own center");
 }
 
 // ⚑ Two survivors in SubsetOverlay.cpp are EQUIVALENT and are recorded rather

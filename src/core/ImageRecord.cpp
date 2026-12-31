@@ -95,7 +95,7 @@ QString ImageRecord::pixelTypeName() const
     case VTK_UNSIGNED_INT:   return QStringLiteral("32-bit unsigned integer");
     case VTK_FLOAT:          return QStringLiteral("32-bit floating point");
     case VTK_DOUBLE:         return QStringLiteral("64-bit floating point");
-    default:                 return QStringLiteral("unrecognised type");
+    default:                 return QStringLiteral("unrecognized type");
     }
 }
 

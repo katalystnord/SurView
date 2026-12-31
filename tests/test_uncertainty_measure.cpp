@@ -245,7 +245,7 @@ void TestUncertaintyMeasure::the_run_reports_the_image_noise_that_scaled_every_n
     QVERIFY2(result.referenceNoise > 0.0,
              "the run reports no noise estimate for the reference image");
     QVERIFY2(result.referenceNoise < 128.0,
-             qPrintable(QStringLiteral("an 8-bit image was estimated at %1 grey "
+             qPrintable(QStringLiteral("an 8-bit image was estimated at %1 gray "
                                        "levels of noise, which is not credible")
                             .arg(result.referenceNoise)));
 }
