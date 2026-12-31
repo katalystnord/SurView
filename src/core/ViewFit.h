@@ -75,3 +75,13 @@ constexpr int kOverlayGap = 6;         // between two overlays
 // place is left for the scale at all.
 ScreenBox placeScaleBar(int viewWidth, int viewHeight, int freeTop, int freeBottom,
                         const ScreenBox &legend);
+
+// How large the program's window opens, on a screen with this much free: what is wanted, or what fits.
+//
+// ⚑ Never left to the system to squeeze: on a Mac with a small screen that showed SurView as stripes, with
+// every row of its picture read at the length it had before (2026-12-31).
+struct WindowSize
+{
+    int width = 0, height = 0;
+};
+WindowSize openingSize(int wantedWidth, int wantedHeight, int screenWidth, int screenHeight);

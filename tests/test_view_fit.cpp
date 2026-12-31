@@ -19,6 +19,7 @@ class TestViewFit : public QObject
     Q_OBJECT
 
 private slots:
+    void a_window_opens_no_larger_than_its_screen();
     void without_bars_the_image_is_centred_and_fills_the_tighter_axis();
     void a_tall_image_shrinks_to_the_band_left_free();
     void an_inset_moves_the_image_down_not_up();
@@ -158,6 +159,21 @@ void TestViewFit::the_scale_never_meets_the_bars_or_the_legend_at_any_size()
             }
         }
     }
+}
+
+void TestViewFit::a_window_opens_no_larger_than_its_screen()
+{
+    // With room for its own title bar and edges.
+    const WindowSize small = openingSize(1440, 900, 1024, 677);
+    QVERIFY(small.width < 1024 && small.width > 950);
+    QVERIFY(small.height < 677 - 30 && small.height > 580);
+    // Only the side that is short gives way.
+    const WindowSize low = openingSize(1440, 900, 1920, 700);
+    QCOMPARE(low.width, 1440);
+    QVERIFY(low.height < 670);
+    const WindowSize large = openingSize(1440, 900, 1920, 1050);
+    QCOMPARE(large.width, 1440);
+    QCOMPARE(large.height, 900);
 }
 
 QTEST_GUILESS_MAIN(TestViewFit)

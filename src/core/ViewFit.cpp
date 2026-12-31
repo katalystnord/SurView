@@ -81,3 +81,9 @@ ScreenBox placeScaleBar(int viewWidth, int viewHeight, int freeTop, int freeBott
     }
     return edge;
 }
+
+WindowSize openingSize(int wantedWidth, int wantedHeight, int screenWidth, int screenHeight)
+{
+    constexpr int kEdges = 16, kTitleBar = 48;
+    return {std::min(wantedWidth, screenWidth - kEdges), std::min(wantedHeight, screenHeight - kTitleBar)};
+}

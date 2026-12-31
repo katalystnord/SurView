@@ -2,6 +2,7 @@
 
 #include "CollapsibleSection.h"
 #include "Look.h"
+#include "core/ViewFit.h"
 #include "core/NextStep.h"
 #include "PanelScrollArea.h"
 #include "CalibrationWindow.h"
@@ -24,6 +25,7 @@
 #include "core/Sequence.h"
 #include "core/StrainError.h"
 
+#include <QScreen>
 #include <QAbstractSpinBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -147,7 +149,9 @@ MainWindow::MainWindow(QWidget *parent)
     // Wider, and in the accent under the pointer.
     setStyleSheet(QStringLiteral("QMainWindow::separator { background: palette(midlight); width: 6px; height: 6px; }"
                                  "QMainWindow::separator:hover { background: %1; }").arg(ember.name()));
-    resize(1440, 900);
+    const QSize free = screen()->availableSize();
+    const WindowSize opening = openingSize(1440, 900, free.width(), free.height());
+    resize(opening.width, opening.height);
 
     m_viewport = new ImageViewport(this);
     setCentralWidget(m_viewport);
