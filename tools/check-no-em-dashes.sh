@@ -34,35 +34,24 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 # all look identical in a code font leaves the rest to arrive in its place.
 dashes=$(printf '\342\200\220\|\342\200\221\|\342\200\223\|\342\200\224\|\342\210\222')
 
+# Tracked files, plus files that are new but not ignored.
+#
+# ⚑ Tracked-only silently skipped anything not yet added, so running this by
+# hand on a file just written reported "clean" about a file it never opened.
+# Found when a new page for the website passed with an em-dash in its title.
+#
+# One grep over all of them, since one for each file took over a minute on a busy
+# computer. -I leaves out what is not text; -s what is listed and no longer there.
 if [ "$#" -gt 0 ]; then
-    files=$*
+    lines=$(grep -InsH "$dashes" -- "$@" || true)
 else
-    # Tracked files, plus files that are new but not ignored.
-    #
-    # ⚑ Tracked-only silently skipped anything not yet added, so running this by
-    # hand on a file just written reported "clean" about a file it never opened.
-    # The pre-commit hook was never fooled, because staging makes a file
-    # tracked - but a check whose manual run does not mean what a reader thinks
-    # it means is worse than no manual run at all. Found when a new page for the
-    # website passed with an em-dash in its title.
-    files=$(git -C "$here" ls-files --cached --others --exclude-standard)
+    lines=$(cd "$here" && git ls-files -z --cached --others --exclude-standard | xargs -0 grep -InsH "$dashes" -- || true)
 fi
-
 found=0
-for f in $files; do
-    [ -f "$here/$f" ] || [ -f "$f" ] || continue
-    path="$f"
-    [ -f "$path" ] || path="$here/$f"
-    # Skip anything that is not text.
-    case "$(file -b --mime-type "$path" 2>/dev/null)" in
-        text/*|application/json|application/javascript) ;;
-        *) continue ;;
-    esac
-    if grep -n "$dashes" "$path" >/dev/null 2>&1; then
-        grep -n "$dashes" "$path" | sed "s|^|$f:|"
-        found=$((found + 1))
-    fi
-done
+if [ -n "$lines" ]; then
+    printf '%s\n' "$lines"
+    found=$(printf '%s\n' "$lines" | cut -d: -f1 | sort -u | wc -l)
+fi
 
 if [ "$found" -ne 0 ]; then
     echo ""
