@@ -23,7 +23,8 @@ docker exec -e DEBIAN_FRONTEND=noninteractive "$name" bash -euc '
     SurView /usr/share/surview/examples/synthetic/tension_0[01].tif >/tmp/log 2>&1 &
     for i in $(seq 40); do xdotool search --name "SurView DIC" >/dev/null 2>&1 && break; sleep 0.5; done
     sleep 4; import -window root /tmp/start.png
-    xdotool key F5; sleep 14; import -window root /tmp/measured.png
+    # F5 by its place on the keyboard: by its name, xdotool sends Alt+F5 on 26.04
+    xdotool key 71; sleep 14; import -window root /tmp/measured.png
     hues() { convert "$1" -crop 420x260+520+190 +repage -colorspace HSB -channel G -separate -threshold 15% -format "%[fx:round(100*mean)]" info:; }
     before=$(hues /tmp/start.png); after=$(hues /tmp/measured.png)
     echo "a map over $before% of the picture before, $after% after"
