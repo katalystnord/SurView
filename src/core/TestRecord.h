@@ -4,13 +4,13 @@
 #include <QString>
 #include <QVector>
 
-// The force side of a TenSense test record (TenSense docs/specs/
+// The force side of a MatterSense test record (MatterSense docs/specs/
 // test-record-v1.md): what SurView needs to say which force a frame was taken
 // at, and nothing else. Read at the file level only (tenet 6).
 struct TestRecord
 {
     QString path;      // of the manifest
-    QString label;     // "S355-07/manifest.tsrec": which record, without where
+    QString label;     // "S355-07/manifest.msrec": which record, without where
     QString sha256;    // of the manifest, which itself holds every file's hash
 
     // From frames.csv: the force each image was captured at, by the image's
@@ -29,7 +29,7 @@ struct TestRecord
 
     bool isOpen() const { return !path.isEmpty(); }
 
-    // Linear between the two nearest samples, as TenSense does it. NaN outside
+    // Linear between the two nearest samples, as MatterSense does it. NaN outside
     // the record, and beside a sample with no force: never extrapolated, never
     // reached across.
     double forceAt(double seconds) const;

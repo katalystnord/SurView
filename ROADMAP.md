@@ -778,14 +778,14 @@ Understood well enough to start, large enough to need their own care.
      inside scans on 2026-12-29 (`landmark_voxels`, spec section 6.1). Left
      open: typing a pixel size directly, for a calibrated lens or a microscope,
      and reading displacements in mm on screen.
-  4. ~~**A force for each frame**, from the TenSense test record or typed.~~
+  4. ~~**A force for each frame**, from the MatterSense test record or typed.~~
      DONE 2026-12-23: from a record by image or by time, typed, or pasted from a
      spreadsheet. The reference image has one too (`reference_force_N`), since a
      preloaded specimen's movement is counted from the preload. Left open: finding the offset between the machine's clock and
      the camera's from an event both saw. Curves are plotted against time or
      force since 2026-12-24, time also on a logarithmic axis and in the
      unit that suits the test.
-     Joining by image is tested against TenSense's spec only, until TenSense
+     Joining by image is tested against MatterSense's spec only, until MatterSense
      captures frames and writes such a record.
 
 - **Glare on the specimen itself.** Left over from decision 4. The first step

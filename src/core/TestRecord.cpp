@@ -103,10 +103,9 @@ QString openTestRecord(const QString &path, TestRecord &record)
         return QObject::tr("Could not open %1: %2.").arg(label, file.errorString());
     const QByteArray bytes = file.readAll();
     const QJsonObject manifest = QJsonDocument::fromJson(bytes).object();
-    // "tenforge" is what TenSense was called before 2026-11-15.
     const QString format = manifest[QStringLiteral("format")].toString();
-    if (format != QLatin1String("tensense-record") && format != QLatin1String("tenforge-record"))
-        return QObject::tr("%1 is not a TenSense test record.").arg(label);
+    if (format != QLatin1String("mattersense-record"))
+        return QObject::tr("%1 is not a MatterSense test record.").arg(label);
     const QString version = manifest[QStringLiteral("version")].toString();
     if (version.section(QLatin1Char('.'), 0, 0) != QLatin1String("1")) {
         return QObject::tr("%1 is version %2 of the test record; this SurView reads version 1.")

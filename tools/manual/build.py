@@ -2011,7 +2011,7 @@ part4_body = """
     the force of each frame comes from.
   </p>
   <p>
-    <strong>Test record, by time</strong> reads a TenSense test record and
+    <strong>Test record, by time</strong> reads a MatterSense test record and
     looks up each frame's time in it. The testing machine and the camera
     each count from their own start, so you say what the record's clock
     read at frame time 0. Get this wrong and every force is shifted, so

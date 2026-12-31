@@ -1,6 +1,6 @@
 # The Windows installer, of the folder tools/windows/make-package.sh has laid out and that script calls:
 #   cmake -S packaging/windows -B <build> -DSTAGE=<folder> -DVERSION=<version>   and then cpack
-# As TenSense's and GridForge's: for everyone or for the user alone, and not signed by a paid certificate.
+# As MatterSense's and GridForge's: for everyone or for the user alone, and not signed by a paid certificate.
 cmake_minimum_required(VERSION 3.21)
 project(SurViewInstaller VERSION ${VERSION} LANGUAGES NONE)
 install(DIRECTORY "${STAGE}/" DESTINATION .)

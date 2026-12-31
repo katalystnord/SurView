@@ -3297,7 +3297,7 @@ void TestWorkspaceWalkthrough::a_test_record_gives_each_frame_its_force_by_time(
     auto *source = controlLabelled<QComboBox>(&window, QStringLiteral("Force on each frame"));
     chooseText(source, QStringLiteral("by time"));
     QVERIFY(somethingOnScreenSays(&window, QStringLiteral("Open the test record")));
-    QVERIFY(window.openForceRecord(fixture(QStringLiteral("tensense_record/manifest.tsrec"))));
+    QVERIFY(window.openForceRecord(fixture(QStringLiteral("mattersense_record/manifest.msrec"))));
     // The frames have no times yet, and the panel says where to give them.
     QVERIFY(somethingOnScreenSays(&window, QStringLiteral("Give them under Frame times")));
     // The route this record cannot serve is listed, greyed, with the reason.

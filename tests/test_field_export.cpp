@@ -850,7 +850,7 @@ void TestFieldExport::a_frame_carries_its_force_and_how_it_was_joined_only_when_
     // A record that did not reach this frame: named nowhere in its file.
     provenance.forceSourceKey = QStringLiteral("test_record");
     provenance.forceJoinKey = QStringLiteral("time");
-    provenance.forceRecord = QStringLiteral("r/manifest.tsrec, SHA-256 ab");
+    provenance.forceRecord = QStringLiteral("r/manifest.msrec, SHA-256 ab");
     QVERIFY(writeFieldVtu(path, twoByTwo(), provenance).isEmpty());
     auto grid = readBack(path);
     for (const char *name : {"frame_force_N", "frame_force_source", "frame_force_join",

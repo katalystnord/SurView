@@ -91,7 +91,7 @@ Project sampleProject(const QString &dir)
     // and forth must not cost what was typed.
     project.frameForces.source = FrameForceSource::RecordByTime;
     project.frameForces.recordPath =
-        QStringLiteral(SURVIEW_TEST_FIXTURES "/tensense_record/manifest.tsrec");
+        QStringLiteral(SURVIEW_TEST_FIXTURES "/mattersense_record/manifest.msrec");
     project.frameForces.recordTimeAtZero = -12.75;
     project.frameForces.typed = {{QStringLiteral("aa"), -3.5}, {QStringLiteral("bb"), 0.0}};
     project.frameTimes.source = FrameTimeSource::FrameInterval;

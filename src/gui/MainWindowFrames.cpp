@@ -266,7 +266,7 @@ void MainWindow::chooseTestRecord()
         this, tr("Open test record"),
         m_testRecordPath.isEmpty() ? QFileInfo(m_referenceRecord.filePath).absolutePath()
                                    : m_testRecordPath,
-        tr("TenSense test record (manifest.tsrec manifest.tfrec *.tsrec *.tfrec)"));
+        tr("MatterSense test record (manifest.msrec *.msrec)"));
     if (!path.isEmpty())
         openForceRecord(path);
 }

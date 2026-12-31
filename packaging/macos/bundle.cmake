@@ -1,5 +1,5 @@
 # SurView.app and its disk image (src/CMakeLists.txt, SURVIEW_MAC_APP): what the program loads, found by CMake,
-# comes along, is made to load only the app's own, and is signed ad hoc. As PatternFab's and TenSense's.
+# comes along, is made to load only the app's own, and is signed ad hoc. As PatternFab's and MatterSense's.
 # .github/workflows/mac.yml makes it.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_package(Qt6 REQUIRED COMPONENTS Gui)

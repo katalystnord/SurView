@@ -44,7 +44,7 @@
             "sha256": "6e788d28d729519325173730c12b845467af21a8dfccfe99db24c21c3c8a3e8c"
         }
     ],
-    "format": "tensense-record",
+    "format": "mattersense-record",
     "start": {
         "host_utc": null
     },

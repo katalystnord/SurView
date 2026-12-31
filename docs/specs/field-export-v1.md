@@ -11,7 +11,7 @@ comparison GridForge's survey calls the reason it was first thought of
 (GridForge `docs/survey/README.md`, item 10; its ROADMAP Phase 5).
 ParaView, FreeCAD FEM and anything else that reads VTK gain the same.
 
-**Aim (David, 2026-12-16):** TenSense, SurView and GridForge are to be
+**Aim (David, 2026-12-16):** MatterSense, SurView and GridForge are to be
 flexible, adaptable and robust, and work in many different set-ups:
 different cameras, testing machines, DIC tools and ways of working. For
 this file that means three rules, applied throughout:
@@ -252,11 +252,11 @@ The comparison needs to know where along the test each frame was taken,
 and force is the quantity both sides share. The user chooses, per
 project, where SurView gets it from (David, 2026-12-16):
 
-**A. From the testing machine's record: TenSense first.** SurView opens
+**A. From the testing machine's record: MatterSense first.** SurView opens
 the test record and takes each frame's force from it.
 
-- **By image, when TenSense captured the frames itself.** The record's
-  `frames.csv` (TenSense test record, section 6) lists each frame's
+- **By image, when MatterSense captured the frames itself.** The record's
+  `frames.csv` (MatterSense test record, section 6) lists each frame's
   SHA-256 and `force_at_capture_N`. SurView already hashes every image it
   loads, so a frame is joined to its row by hash: exact, no clocks
   involved, and a frame with no matching row is said, never guessed.
@@ -264,7 +264,7 @@ the test record and takes each frame's force from it.
 - **By time, when another camera took the images.** Each frame's time
   (from the image source; `.cine` records one) is set against the
   record's force channel, interpolated linearly between the two nearest
-  samples as TenSense itself does. This needs the two clocks on one
+  samples as MatterSense itself does. This needs the two clocks on one
   time base: the offset between them is given by the user, or found from
   one event visible to both (the first frame of movement against the
   start of the force rise), and written into the file with how it was
@@ -273,19 +273,19 @@ the test record and takes each frame's force from it.
   record, or beside a sample with no force, gets none; nothing is
   extrapolated. `frame_force_join` = `time`. Not offered when the record keeps no
   time at all (a machine export with no time column, or a record from
-  before TenSense kept one): the choice is shown, disabled, with that
+  before MatterSense kept one): the choice is shown, disabled, with that
   reason.
 
-Other testing machines are reached two ways: through TenSense, which
+Other testing machines are reached two ways: through MatterSense, which
 already imports machine exports into a test record, and later by
-readers of their own export files beside TenSense's. The file SurView
+readers of their own export files beside MatterSense's. The file SurView
 writes does not change either way.
 
 For an imported machine export, the machine's own time column is carried
-in the record as `t_source_s` beside every channel (TenSense test record
+in the record as `t_source_s` beside every channel (MatterSense test record
 spec, section 12, added 2026-12-16 for exactly this join), so joining by
 time works for those tests too. It is the machine's clock, never one
-TenSense vouches for, and its zero is the machine's: the offset to the
+MatterSense vouches for, and its zero is the machine's: the offset to the
 camera's clock is found as above.
 
 **B. Typed in SurView.** A force per frame, entered by the user or
@@ -376,7 +376,7 @@ same thing.
    difference for each quantity, and for displacement the difference
    divided by `displacement_noise_floor`: how many times the
    measurement's own resolution the disagreement is. Provenance of both
-   sides carried across, as GridForge already does for TenSense.
+   sides carried across, as GridForge already does for MatterSense.
 
 Checked for step 3, so it does not rest on assumption (CalculiX 2.23
 source, `calctotstrain.f`): CalculiX's `E` is Green-Lagrange strain
@@ -468,11 +468,11 @@ where every scan has a time and each is later than the last.
 
 ## 8. Settled (David, 2026-12-16)
 
-- **A frame's force**: the user's choice of A (the test record, TenSense
+- **A frame's force**: the user's choice of A (the test record, MatterSense
   first) or B (typed), with C (GridForge's table) as the fallback;
   section 5.
 - **Where this spec lives**: here, in SurView, as the file's producer,
-  the way TenSense keeps its own exports spec. GridForge's study spec
+  the way MatterSense keeps its own exports spec. GridForge's study spec
   refers to it.
 - **Landmarks**: marked by name on the image in SurView, which writes
   them into the file; their points on the part are entered in GridForge,

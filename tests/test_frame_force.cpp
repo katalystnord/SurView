@@ -6,9 +6,9 @@
 // where a force is refused: outside the record, across a gap, for an image the
 // record does not know, or from a file that is no longer the record's.
 //
-// tests/fixtures/tensense_record was written by TenSense itself, so the reader
-// is held to a real record. Records with frames are built here from TenSense's
-// spec: TenSense does not capture frames yet.
+// tests/fixtures/mattersense_record was written by MatterSense itself (see its SOURCE.md), so the reader
+// is held to a real record. Records with frames are built here from its
+// spec: it does not capture frames yet.
 //
 // NEGATIVE CHECKS, 2026-12-23, each turning a case of this file red: the
 // interpolation reversed, a read past the end, a changed file accepted, hashes
@@ -37,7 +37,7 @@
 
 namespace {
 
-const QString kReal = QStringLiteral(SURVIEW_TEST_FIXTURES "/tensense_record/manifest.tsrec");
+const QString kReal = QStringLiteral(SURVIEW_TEST_FIXTURES "/mattersense_record/manifest.msrec");
 
 QByteArray hash(const QByteArray &bytes)
 {
@@ -47,7 +47,7 @@ QByteArray hash(const QByteArray &bytes)
 // A record of these files, with a manifest that lists them truly.
 QString record(const QTemporaryDir &dir, const QMap<QString, QByteArray> &files,
                const QString &version = QStringLiteral("1.0"),
-               const QString &format = QStringLiteral("tensense-record"))
+               const QString &format = QStringLiteral("mattersense-record"))
 {
     QJsonArray listed;
     for (auto it = files.cbegin(); it != files.cend(); ++it) {
@@ -58,7 +58,7 @@ QString record(const QTemporaryDir &dir, const QMap<QString, QByteArray> &files,
             file.write(it.value());
         listed.append(QJsonObject{{"path", it.key()}, {"sha256", QString(hash(it.value()))}});
     }
-    const QString path = dir.filePath(QStringLiteral("manifest.tsrec"));
+    const QString path = dir.filePath(QStringLiteral("manifest.msrec"));
     QFile file(path);
     if (file.open(QIODevice::WriteOnly)) {
         file.write(QJsonDocument(QJsonObject{{"format", format},
@@ -151,11 +151,11 @@ private slots:
         QVERIFY2(forces.problem.contains(QStringLiteral("1 of 2")), qPrintable(forces.problem));
     }
 
-    void a_record_tensense_wrote_gives_its_force_at_a_time()
+    void a_record_mattersense_wrote_gives_its_force_at_a_time()
     {
         TestRecord r;
         QCOMPARE(openTestRecord(kReal, r), QString());
-        QCOMPARE(r.label, QStringLiteral("tensense_record/manifest.tsrec"));
+        QCOMPARE(r.label, QStringLiteral("mattersense_record/manifest.msrec"));
         QCOMPARE(r.timeColumn, QStringLiteral("t_source_s"));
         QCOMPARE(r.forceAt(50.0), 39270.0);
         // A quarter of the way between two samples, on the way down.
@@ -163,21 +163,20 @@ private slots:
         QVERIFY(!r.noImages.isEmpty());
     }
 
-    // Tests of months were begun before 2026-11-15, when TenSense was TenForge.
-    void a_record_written_under_the_old_name_is_still_read()
+    // MatterSense's own rule since 0.3.2: the names it had before are not read either.
+    void a_file_that_is_not_a_mattersense_record_is_refused()
     {
         const QMap<QString, QByteArray> files{{kFrames, "frame,file,sha256,t_device_s,t_host_s,"
                                                         "force_at_capture_N\n1,a.tif,aa,,1,200\n"}};
-        for (const char *name : {"tensense-record", "tenforge-record"}) {
+        for (const char *name : {"speckle", "tensense-record", "tenforge-record"}) {
             QTemporaryDir dir;
             TestRecord r;
-            QCOMPARE(openTestRecord(record(dir, files, "1.0", QString::fromLatin1(name)), r), QString());
-            QCOMPARE(frameForces(from(FrameForceSource::RecordByImage), r, FrameTimes(), reference(), images({"aa"}))
-                         .frames.at(0).newtons, 200.0);
+            QVERIFY2(openTestRecord(record(dir, files, "1.0", QString::fromLatin1(name)), r)
+                         .contains(QStringLiteral("not a MatterSense")), name);
         }
         QTemporaryDir dir;
         TestRecord r;
-        QVERIFY(openTestRecord(record(dir, files, "1.0", "speckle"), r).contains(QStringLiteral("not a TenSense")));
+        QCOMPARE(openTestRecord(record(dir, files), r), QString());
     }
 
     void a_force_is_never_read_past_the_ends_of_the_record()
