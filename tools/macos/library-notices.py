@@ -12,6 +12,16 @@ import re
 import shutil
 import sys
 
+
+def under_the_gpl(said):
+    """The GPL alone: not the LGPL, not one of several to choose from, not with an exception for programs.
+    ⚑ "GPL-2.0-or-later" is no choice between licenses."""
+    needed = re.split(r"\s+and\s+", said, flags=re.I)
+    return any(all(re.search(r"(?<!L)GPL", one) and not re.search("exception", one, re.I)
+                   for one in re.split(r"\s+or\s+", part, flags=re.I)) for part in needed)
+
+
+TEXTS = pathlib.Path(__file__).resolve().parent.parent.parent / "packaging/macos/licenses"
 contents = pathlib.Path(sys.argv[1])
 prefix = pathlib.Path(os.environ["CONDA_PREFIX"])
 owner = {}
@@ -32,8 +42,7 @@ for name in sorted(carried - NOT_CONDA):
 refused, without = [], []
 for name, (package, files) in sorted(packages.items()):
     said = package.get("license") or "not stated"
-    # The GPL alone; not the LGPL, not one of several to choose from, not with an exception for programs.
-    if re.search(r"(?<!L)GPL", said) and not re.search(r"\bOR\b|exception|LGPL", said, re.I):
+    if under_the_gpl(said):
         refused.append(f"{name} ({said}): {', '.join(files)}")
     into = contents / "share/doc/libraries" / name
     into.mkdir(parents=True, exist_ok=True)
@@ -41,6 +50,8 @@ for name, (package, files) in sorted(packages.items()):
     texts = pathlib.Path(package.get("extracted_package_dir") or "/nowhere") / "info/licenses"
     if texts.is_dir():
         shutil.copytree(texts, into, dirs_exist_ok=True)
+    elif "GCC-exception-3.1" in said:   # its packages carry no text
+        shutil.copytree(TEXTS, into, dirs_exist_ok=True)
     else:
         without.append(name)
 

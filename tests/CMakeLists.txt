@@ -285,3 +285,10 @@ if(UNIX AND NOT APPLE)
     set_tests_properties(the_version_is_told_without_a_screen PROPERTIES
         PASS_REGULAR_EXPRESSION "SurView DIC ${PROJECT_VERSION}")
 endif()
+
+# The Mac package's check of licenses, which needs no Mac to be tested.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+    add_test(NAME a_library_under_the_gpl_is_refused
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test_library_notices.py)
+endif()

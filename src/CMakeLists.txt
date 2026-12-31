@@ -338,5 +338,8 @@ install(FILES ${SURVIEW_OPENCORR_DIR}/LICENSE ${SURVIEW_OPENCORR_DIR}/THIRD-PART
         DESTINATION ${CMAKE_INSTALL_DOCDIR}/OpenCorr)
 
 if(APPLE AND SURVIEW_MAC_APP)
+    # ⚑ The engine names all of OpenCV, and a Mac keeps what is named though nothing uses it: its video part
+    # brought FFmpeg, and x264 and x265, which are under the GPL.
+    target_link_options(SurView PRIVATE -Wl,-dead_strip_dylibs)
     include(${CMAKE_SOURCE_DIR}/packaging/macos/bundle.cmake)
 endif()
