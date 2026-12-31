@@ -7,9 +7,10 @@ dependencies:
   - ninja
   - python
   - qt6-main
-  # Ubuntu 26.04's versions, so a run and its picture are the same everywhere.
+  # Ubuntu 26.04's versions, so a run and its picture are the same everywhere. OpenCV is 4.10 there, which
+  # conda-forge has not together with this VTK: 4.12 is the nearest.
   - vtk-base=9.5.2
-  - libopencv=4.10.0
+  - libopencv=4.12.0
   - eigen=3.4.0
   - tbb-devel
   - llvm-openmp
