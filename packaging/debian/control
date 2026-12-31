@@ -1,0 +1,33 @@
+Source: surview
+Section: science
+Priority: optional
+Maintainer: Katalyst Nord <katalystnord@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               cmake,
+               ninja-build,
+               qt6-base-dev,
+               libvtk9-dev,
+               libvtk9-qt-dev,
+               libgl-dev,
+               libopencv-dev,
+               libeigen3-dev,
+               libnanoflann-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/katalystnord/SurView
+Vcs-Git: https://github.com/katalystnord/SurView.git
+Vcs-Browser: https://github.com/katalystnord/SurView
+Rules-Requires-Root: no
+
+Package: surview
+Architecture: amd64
+Depends: ${shlibs:Depends},
+         ${misc:Depends},
+         qt6-qpa-plugins
+Recommends: mesa-vulkan-drivers
+Description: movement and strain from pictures (digital image correlation)
+ SurView DIC follows the speckles on a specimen from one photograph to the
+ next, and gives the movement and strain all over it: flat, in 3D with one
+ camera or two, or inside a specimen from CT scans. Every point says how far
+ it can be trusted.
+ .
+ Results are saved for ParaView, FreeCAD and spreadsheets.

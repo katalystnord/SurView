@@ -17,7 +17,7 @@ QString library()
     if (!named.isEmpty())
         return named;
     const QDir here(QCoreApplication::applicationDirPath());
-    for (const char *file : {"wgpu_native.dll", "../lib/libwgpu_native.so", "../Frameworks/libwgpu_native.dylib"}) {
+    for (const char *file : {"wgpu_native.dll", "../lib/surview/libwgpu_native.so", "../lib/libwgpu_native.so", "../Frameworks/libwgpu_native.dylib"}) {
         const QString path = QDir::cleanPath(here.filePath(QLatin1String(file)));
         if (QFileInfo::exists(path))
             return path;

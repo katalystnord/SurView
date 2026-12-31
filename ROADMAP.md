@@ -1235,8 +1235,8 @@ Understood well enough to start, large enough to need their own care.
   ~~FFTW, which is under the GPL, put the whole package under it.~~ The engine
   transforms with pocketfft since 2026-12-25 (BSD), and the container keeps out what
   else came along under the GPL: Poppler, a database client and JBIG-KIT.
-  Then the `.deb`, which first wants a survey of what
-  the target distributions ship, and macOS.
+  ~~Then the `.deb`~~: `tools/make-deb.sh` since 2026-12-31, for Ubuntu 26.04 and
+  newer, the first whose VTK is built with Qt 6. macOS remains.
 
 ## Big
 

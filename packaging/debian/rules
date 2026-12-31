@@ -1,0 +1,24 @@
+#!/usr/bin/make -f
+# SurView's .deb (built by tools/make-deb.sh, which lays the engine and wgpu-native beside the source).
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@ --buildsystem=cmake+ninja
+
+override_dh_auto_configure:
+	dh_auto_configure -- -DCMAKE_BUILD_TYPE=Release -DSURVIEW_BUILD_TESTS=OFF \
+	    -DSURVIEW_OPENCORR_DIR="$(CURDIR)/OpenCorr"
+
+# The tests run before every commit and in CI; here they would need a screen.
+override_dh_auto_test:
+
+# Looked for beside the program when a run asks for the graphics card, and never linked.
+# The LGPL's text is Debian's own copy (debian/copyright).
+execute_after_dh_auto_install:
+	install -D -m 644 wgpu-native/libwgpu_native.so debian/surview/usr/lib/surview/libwgpu_native.so
+	install -D -m 644 -t debian/surview/usr/share/doc/surview/wgpu-native wgpu-native/LICENSE.*
+	rm debian/surview/usr/share/doc/surview/LICENSE
+
+# Built by its own project; there is nothing of ours in it to strip or to look up.
+override_dh_strip:
+	dh_strip -Xlibwgpu_native

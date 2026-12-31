@@ -29,7 +29,7 @@ OUT = os.environ.get("MANUAL_OUT", os.path.join(REPO, "docs", "manual")).rstrip(
 # The manual carries SurView's own version, not a number of its own: it
 # documents one state of one application, and two independent version numbers
 # would only invite the question of which one a reader is holding.
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 VERSION_DATE = "2026-12-30"
 
 STYLE = """

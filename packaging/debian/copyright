@@ -1,0 +1,70 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: SurView
+Upstream-Contact: Katalyst Nord
+Source: https://github.com/katalystnord/SurView
+
+Files: *
+Copyright: 2026 Katalyst Nord
+License: LGPL-2.1+
+
+Files: resources/icons/paraview/* resources/icons/png/*
+Copyright: 2000 Kitware Inc.
+License: BSD-3-clause
+
+Files: examples/real/*
+Copyright: the authors named in examples/real/LICENSE
+License: BSD-3-clause
+
+Files: OpenCorr/*
+Copyright: Zhenyu Jiang, and Katalyst Nord for this fork
+License: MPL-2.0 and others
+ The engine, https://github.com/katalystnord/OpenCorr at the commit named in
+ cmake/opencorr.pin. What it carries and has taken over from others is in
+ OpenCorr/THIRD-PARTY-LICENSES.md, installed with its LICENSE beside this file.
+ .
+ On Debian systems, the complete text of the Mozilla Public License version
+ 2.0 can be found in "/usr/share/common-licenses/MPL-2.0".
+
+Files: wgpu-native/*
+Copyright: the wgpu-native authors
+License: MIT or Apache-2.0
+ Built by its own project, https://github.com/gfx-rs/wgpu-native, and used as
+ it is. Both licenses are installed beside this file.
+
+License: LGPL-2.1+
+ This package is free software; you can redistribute it and/or modify it
+ under the terms of the GNU Lesser General Public License as published by
+ the Free Software Foundation; either version 2.1 of the License, or (at
+ your option) any later version.
+ .
+ On Debian systems, the complete text of the GNU Lesser General Public
+ License version 2.1 can be found in "/usr/share/common-licenses/LGPL-2.1".
+
+License: BSD-3-clause
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions are
+ met:
+ .
+ * Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+ .
+ * Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+ .
+ * Neither the name of Kitware nor the names of any contributors may be
+   used to endorse or promote products derived from this software without
+   specific prior written permission.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+ IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+ THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+ PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE
+ LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ POSSIBILITY OF SUCH DAMAGE.
+

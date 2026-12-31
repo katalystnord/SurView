@@ -320,8 +320,9 @@ copy; ⚑ a color changed in one is changed in all, or a measured field and a pr
 
 ### Packaging: the AppImage (2026-09-08)
 
-`tools/make-appimage.sh` builds one file that carries VTK and OpenCV, so it runs where neither is known. A
-`.deb` still wants a survey of what the distributions ship.
+`tools/make-appimage.sh` builds one file that carries VTK and OpenCV, so it runs where neither is known. The
+`.deb` (`tools/make-deb.sh`, `packaging/debian`) uses the system's, for Ubuntu 26.04 and newer; `tools/package-in-docker.sh`
+makes it on a clean system and `tools/check-deb.sh` measures an example with it on another.
 
 - ⚑ **It refuses to package against an engine that is not the pin**: every `.vtu` states the pin.
 - ⚑ **What is handed out is built with `--release`, in a Debian 12 container** (`tools/appimage/`): an AppImage
