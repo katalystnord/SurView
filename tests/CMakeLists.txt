@@ -275,3 +275,13 @@ add_executable(surview_creep_scan ${CMAKE_SOURCE_DIR}/tools/measure/surview_cree
 target_link_libraries(surview_creep_scan PRIVATE surview_core ${OpenCV_LIBS})
 add_executable(surview_radiograph_materials ${CMAKE_SOURCE_DIR}/tools/measure/surview_radiograph_materials.cpp)
 target_link_libraries(surview_radiograph_materials PRIVATE surview_core ${OpenCV_LIBS})
+
+# A computer without a screen may ask which version it has: a package's check does.
+# ⚑ Without XDG_RUNTIME_DIR too: through it Qt finds the screen of whoever runs this. Checked: it fails with Qt asked first.
+if(UNIX AND NOT APPLE)
+    add_test(NAME the_version_is_told_without_a_screen
+             COMMAND ${CMAKE_COMMAND} -E env --unset=DISPLAY --unset=WAYLAND_DISPLAY --unset=QT_QPA_PLATFORM --unset=XDG_RUNTIME_DIR
+                     $<TARGET_FILE:SurView> --version)
+    set_tests_properties(the_version_is_told_without_a_screen PROPERTIES
+        PASS_REGULAR_EXPRESSION "SurView DIC ${PROJECT_VERSION}")
+endif()

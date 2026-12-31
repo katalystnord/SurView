@@ -18,7 +18,3 @@ execute_after_dh_auto_install:
 	install -D -m 644 wgpu-native/libwgpu_native.so debian/surview/usr/lib/surview/libwgpu_native.so
 	install -D -m 644 -t debian/surview/usr/share/doc/surview/wgpu-native wgpu-native/LICENSE.*
 	rm debian/surview/usr/share/doc/surview/LICENSE
-
-# Built by its own project; there is nothing of ours in it to strip or to look up.
-override_dh_strip:
-	dh_strip -Xlibwgpu_native

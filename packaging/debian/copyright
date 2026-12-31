@@ -28,8 +28,8 @@ License: MPL-2.0 and others
 Files: wgpu-native/*
 Copyright: the wgpu-native authors
 License: MIT or Apache-2.0
- Built by its own project, https://github.com/gfx-rs/wgpu-native, and used as
- it is. Both licenses are installed beside this file.
+ Built by its own project, https://github.com/gfx-rs/wgpu-native; only its
+ debugging names are taken out. Both licenses are installed beside this file.
 
 License: LGPL-2.1+
  This package is free software; you can redistribute it and/or modify it

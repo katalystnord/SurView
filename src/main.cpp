@@ -10,8 +10,17 @@
 #include "gui/Look.h"
 #include "gui/MainWindow.h"
 
+#include <cstdio>
+#include <cstring>
+
 int main(int argc, char *argv[])
 {
+    // Before Qt, which stops where there is no screen.
+    if (argc == 2 && std::strcmp(argv[1], "--version") == 0) {
+        std::puts("SurView DIC " SURVIEW_VERSION);
+        return 0;
+    }
+
     // Must be set before any QVTKOpenGLNativeWidget is created.
     QSurfaceFormat::setDefaultFormat(QVTKOpenGLNativeWidget::defaultFormat());
 
