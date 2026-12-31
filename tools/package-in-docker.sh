@@ -7,7 +7,7 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 docker build -q -t surview-deb:26.04 - >/dev/null <<'D'
 FROM ubuntu:26.04
 RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-    git xz-utils unzip curl ca-certificates dpkg-dev debhelper lintian g++ cmake ninja-build qt6-base-dev \
+    git xz-utils unzip curl ca-certificates dpkg-dev debhelper lintian build-essential cmake ninja-build qt6-base-dev \
     libvtk9-dev libvtk9-qt-dev libgl-dev libopencv-dev libeigen3-dev libnanoflann-dev >/dev/null
 D
 docker run --rm --memory 10g --cpus 8 --user "$(id -u):$(id -g)" -e HOME=/tmp -e DEB_BUILD_OPTIONS=parallel=8 \

@@ -8,7 +8,7 @@
 # libtiff is built here without, from the same release, and takes the place of that one. Of everything else
 # SurView loads there (2026-12-27: no FFmpeg, no GDAL) nothing is under the GPL alone.
 #
-# Output: dist/SurView-<version>-windows-x86_64.zip
+# Output: dist/SurView-<version>-windows-x86_64.zip, and an installer of the same folder, .exe
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -115,4 +115,10 @@ done < "$build/packages.txt"
 echo "make-package: $(wc -l < "$build/packages.txt") packages; no license text of their own in:${without:- none}"
 
 (cd "$build" && rm -f "$repo/dist/$name.zip" && zip -qr "$repo/dist/$name.zip" "$name")
-ls -la "$repo/dist/$name.zip"
+
+rm -rf "$build/installer"
+cmake -S "$repo/packaging/windows" -B "$build/installer" -G Ninja \
+    -DSTAGE="$(cygpath -m "$stage")" -DVERSION="$version"
+(cd "$build/installer" && cpack -G NSIS) || { cat "$build"/installer/_CPack_Packages/*/NSIS/NSISOutput.log; exit 7; }
+mv "$build/installer/$name.exe" "$repo/dist/"
+ls -la "$repo/dist/"

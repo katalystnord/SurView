@@ -6,7 +6,7 @@ export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 	dh $@ --buildsystem=cmake+ninja
 
 override_dh_auto_configure:
-	dh_auto_configure -- -DCMAKE_BUILD_TYPE=Release -DSURVIEW_BUILD_TESTS=OFF \
+	dh_auto_configure -- -DCMAKE_BUILD_TYPE=Release -DSURVIEW_BUILD_TESTS=OFF -DCMAKE_INSTALL_DOCDIR=share/doc/surview \
 	    -DSURVIEW_OPENCORR_DIR="$(CURDIR)/OpenCorr"
 
 # The tests run before every commit and in CI; here they would need a screen.

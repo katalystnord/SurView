@@ -288,6 +288,9 @@ endif()
 target_link_libraries(SurView PRIVATE surview_gui)
 # Without this Windows opens a console window beside it.
 set_target_properties(SurView PROPERTIES WIN32_EXECUTABLE ON)
+if(WIN32)
+    target_sources(SurView PRIVATE ${CMAKE_SOURCE_DIR}/packaging/windows/surview.rc)
+endif()
 
 vtk_module_autoinit(
     TARGETS SurView surview_core surview_gui

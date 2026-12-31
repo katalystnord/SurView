@@ -1,6 +1,7 @@
 name: release
 
-# The AppImage, built where the tests are built.
+# Every package SurView is given out as: the AppImage and the .deb here, the Windows installer and .zip by
+# desktop.yml. On a version tag they are gathered into one DRAFT release. A Mac is not waited for.
 #
 # WHY THIS EXISTS. Every other DIC tool a working scientist might reach for
 # ships something they can download and run. tools/make-appimage.sh builds one,
@@ -20,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Attach the AppImage to a draft release as well as to the run
+        description: Attach the packages to a draft release as well as to the run
         type: boolean
         default: false
 
@@ -116,15 +117,65 @@ jobs:
           path: SurView/dist/SurView-*-x86_64.AppImage
           if-no-files-found: error
 
-      - name: Attach it to the release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+  deb:
+    needs: needed
+    if: needs.needed.outputs.build == 'true'
+    name: .deb
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: SurView
+      - name: Check out the pinned engine
+        run: |
+          . SurView/cmake/opencorr.pin
+          git clone -q --filter=blob:none "$SURVIEW_OPENCORR_REMOTE" OpenCorr
+          git -C OpenCorr checkout -q --detach "$SURVIEW_OPENCORR_PIN"
+      - name: Make it on a clean Ubuntu 26.04
+        run: SurView/tools/package-in-docker.sh
+      - name: Install it on another, and measure
+        run: SurView/tools/check-deb.sh SurView/dist/deb/surview_*_amd64.deb "$PWD/deb-check.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deb-check
+          path: deb-check.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SurView-deb
+          path: SurView/dist/deb/surview_*
+          if-no-files-found: error
+
+  desktop:
+    needs: needed
+    if: needs.needed.outputs.build == 'true'
+    uses: ./.github/workflows/desktop.yml
+
+  draft:
+    needs: [appimage, deb, desktop]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+    name: One draft release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: SurView
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: SurView-*
+          path: packages
+      - name: Gather them
         env:
           GH_TOKEN: ${{ github.token }}
         # A DRAFT release. What goes out under a version number is a decision,
-        # not a consequence of a tag being pushed, and the notes below are a
-        # starting point for whoever makes it.
+        # not a consequence of a tag being pushed.
         run: |
           set -euo pipefail
+          mkdir all
+          find packages -type f -exec mv -t all {} +
+          (cd all && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
           cd SurView
           # The version the package itself states, never the branch it was built from.
           tag="v$(sed -n 's/^project(SurView VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
@@ -133,20 +184,18 @@ jobs:
             echo "$tag is published already; left as it is."
             exit 0
           fi
+          . cmake/opencorr.pin
           notes=$(cat <<NOTES
-          SurView DIC $tag, as a single-file AppImage for x86_64 Linux.
+          SurView DIC $tag. Nothing has to be installed first.
 
-          Download, \`chmod +x\`, run. It carries Qt, VTK and OpenCV with it, so
-          nothing needs installing first.
+          - Windows: the installer, or the .zip to unpack anywhere.
+          - Ubuntu 26.04 and newer: the .deb.
+          - Other Linux, from Ubuntu 22.04 and Debian 12: the AppImage. Download, \`chmod +x\`, run.
 
-          - For Ubuntu 22.04, Debian 12 and newer (glibc 2.35).
-          - SurView is LGPL-2.1-or-later. The licenses of what the package carries
-            are inside it, in usr/share/doc.
-          - Engine: OpenCorr ${{ steps.pin.outputs.sha }}, the commit every field
-            this build exports names as its own provenance.
-          - The examples ship inside it: File > Open Example.
+          The examples come along: File > Open Example. SurView is LGPL-2.1-or-later; the licenses of
+          what a package carries are inside it. Engine: OpenCorr $SURVIEW_OPENCORR_PIN.
           NOTES
           )
-          gh release create "$tag" dist/SurView-*-x86_64.AppImage \
+          gh release create "$tag" ../all/* \
             --draft --target "$GITHUB_SHA" --title "SurView DIC $tag" --notes "$notes" \
-            || gh release upload "$tag" dist/SurView-*-x86_64.AppImage --clobber
+            || gh release upload "$tag" ../all/* --clobber

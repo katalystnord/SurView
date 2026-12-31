@@ -1,0 +1,2 @@
+// SurView.exe's icon: the first in the program is the one Windows shows for it.
+IDI_ICON1 ICON "surview.ico"
