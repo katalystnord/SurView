@@ -163,18 +163,9 @@ footer a { color: var(--text-dim); text-decoration: none; font-weight: 600; }
 footer a:hover { color: var(--accent-strong); }
 """
 
-LOGO_SVG = """<svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-      <rect x="1" y="1" width="30" height="30" rx="7" fill="var(--dark)"/>
-      <circle cx="9" cy="9" r="2" fill="#4aa3e0"/>
-      <circle cx="16" cy="10" r="1.4" fill="#8fd3c8"/>
-      <circle cx="23" cy="8" r="1.8" fill="#d9d94a"/>
-      <circle cx="10" cy="17" r="1.5" fill="#2bb8a6"/>
-      <circle cx="17" cy="18" r="2.2" fill="#e8b13c"/>
-      <circle cx="24" cy="16" r="1.5" fill="#e8743c"/>
-      <circle cx="8" cy="24" r="1.7" fill="#4aa3e0"/>
-      <circle cx="16" cy="24" r="1.4" fill="#8fd3c8"/>
-      <circle cx="24" cy="23" r="2" fill="#d9531e"/>
-    </svg>"""
+with open(os.path.join(REPO, "packaging", "surview.svg"), encoding="utf-8") as f:
+    LOGO_SVG = ('<svg width="28" height="28" viewBox="0 0 256 256" aria-hidden="true">'
+                + "".join(re.findall(r"<path[^>]*/>", f.read())) + "</svg>")
 
 # (slug, short title for TOC, part label or None for standalone)
 PARTS = [

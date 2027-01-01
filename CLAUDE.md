@@ -354,7 +354,7 @@ makes it on a clean system and `tools/check-deb.sh` measures an example with it 
 - ⚑ **`LDAI_UPDATE_INFORMATION` must be UNSET, not empty.**
 - `--stage-only` stages without the packaging tools; the staged tree is checked before it is sealed.
   `exampleSearchPaths()` looks for `../share/surview/examples` beside the program.
-- ⚑ **The window's icon is a PNG, the desktop entry's the SVG**: Qt needs a plugin for SVG. `tools/make-icon.sh`.
+- ⚑ **The window's icon is a PNG, the desktop entry's the SVG**: Qt needs a plugin for SVG. `tools/make-logo.py` draws it, `tools/make-icon.sh` makes the rest.
 - ⚑ **The icon is a Qt RESOURCE in a static library and needs `Q_INIT_RESOURCE`**, not in an anonymous
   namespace. The test asks for its PIXELS: a QIcon that can draw nothing is not null.
 
