@@ -47,6 +47,9 @@ struct VolumeSettings
     // Where the material itself is no longer what it was, a pore that grew or a crack that
     // opened, measure without it.
     bool leaveOutChanged = true;
+    // Beside a crack, or the boundary between two things, go by the point's own side of it, in its cube and in its
+    // strain. Where none is found nothing changes.
+    bool ownSide = true;
 
     // Points that failed, tried again from where their neighbors went.
     bool secondPass = true;
@@ -89,6 +92,7 @@ struct VolumePoint
     std::array<float, 6> strain{};  // xx yy zz xy yz zx, shear as tensor components
     float strainFlattened = -1; // what the fit lost of it (strainBend()); 0 for none told from noise, -1 where it cannot be
     float strainError = -1;     // of the least known of them (core/StrainError.h); -1 where there is none
+    bool ownSide = false;       // measured by its own side of a crack alone
     float crackJump = 0;        // voxels, how far the movement jumps where the point lies at a crack; 0 elsewhere
 };
 
@@ -146,6 +150,7 @@ struct VolumeResult
     // Surfaces the movement jumps across.
     bool cracksLookedFor = false;
     QVector<VolumeCrack> cracks;
+    int byOwnSide = 0;          // points beside one, measured without what lies across it
     // Found, and left out for matching worse than settings.leastCorrelation.
     int tooPoor = 0;
     // With less of the specimen in their cubes than the solver goes by.

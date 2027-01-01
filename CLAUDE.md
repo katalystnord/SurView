@@ -251,7 +251,10 @@ and drawn, never acted on: *Cut Along the Cracks Found* is the user's to choose.
 - **With one carried camera** (2026-12-30) the later photograph from nearest the reference's place is asked. ⚑ A line counts only
   where the movement in mm steps too: an edge steps in the picture merely by being seen from elsewhere.
 - **Inside scans** (`core/VolumeCracks.h`): ⚑ a jump must be more than bending strain would explain, and the narrow step must
-  fit nearly as well as the scans do clear of it. Told and mapped; a scan cannot be cut.
+  fit nearly as well as the scans do clear of it. Told and mapped.
+  - **Each side is measured by itself** (`CrackSides`, 2027-01-01): a cube uses what lies on its point's side, 2 voxels clear, and strain is
+    fitted from that side. 0.10 voxels off became 0.007. ⚑ Each place is found by itself, so which side it calls the front has to be made
+    to agree along the surface. ⚑ Half a cube has too few of 27 blocks to tell its error by, and is cut into 64.
 
 ### Forgiving DIC: a second pass at the points that failed (2026-09-02)
 

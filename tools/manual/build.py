@@ -3122,7 +3122,10 @@ part5_body = """
     <li>It looks for <strong>cracks</strong>: surfaces that the movement jumps across. If there are any, the report says
     how far they opened and where, and the map <strong>Jump across a crack</strong> shows them. It can also be the
     boundary between two things. In simulated scans, cracks open by a quarter of a voxel and more were found, and
-    strain that only rises steeply was not taken for one. Points whose cube reaches a crack are off.</li>
+    strain that only rises steeply was not taken for one. Points whose cube reaches a crack are then
+    measured again by what lies on their own side of it, and no strain is fitted across it. In a simulated scan with a
+    crack open by one voxel, the points beside it were 0.1 voxels off before, and 0.007 after. Untick <strong>Measure
+    each side of a crack by itself</strong> to measure across it.</li>
     <li>If most of the specimen is still not found, it may be turned further than that.
     A few cubes are then looked for turned every way, up to 35 degrees, and the rest
     is followed from there. A cube found like this is believed only if the points

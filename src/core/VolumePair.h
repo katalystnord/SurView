@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/VolumeCorrelation.h"
+#include "core/VolumeCracks.h"
 
 #include "opencorr.h"
 
@@ -30,6 +31,8 @@ struct VolumePair
     // Whether to look for places where the material changed, and measure without them
     // (ChangedMaterial.h). Only for points that stand on the grid.
     bool changed = false;
+    // Whether to look for cracks, and measure each side of one by itself (VolumeCracks.h). Likewise.
+    bool cracks = false;
 };
 
 struct VolumePairResult
@@ -46,6 +49,11 @@ struct VolumePairResult
     double changedShare = 0;
     std::vector<float> without;
     int tooMuch = 0;        // points that kept the answer they had, for too little was left
+    // The surfaces found, and which points went by their own side of one; what such a point's noise floor is,
+    // told by the voxels it was measured by, and -1 for the others.
+    VolumeCracksFound cracks;
+    std::vector<char> ownSide;
+    std::vector<float> noise;
     bool inBlocks = false;
     QString card, cardTrouble;      // as in VolumeResult
 };

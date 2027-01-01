@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <unordered_map>
 #include <utility>
 
@@ -691,6 +692,81 @@ VolumePairResult solvePair(const Volume &first, const Volume &second, const Volu
     for (size_t i = 0; i < pois.size(); i++)
         wanted[i] = there[i] && !stopped() && measured(pois[i], settings.leastCorrelation);
     found.errors = solver.errors(pois, wanted, progress, stop);
+
+    found.ownSide.assign(pois.size(), 0);
+    found.noise.assign(pois.size(), -1.f);
+    if (pair.cracks && !stopped()) {
+        say(0, 0, QObject::tr("looking for cracks"));
+        std::vector<char> good(pois.size(), 0);
+        for (size_t i = 0; i < pois.size(); i++)
+            good[i] = there[i] && !contradicted[i] && measured(pois[i], settings.leastCorrelation);
+        found.cracks = findVolumeCracks(first, second, pois, good, grid, radius, pair.material, threads, stop);
+        const CrackSides sides(found.cracks, grid);
+        // Points on the same side of the same surfaces are measured together.
+        std::map<std::vector<signed char>, std::vector<size_t>> groups;
+        // ⚑ A cube stands square to the grid, so its corner is what comes nearest to a surface aslant.
+        const double corner = std::sqrt(3.0) * (radius + 2);
+        for (size_t i = 0; i < pois.size() && !sides.isEmpty(); i++) {
+            if (!there[i])
+                continue;
+            const std::vector<signed char> side = sides.of({double(pois[i].x), double(pois[i].y), double(pois[i].z)}, corner);
+            if (std::any_of(side.begin(), side.end(), [](signed char one) { return one != 0; }))
+                groups[side].push_back(i);
+        }
+        const ValidVoxelMask3D *const until = found.kept ? found.kept.get() : valid;
+        const VolumeRecord &size = first.record();
+        for (auto &[side, which] : groups) {
+            if (stopped())
+                break;
+            std::vector<uint8_t> inside(size_t(size.x) * size_t(size.y) * size_t(size.z), 1);
+            if (until) {
+#pragma omp parallel for num_threads(threads)
+                for (int z = 0; z < size.z; z++)
+                    for (int y = 0; y < size.y; y++)
+                        for (int x = 0; x < size.x; x++)
+                            inside[(size_t(z) * size_t(size.y) + size_t(y)) * size_t(size.x) + size_t(x)] = until->isValid(x, y, z);
+            }
+            sides.keepOnly(side, 2 * corner, inside, {size.x, size.y, size.z}, threads);
+            const ValidVoxelMask3D own(inside, size.x, size.y, size.z, 0);
+            inside = {};
+            std::erase_if(which, [&](size_t i) { return usable(&own, i) == usable(until, i); });
+            std::vector<POI3D> again;
+            for (size_t i : which) {
+                again.emplace_back(pois[i].x, pois[i].y, pois[i].z);
+                again.back().clear();
+                // From how its side moved farther off, where no cube reached across.
+                const auto by = sides.movement({double(pois[i].x), double(pois[i].y), double(pois[i].z)}, side);
+                DeformationVector3D &d = again.back().deformation;
+                float *to[3][4] = {{&d.u, &d.ux, &d.uy, &d.uz}, {&d.v, &d.vx, &d.vy, &d.vz}, {&d.w, &d.wx, &d.wy, &d.wz}};
+                for (long a = 0; a < 3; a++)
+                    for (long b = 0; b < 4; b++)
+                        *to[a][b] = float(by(b, a));
+            }
+            solver.setValid(&own);
+            solver.compute(again, false, QObject::tr("measuring each side of a crack by itself"), progress, stop);
+            if (stopped())
+                break;
+            std::vector<char> mine(pois.size(), 0);
+            for (size_t n = 0; n < which.size(); n++) {
+                const size_t i = which[n];
+                // With too little left, or no answer, the point keeps the one it had.
+                if (!measured(again[n], settings.leastCorrelation))
+                    continue;
+                pois[i] = again[n];
+                contradicted[i] = 0;
+                mine[i] = found.ownSide[i] = 1;
+            }
+            const std::vector<float> errors = solver.errors(pois, mine, progress, stop);
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 16)
+            for (size_t i = 0; i < pois.size(); i++) {
+                if (!mine[i])
+                    continue;
+                found.errors[i] = errors[i];
+                found.noise[i] = float(volumeNoise(first, int(pois[i].x), int(pois[i].y), int(pois[i].z), radius, pois[i].result.zncc, &own));
+            }
+            solver.setValid(until);
+        }
+    }
     found.inBlocks = solver.inBlocks();
     found.card = solver.card();
     found.cardTrouble = solver.cardTrouble();

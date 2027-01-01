@@ -163,6 +163,12 @@ VolumeWindow::VolumeWindow(QWidget *parent)
                                   "back over the first still differs far more than around it, the points are measured without."));
     connect(m_leaveChanged, &QCheckBox::toggled, this, &VolumeWindow::describe);
     form->addRow(m_leaveChanged);
+    m_ownSide = new QCheckBox(tr("Measure each side of a crack by itself"));
+    m_ownSide->setChecked(start.ownSide);
+    m_ownSide->setToolTip(tr("A cube that reaches across a crack answers in between its two sides, and a strain fitted across it shows the "
+                             "crack opening as strain. Where a crack is found, each point goes by its own side."));
+    connect(m_ownSide, &QCheckBox::toggled, this, &VolumeWindow::describe);
+    form->addRow(m_ownSide);
     m_through = new QCheckBox(tr("Follow lost points through the scans between"));
     m_through->setChecked(start.throughScans);
     m_through->setToolTip(tr("In a series, a point the first scan no longer finds is followed from a later one, and the "
@@ -663,6 +669,7 @@ VolumeSettings VolumeWindow::settings() const
     s.secondPass = m_again->isChecked();
     s.throughScans = m_through->isChecked();
     s.leaveOutChanged = m_leaveChanged->isChecked();
+    s.ownSide = m_ownSide->isChecked();
     s.strain = m_strain->isChecked();
     s.strainRadius = m_strainRadius->value();
     s.strainMeasure = StrainMeasure(m_strainForm->currentData().toInt());
@@ -826,6 +833,7 @@ void VolumeWindow::setSession(const VolumeSession &session)
     m_again->setChecked(s.secondPass);
     m_through->setChecked(s.throughScans);
     m_leaveChanged->setChecked(s.leaveOutChanged);
+    m_ownSide->setChecked(s.ownSide);
     m_strain->setChecked(s.strain);
     m_strainRadius->setValue(int(std::lround(s.strainRadius)));
     m_strainForm->setCurrentIndex(std::max(0, m_strainForm->findData(int(s.strainMeasure))));

@@ -20,8 +20,8 @@ using Slopes = Eigen::Matrix<double, kUnknowns, kUnknowns>;
 
 } // namespace
 
-double volumeError(const Volume &first, TricubicBspline &second, const POI3D &poi, int radius,
-                   const ValidVoxelMask3D *valid, std::array<int, 3> from)
+static double errorInBlocks(const Volume &first, TricubicBspline &second, const POI3D &poi, int radius,
+                            const ValidVoxelMask3D *valid, std::array<int, 3> from, int aSide, bool &tooFew)
 {
     const VolumeRecord &size = first.record();
     const int at[3] = {int(poi.x), int(poi.y), int(poi.z)}, side[3] = {size.x, size.y, size.z};
@@ -69,7 +69,7 @@ double volumeError(const Volume &first, TricubicBspline &second, const POI3D &po
     const Eigen::VectorXf left = is * (wasSpread / isSpread / poi.result.zncc) - was;
 
     Slopes slopes = Slopes::Zero();
-    std::vector<Pull, Eigen::aligned_allocator<Pull>> pulls(size_t(kBlocks * kBlocks * kBlocks), Pull::Zero());
+    std::vector<Pull, Eigen::aligned_allocator<Pull>> pulls(size_t(aSide * aSide * aSide), Pull::Zero());
     std::vector<float> held(pulls.size(), 0.f);
     Eigen::Matrix<float, kUnknowns, Eigen::Dynamic> row(kUnknowns, n);
     i = 0;
@@ -89,9 +89,9 @@ double volumeError(const Volume &first, TricubicBspline &second, const POI3D &po
                         row(4 * d + k, a) = here[i + a] * g[d] * from[k];
             }
             slopes.noalias() += (row * row.transpose()).cast<double>();
-            const int block = (c * kBlocks / n * kBlocks + b * kBlocks / n) * kBlocks;
+            const int block = (c * aSide / n * aSide + b * aSide / n) * aSide;
             for (int a = 0; a < n; a++) {
-                const size_t which = size_t(block + a * kBlocks / n);
+                const size_t which = size_t(block + a * aSide / n);
                 pulls[which] += (row.col(a) * left[i + a]).cast<double>();
                 held[which] += here[i + a];
             }
@@ -108,8 +108,18 @@ double volumeError(const Volume &first, TricubicBspline &second, const POI3D &po
     }
     // The answer was fitted to these same blocks, which hides that many of their pulls.
     const double blocks = double(std::count_if(held.begin(), held.end(), [](float h) { return h > 0.f; }));
-    if (blocks < kUnknowns + 2)
+    tooFew = blocks < kUnknowns + 2;
+    if (tooFew)
         return -1.0;
     const double most = std::max({squares[0], squares[1], squares[2]}) * blocks / (blocks - kUnknowns);
     return std::isfinite(most) ? std::sqrt(most) : -1.0;
+}
+
+double volumeError(const Volume &first, TricubicBspline &second, const POI3D &poi, int radius,
+                   const ValidVoxelMask3D *valid, std::array<int, 3> from)
+{
+    bool tooFew = false;
+    const double error = errorInBlocks(first, second, poi, radius, valid, from, kBlocks, tooFew);
+    // Half a cube, beside a crack or the edge of the specimen, has too few of those to tell anything by.
+    return tooFew ? errorInBlocks(first, second, poi, radius, valid, from, kBlocks + 1, tooFew) : error;
 }

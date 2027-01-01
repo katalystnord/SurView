@@ -182,7 +182,7 @@ Asked before the card was put into SurView, and it changed the order of work. Wh
    **With one camera carried around and inside scans since 2026-12-30.** Carried: 0.08 mm (0.45 px) found where one later photograph was
    taken from near the reference's place, 0.25 mm from 13 degrees off; a line counts only if the movement in mm steps across it as well.
    Scans (`core/VolumeCracks.h`): 15 of 15 simulated cracks 0.25 to 2 voxels open, none in 24 without one, with strain up to 0.25, and
-   none in three published pairs; up to a quarter of a run's time. Open: a scan's cubes still reach across a crack; only
+   none in three published pairs; up to a quarter of a run's time. In scans each side of one is measured by itself since 2027-01-01 (0.10 voxels off became 0.007). Open: only
    photographs can be cut along one.
 2. **Stationary ground inside a CT scan: done, 2026-12-28.**
 3. **A pair of cameras that was knocked: done, 2026-12-28**, by ground that stood still. Both moved about

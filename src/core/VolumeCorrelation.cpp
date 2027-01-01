@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <limits>
 
 using namespace opencorr;
@@ -132,8 +133,9 @@ qint64 volumeMemory(const VolumeRecord &reference, const VolumeRecord &target, c
     // the volumes as they are kept, both in floats with the spline of one, or as much of
     // that as a run is given, and two bytes that say whether a voxel is the specimen
     return reference.bytesEach * r + target.bytesEach * t + std::min(volumeWhole(reference, target), volumeBudget(settings))
-           // and for what changed: the marks, and what is left by them, the last ones and the new
-           + (settings.material.isChosen() ? 2 * r : 0) + (settings.leaveOutChanged ? 3 * r : 0);
+           // and for what changed: the marks, and what is left by them, the last ones and the new; then for what
+           // lies on one side of a crack, twice
+           + (settings.material.isChosen() ? 2 * r : 0) + (settings.leaveOutChanged ? 3 * r : settings.ownSide ? 2 * r : 0);
 }
 
 double volumeNoise(const Volume &reference, int x, int y, int z, int radius, double zncc, const ValidVoxelMask3D *valid)
@@ -178,7 +180,8 @@ double volumeNoise(const Volume &reference, int x, int y, int z, int radius, dou
 }
 
 // From the errors of the points each strain was fitted to, which are those within the radius.
-static void stateStrainErrors(VolumeResult &result)
+// `sides`: where there are surfaces the movement jumps across, on which side of each every point lies.
+static void stateStrainErrors(VolumeResult &result, const std::vector<std::vector<signed char>> &sides)
 {
     const VolumeGrid &grid = result.grid;
     const auto &shape = result.reference.voxelShape;
@@ -211,7 +214,7 @@ static void stateStrainErrors(VolumeResult &result)
                     if (!(std::hypot(a * side[0], b * side[1], c * side[2]) * grid.step < radius))
                         continue;
                     const VolumePoint &near = all[result.index(x, y, z)];
-                    if (!near.solved)
+                    if (!near.solved || (!sides.empty() && CrackSides::apart(sides[size_t(i)], sides[size_t(result.index(x, y, z))])))
                         continue;
                     errors.back() = double(near.error);
                     moved.back() = {double(near.u), double(near.v), double(near.w)};
@@ -243,13 +246,26 @@ void finishVolume(VolumeResult &result, const Volume &reference, const Volume &t
 
     const auto kept = [&](size_t i) { return !found.contradicted[i] && measured(pois[i], settings.leastCorrelation); };
     // ⚑ Before the scanner's own change is taken out: the later scan is laid back as it is.
-    std::vector<float> jump(pois.size(), 0.f);
-    if (!stopped()) {
+    // In a series some points came by way of other scans since, and then it is looked for again.
+    const bool again = !found.cracks.looked || std::any_of(steps.begin(), steps.end(), [](int one) { return one > 0; });
+    if (again && !stopped()) {
         std::vector<char> good(pois.size());
         for (size_t i = 0; i < pois.size(); i++)
             good[i] = kept(i);
-        result.cracks = findVolumeCracks(reference, target, pois, good, result.grid, radius, material, threads, stop, jump);
-        result.cracksLookedFor = !stopped();
+        found.cracks = findVolumeCracks(reference, target, pois, good, result.grid, radius, material, threads, stop);
+    }
+    result.cracks = found.cracks.cracks;
+    result.cracksLookedFor = found.cracks.looked;
+    found.cracks.jump.resize(pois.size(), 0.f);
+    // ⚑ A strain fitted across a crack shows it opening as strain.
+    const CrackSides surfaces = settings.ownSide ? CrackSides(found.cracks, result.grid) : CrackSides();
+    std::vector<std::vector<signed char>> sides;
+    if (!surfaces.isEmpty()) {
+        sides.resize(pois.size());
+        const double reach = settings.strainRadius / std::min({1.0, double(size.voxelShape[1]), double(size.voxelShape[2])}) + 1;
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 64)
+        for (size_t i = 0; i < pois.size(); i++)
+            sides[i] = surfaces.of({double(pois[i].x), double(pois[i].y), double(pois[i].z)}, reach);
     }
     if (result.drift.isValid()) {
         for (size_t i = 0; i < pois.size(); i++)
@@ -280,6 +296,37 @@ void finishVolume(VolumeResult &result, const Volume &reference, const Volume &t
             strain.setApproximation(settings.strainMeasure == StrainMeasure::GreenLagrange ? 2 : 1);
             strain.prepare(good);
             strain.compute(good);
+            // Beside a surface again, from the points of their own side alone.
+            std::map<std::vector<signed char>, std::vector<size_t>> groups;
+            for (size_t n = 0; n < which.size() && !sides.empty(); n++)
+                if (const auto &side = sides[which[n]]; std::any_of(side.begin(), side.end(), [](signed char one) { return one != 0; }))
+                    groups[side].push_back(n);
+            for (const auto &[side, members] : groups) {
+                std::vector<POI3D> own;
+                std::vector<size_t> place;
+                for (size_t n = 0; n < good.size(); n++) {
+                    if (CrackSides::apart(side, sides[which[n]]))
+                        continue;
+                    if (sides[which[n]] == side)
+                        place.push_back(own.size());
+                    own.push_back(good[n]);
+                }
+                if (own.size() == good.size())
+                    continue;
+                for (size_t n : members) {
+                    std::fill(std::begin(good[n].strain.e), std::end(good[n].strain.e), kNaN);
+                    good[n].strain_reach = 0.f;
+                }
+                if (own.size() < size_t(kStrainPoints))
+                    continue;
+                strain.prepare(own);
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 16)
+                for (size_t n = 0; n < members.size(); n++) {
+                    strain.compute(&own[place[n]], own);
+                    good[members[n]].strain = own[place[n]].strain;
+                    good[members[n]].strain_reach = own[place[n]].strain_reach;
+                }
+            }
             for (size_t i = 0; i < good.size(); i++) {
                 // ⚑ With too few points within the radius the engine takes the
                 // nearest ones however far off. Here that is no strain at all.
@@ -334,11 +381,12 @@ void finishVolume(VolumeResult &result, const Volume &reference, const Volume &t
         point.w = poi.deformation.w;
         point.recovered = found.recovered[size_t(i)];
         point.steps = steps.empty() ? 0 : steps[size_t(i)];
-        point.noise = noise.empty() ? float(volumeNoise(reference, int(poi.x), int(poi.y), int(poi.z), radius, poi.result.zncc,
+        point.noise = !found.noise.empty() && found.noise[size_t(i)] >= 0 && point.steps == 0 ? found.noise[size_t(i)] : noise.empty() ? float(volumeNoise(reference, int(poi.x), int(poi.y), int(poi.z), radius, poi.result.zncc,
                                                               found.kept ? found.kept.get() : material.valid.get()))
                                     : noise[size_t(i)];
         point.error = found.errors[size_t(i)];
-        point.crackJump = jump[size_t(i)];
+        point.crackJump = found.cracks.jump[size_t(i)];
+        point.ownSide = !found.ownSide.empty() && found.ownSide[size_t(i)] && point.steps == 0;
         point.without = found.without[size_t(i)];
         point.strainFitted = poi.strain_reach > 0.f;
         if (point.strainFitted) {
@@ -347,11 +395,12 @@ void finishVolume(VolumeResult &result, const Volume &reference, const Volume &t
         }
     }
     if (settings.strain && !stopped())
-        stateStrainErrors(result);
+        stateStrainErrors(result, sides);
     for (const VolumePoint &point : std::as_const(result.points)) {
         result.solved += point.solved;
         result.outside += point.outside;
         result.withoutChanged += point.without > 0;
+        result.byOwnSide += point.ownSide;
         result.recovered += point.recovered;
         result.stepped += point.steps > 0;
         result.contradicted += point.contradicted;
@@ -402,6 +451,7 @@ VolumeResult measureVolume(const Volume &reference, const Volume &target, const 
         if (!settings.ground.isEmpty())
             result.drift = measureGround(reference, target, settings, progress, stop);
         pair.changed = settings.leaveOutChanged;
+        pair.cracks = settings.ownSide;
         VolumePairResult found = solvePair(reference, target, pair, result.grid, settings, progress, stop);
         result.inBlocks = found.inBlocks;
         result.card = found.card;

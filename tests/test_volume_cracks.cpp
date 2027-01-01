@@ -3,8 +3,11 @@
 // Shown to fail (2026-12-30) with: strain that bends not allowed for, nothing asked of the scans, every hint taken and not
 // the most of those across, the sides mixed up, the gap's air counted in full, a step taken at the window's edge, and the
 // shape of the voxels forgotten. ⚑ Not caught: a narrow step that fits badly let through, and one place enough for a crack.
+// Each side by itself (2027-01-01), red with: sides whose normals do not agree, each normal taken as found, voxels right up
+// to the surface, the other side kept, strain across it, the surface gone on past its end, errors and noise of whole cubes.
 // Both kept steep strain from being taken for a crack before what bends was allowed for; they stay for what is not tried here.
 #include "core/VolumeCorrelation.h"
+#include "core/VolumeCracks.h"
 #include "core/VolumeExport.h"
 
 #include "volume_scans.h"
@@ -134,7 +137,176 @@ private:
         }
     }
 
+    // Where matter at a voxel of the first scan went.
+    static Place went(const Way &way, Place p)
+    {
+        const double open = way.opened * std::sqrt(std::clamp((way.endsAt - p[0]) / 30, 0.0, 1.0));
+        const Place from = p;
+        if (above(p) > 0)
+            for (size_t a = 0; a < 3; a++)
+                p[a] += open * kNormal[a];
+        return {1.004 * p[0] + 0.7 - from[0], p[1] - 0.4 - from[1], 0.997 * p[2] + 0.3 - from[2]};
+    }
+    struct Off { double near = 0, far = 0, farNoise = 0, strain = 0, worst = 0, said = 0, noise = 0; int points = 0, lost = 0, unsaid = 0; };
+    static Off off(const VolumeResult &r, const Way &way)
+    {
+        Off o;
+        int far = 0, strains = 0;
+        for (const VolumePoint &p : r.points) {
+            const double d = std::abs(above({double(p.x), double(p.y), double(p.z)}));
+            if (d > 1 && d < 9 && !p.solved)
+                o.lost++;
+            if (!p.solved)
+                continue;
+            const Place by = went(way, {double(p.x), double(p.y), double(p.z)});
+            const double e = std::sqrt((std::pow(p.u - by[0], 2) + std::pow(p.v - by[1], 2) + std::pow(p.w - by[2], 2)) / 3);
+            if (d > 1 && d < 9) {
+                o.near += e;
+                o.worst = std::max(o.worst, e);
+                o.said += double(p.error);
+                o.unsaid += p.error < 0;
+                o.noise += double(p.noise);
+                o.points++;
+            } else if (d > 20) {
+                o.far += e;
+                o.farNoise += double(p.noise);
+                far++;
+            }
+            // along z, where the surface opens; what the specimen itself does there is -0.003
+            if (p.strainFitted && d < 20) {
+                o.strain += std::abs(double(p.strain[2]) + 0.003);
+                strains++;
+            }
+        }
+        o.near /= std::max(1, o.points), o.said /= std::max(1, o.points), o.noise /= std::max(1, o.points);
+        o.far /= std::max(1, far), o.farNoise /= std::max(1, far), o.strain /= std::max(1, strains);
+        return o;
+    }
+
 private slots:
+    void beside_a_crack_a_point_goes_by_its_own_side_data()
+    {
+        QTest::addColumn<double>("opened");
+        for (double opened : {0.25, 0.5, 1.0, 2.0})
+            QTest::addRow("%g", opened) << opened;
+    }
+    void beside_a_crack_a_point_goes_by_its_own_side()
+    {
+        QFETCH(double, opened);
+        Way way;
+        way.opened = opened;
+        const Volume first = before(7), second = later(way);
+        VolumeSettings s = settings();
+        s.strain = true;
+        s.strainRadius = 21;
+        s.ownSide = false;
+        const VolumeResult across = measureVolume(first, second, s);
+        s.ownSide = true;
+        const VolumeResult own = measureVolume(first, second, s);
+        const Off was = off(across, way), is = off(own, way);
+        qInfo("open %.2f: off by %.4f (worst %.3f) and now %.4f (%.3f), said %.4f, noise %.4f, unsaid %d of %d, far %.4f; lost %d, %d; strain off by %.5f and now %.5f; %d by their side; %.1f s, %.1f s",
+              opened, was.near, was.worst, is.near, is.worst, is.said, is.noise, is.unsaid, is.points, is.far, was.lost, is.lost, was.strain, is.strain, own.byOwnSide, across.seconds, own.seconds);
+        QCOMPARE(across.byOwnSide, 0);
+        QVERIFY(own.byOwnSide > 300);
+        QVERIFY(is.near < 0.008 && was.near > 3 * is.near);
+        // half a cube knows less than a whole one, and says so
+        QVERIFY2(is.noise > 1.2 * is.farNoise, qPrintable(QStringLiteral("%1, %2").arg(is.noise).arg(is.farNoise)));
+        QVERIFY(is.strain < 0.0012 && was.strain > 5 * is.strain);
+        QCOMPARE(is.lost, 0);
+        QCOMPARE(is.unsaid, 0);
+        // stated no smaller than it is, and no more than three times as large
+        const double stated = is.said / is.near;
+        QVERIFY2(stated > 0.8 && stated < 3, qPrintable(QString::number(stated)));
+        // and what no cube reaches is as it was, to the last digit
+        int same = 0;
+        for (qsizetype i = 0; i < own.points.size(); i++) {
+            const VolumePoint &a = own.points.at(i), &b = across.points.at(i);
+            if (a.ownSide || std::abs(above({double(a.x), double(a.y), double(a.z)})) < 16)
+                continue;
+            QCOMPARE(a.u, b.u);
+            QCOMPARE(a.w, b.w);
+            same++;
+        }
+        QVERIFY2(same > 400, qPrintable(QString::number(same)));
+        QVERIFY(volumeReport(own).contains(QStringLiteral("were measured by what lies on their own side")));
+        QVERIFY(volumeReport(across).contains(QStringLiteral("Points whose cube reaches one are off")));
+    }
+
+    // ⚑ Each place is found by itself, and which side it calls the front is chance.
+    void the_places_of_one_surface_agree_on_which_side_is_which()
+    {
+        VolumeCracksFound found;
+        found.cracks.resize(1);
+        VolumeGrid grid;
+        grid.step = 8;
+        for (int i = 0; i < 6; i++)
+            for (int j = 0; j < 5; j++) {
+                VolumeCrackPlace one;
+                one.at = {10. + 8 * i, 10. + 8 * j, 50.};
+                one.normal = {0, 0, 1};
+                one.ahead.setZero();
+                one.behind.setZero();
+                one.ahead(0, 2) = 2;            // what lies at the higher z went up
+                one.ahead(1, 2) = 0.01;         // and more so along x
+                if ((i + j) % 2) {
+                    one.normal = -one.normal;
+                    std::swap(one.ahead, one.behind);
+                }
+                found.places.push_back(one);
+            }
+        const CrackSides sides(found, grid);
+        const auto up = sides.of({28, 22, 55}, 12), down = sides.of({20, 14, 45}, 12);
+        QCOMPARE(up.size(), size_t(1));
+        QVERIFY(up[0] != 0 && down[0] == -up[0] && CrackSides::apart(up, down) && !CrackSides::apart(up, up));
+        for (int i = 0; i < 6; i++)
+            for (int j = 0; j < 5; j++) {
+                QCOMPARE(sides.of({10. + 8 * i, 10. + 8 * j, 53.}, 12), up);
+                QCOMPARE(sides.of({10. + 8 * i, 10. + 8 * j, 47.}, 12), down);
+            }
+        QVERIFY(std::abs(sides.movement({28, 22, 55}, up)(0, 2) - 2.02) < 1e-9 || std::abs(sides.movement({28, 22, 55}, up)(0, 2) - 1.98) < 1e-9);
+        QCOMPARE(sides.movement({28, 22, 45}, down)(0, 2), 0.);
+        // not past its edge, nor farther off than asked
+        QCOMPARE(int(sides.of({80, 22, 53}, 12)[0]), 0);
+        QCOMPARE(int(sides.of({28, 22, 63}, 12)[0]), 0);
+        // and what lies across is taken out, with two voxels beside it
+        std::vector<uint8_t> inside(60 * 50 * 100, 1);
+        sides.keepOnly(up, 20, inside, {60, 50, 100}, 2);
+        const auto at = [&](int x, int y, int z) { return int(inside[size_t((z * 50 + y) * 60 + x)]); };
+        QCOMPARE(at(28, 22, 52), 1);
+        QCOMPARE(at(28, 22, 51), 0);
+        QCOMPARE(at(28, 22, 31), 0);
+        QCOMPARE(at(28, 22, 29), 1);        // beyond what was asked
+        CrackSides().keepOnly({}, 20, inside, {60, 50, 100}, 2);
+    }
+    // ⚑ Round its end the two sides are one piece. What is taken for two there has to come out no worse.
+    void where_a_crack_ends_nothing_is_lost()
+    {
+        Way way;
+        way.opened = 2;
+        way.endsAt = 60;
+        const Volume first = before(7), second = later(way);
+        VolumeSettings s = settings();
+        s.ownSide = false;
+        const VolumeResult across = measureVolume(first, second, s);
+        s.ownSide = true;
+        const VolumeResult own = measureVolume(first, second, s);
+        double was = 0, is = 0;
+        int ahead = 0;
+        for (qsizetype i = 0; i < own.points.size(); i++) {
+            const VolumePoint &a = own.points.at(i), &b = across.points.at(i);
+            if (a.x < 60 || a.x > 80 || std::abs(above({double(a.x), double(a.y), double(a.z)})) > 9)
+                continue;
+            QVERIFY(a.solved);
+            const double w = went(way, {double(a.x), double(a.y), double(a.z)})[2];
+            was += std::abs(double(b.w) - w), is += std::abs(double(a.w) - w);
+            ahead++;
+        }
+        qInfo("%d points past the end: off by %.4f and now %.4f; %d by their side", ahead, was / ahead, is / ahead, own.byOwnSide);
+        QVERIFY(ahead > 50);
+        QVERIFY(is < 1.1 * was);
+        QVERIFY(own.byOwnSide > 100 && own.byOwnSide < 300);
+    }
+
     void where_voxels_are_not_cubes_it_is_told_on_the_same_scale_as_the_movement()
     {
         Way way;

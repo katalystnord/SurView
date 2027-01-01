@@ -134,6 +134,7 @@ QVector<VolumeResult> measureVolumeSeries(const Volume &reference, int count_, c
             if (!settings.ground.isEmpty())
                 result.drift = measureGround(reference, target, settings, say, stop);
             pair.changed = settings.leaveOutChanged;
+            pair.cracks = settings.ownSide;
             VolumePairResult found = solvePair(reference, target, pair, grid, settings, say, stop);
             std::vector<int> steps(points, 0);
             std::vector<float> noise(points, -1.f);

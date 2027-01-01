@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 using namespace opencorr;
@@ -27,6 +28,8 @@ constexpr int kWithin = 6;          // and that it may lie: one at the very edge
 constexpr double kNearlyAsClear = 1.6;
 constexpr double kFarOff = 3.0;     // times what is usual: air in the gap, which no step accounts for
 constexpr int kLeastTogether = 4;   // points
+// Around a voxel the solver reads two more to each side, and where the surface lies is known to less than one.
+constexpr float kClearOfIt = 2.f;
 
 using Vector = Eigen::Vector3d;
 using Movement = Eigen::Matrix<double, 4, 3>;       // 1, x, y, z by u, v, w
@@ -187,7 +190,7 @@ struct Search
         return v.usual > 0;
     }
 
-    struct Answer { double off = 0; Vector normal; double jump = 0, clearly = 0; };
+    struct Answer { double off = 0; Vector normal; double jump = 0, clearly = 0; Movement ahead, behind; };
     std::optional<Answer> judge(const Vector &here, const Vector &normal, const Sides &of) const
     {
         const VolumeRecord &size = reference.record();
@@ -268,16 +271,18 @@ struct Search
         // Told in voxels along x, as every movement is.
         const auto &shape = size.voxelShape;
         const Vector jump = (of.plus.row(0) - of.minus.row(0)).transpose().cwiseProduct(Vector(shape[0], shape[1], shape[2]));
-        return Answer{narrow.off, narrow.normal, jump.norm(), wide.left / narrow.left - 1};
+        return Answer{narrow.off, narrow.normal, jump.norm(), wide.left / narrow.left - 1, of.plus, of.minus};
     }
 };
 
 } // namespace
 
-QVector<VolumeCrack> findVolumeCracks(const Volume &reference, const Volume &target, const std::vector<POI3D> &points,
-                                      const std::vector<char> &found, const VolumeGrid &grid, int radius, const MaterialMask &material,
-                                      int threads, const std::atomic<bool> *stop, std::vector<float> &jump)
+VolumeCracksFound findVolumeCracks(const Volume &reference, const Volume &target, const std::vector<POI3D> &points,
+                                   const std::vector<char> &found, const VolumeGrid &grid, int radius, const MaterialMask &material,
+                                   int threads, const std::atomic<bool> *stop)
 {
+    VolumeCracksFound all;
+    std::vector<float> &jump = all.jump;
     // ⚑ A cube over the crack answers in between, so the planes begin where none reaches it.
     const Search search{reference, target, points, found, grid, material, double(radius), std::max(1.75 * radius, 2.5 * grid.step),
                         std::max(1.25 * radius, 2.0 * grid.step), std::max(kFarthest + 5, radius + 2)};
@@ -337,7 +342,7 @@ QVector<VolumeCrack> findVolumeCracks(const Volume &reference, const Volume &tar
         if (answers[a] && answers[a]->clearly > kClearlyLess)
             at[size_t(ask[a])] = int(a);
     // Those beside each other are one surface.
-    QVector<VolumeCrack> cracks;
+    std::vector<std::pair<VolumeCrack, std::vector<VolumeCrackPlace>>> cracks;
     std::vector<char> seen(size_t(many), 0);
     for (int first : ask) {
         if (at[size_t(first)] < 0 || seen[size_t(first)])
@@ -362,10 +367,15 @@ QVector<VolumeCrack> findVolumeCracks(const Volume &reference, const Volume &tar
         crack.from = {1e9f, 1e9f, 1e9f};
         crack.to = {-1e9f, -1e9f, -1e9f};
         std::vector<double> jumps;
+        std::vector<VolumeCrackPlace> places;
         for (int p : together) {
             const Search::Answer &a = *answers[size_t(at[size_t(p)])];
             const auto c = cell(p);
-            const Vector place = search.at(c[0], c[1], c[2]) + a.off * a.normal;
+            const Vector here = search.at(c[0], c[1], c[2]), place = here + a.off * a.normal;
+            VolumeCrackPlace one{0, place, a.normal, a.ahead, a.behind};
+            for (Movement *m : {&one.ahead, &one.behind})       // from the point to the place
+                m->row(0) += (place - here).transpose() * m->bottomRows<3>();
+            places.push_back(one);
             for (size_t k = 0; k < 3; k++) {
                 crack.from[k] = std::min(crack.from[k], float(place[long(k)]));
                 crack.to[k] = std::max(crack.to[k], float(place[long(k)]));
@@ -375,10 +385,175 @@ QVector<VolumeCrack> findVolumeCracks(const Volume &reference, const Volume &tar
         }
         crack.points = int(together.size());
         crack.largestJump = float(*std::max_element(jumps.begin(), jumps.end()));
-        cracks << crack;
+        cracks.emplace_back(crack, std::move(places));
     }
-    std::sort(cracks.begin(), cracks.end(), [](const VolumeCrack &a, const VolumeCrack &b) { return a.points > b.points; });
-    return cracks;
+    std::stable_sort(cracks.begin(), cracks.end(), [](const auto &a, const auto &b) { return a.first.points > b.first.points; });
+    for (auto &[crack, places] : cracks) {
+        for (VolumeCrackPlace &one : places) {
+            one.crack = int(all.cracks.size());
+            all.places.push_back(one);
+        }
+        all.cracks << crack;
+    }
+    all.looked = !stopped();
+    return all;
+}
+
+CrackSides::CrackSides(const VolumeCracksFound &found, const VolumeGrid &grid) : m_along(1.5 * grid.step)
+{
+    m_places.resize(size_t(found.cracks.size()));
+    for (const VolumeCrackPlace &one : found.places)
+        m_places[size_t(one.crack)].push_back(one);
+    for (std::vector<VolumeCrackPlace> &places : m_places) {
+        // All normals to one side, from each place on to those beside it.
+        std::vector<char> seen(places.size(), 0);
+        for (size_t first = 0; first < places.size(); first++) {
+            if (seen[first])
+                continue;
+            seen[first] = 1;
+            std::vector<size_t> wave{first};
+            for (size_t n = 0; n < wave.size(); n++) {
+                const VolumeCrackPlace from = places[wave[n]];
+                for (size_t other = 0; other < places.size(); other++) {
+                    VolumeCrackPlace &to = places[other];
+                    if (seen[other] || (to.at - from.at).cwiseAbs().maxCoeff() > 3 * grid.step)
+                        continue;
+                    seen[other] = 1;
+                    if (to.normal.dot(from.normal) < 0) {
+                        to.normal = -to.normal;
+                        std::swap(to.ahead, to.behind);
+                    }
+                    wave.push_back(other);
+                }
+            }
+        }
+        // ⚑ Each place was looked for by itself, its normal good to some degrees: a voxel too far to one side a step
+        // away. Together they say where the surface lies.
+        const std::vector<VolumeCrackPlace> as = places;
+        for (VolumeCrackPlace &one : places) {
+            std::vector<Vector> near;
+            Vector middle = Vector::Zero();
+            for (const VolumeCrackPlace &other : as)
+                if ((other.at - one.at).norm() < 3 * grid.step) {
+                    near.push_back(other.at);
+                    middle += other.at;
+                }
+            if (near.size() < 6)
+                continue;
+            middle /= double(near.size());
+            Eigen::Matrix3d spread = Eigen::Matrix3d::Zero();
+            for (const Vector &p : near)
+                spread += (p - middle) * (p - middle).transpose();
+            const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> ways(spread);
+            // along the edge of a surface they may lie in a line, which has no one normal
+            if (ways.eigenvalues()[1] < 0.1 * ways.eigenvalues()[2])
+                continue;
+            Vector normal = ways.eigenvectors().col(0);
+            if (normal.dot(one.normal) < 0)
+                normal = -normal;
+            if (normal.dot(one.normal) < 0.7)
+                continue;
+            const Vector moved = -normal * normal.dot(one.at - middle);
+            one.at += moved;
+            one.normal = normal;
+            for (Movement *m : {&one.ahead, &one.behind})
+                m->row(0) += moved.transpose() * m->bottomRows<3>();
+        }
+    }
+}
+
+std::vector<signed char> CrackSides::of(const Vector &place, double reach) const
+{
+    std::vector<signed char> side(m_places.size(), 0);
+    for (size_t c = 0; c < m_places.size(); c++) {
+        double least = std::numeric_limits<double>::infinity();
+        for (const VolumeCrackPlace &one : m_places[c]) {
+            const Vector d = place - one.at;
+            const double across = d.dot(one.normal), square = d.squaredNorm();
+            if (square < least && std::abs(across) < reach && square - across * across <= m_along * m_along) {
+                least = square;
+                side[c] = across > 0 ? 1 : -1;
+            }
+        }
+    }
+    return side;
+}
+
+bool CrackSides::apart(const std::vector<signed char> &a, const std::vector<signed char> &b)
+{
+    for (size_t c = 0; c < a.size(); c++)
+        if (a[c] * b[c] < 0)
+            return true;
+    return false;
+}
+
+Movement CrackSides::movement(const Vector &place, const std::vector<signed char> &side) const
+{
+    Movement by = Movement::Zero();
+    double least = std::numeric_limits<double>::infinity();
+    for (size_t c = 0; c < m_places.size(); c++)
+        for (const VolumeCrackPlace &one : m_places[c])
+            if (const Vector d = place - one.at; side[c] != 0 && d.squaredNorm() < least) {
+                least = d.squaredNorm();
+                by = side[c] > 0 ? one.ahead : one.behind;
+                by.row(0) += d.transpose() * by.bottomRows<3>();
+            }
+    return by;
+}
+
+void CrackSides::keepOnly(const std::vector<signed char> &side, double reach, std::vector<uint8_t> &inside, std::array<int, 3> size, int threads) const
+{
+    for (size_t c = 0; c < m_places.size(); c++) {
+        if (side[c] == 0)
+            continue;
+        const std::vector<VolumeCrackPlace> &places = m_places[c];
+        const double far = std::hypot(reach, m_along);
+        int from = size[2], to = -1;
+        for (const VolumeCrackPlace &one : places) {
+            from = std::min(from, int(std::floor(one.at[2] - far)));
+            to = std::max(to, int(std::ceil(one.at[2] + far)));
+        }
+        from = std::max(0, from);
+        to = std::min(size[2] - 1, to);
+#pragma omp parallel for num_threads(threads) schedule(dynamic, 1)
+        for (int z = from; z <= to; z++) {
+            // how near the nearest of its places is, and how far across the surface a voxel lies, for the part they reach
+            int left = size[0], right = -1, top = size[1], bottom = -1;
+            std::vector<const VolumeCrackPlace *> here;
+            for (const VolumeCrackPlace &one : places) {
+                if (std::abs(one.at[2] - z) > far)
+                    continue;
+                here.push_back(&one);
+                left = std::min(left, int(std::floor(one.at[0] - far)));
+                right = std::max(right, int(std::ceil(one.at[0] + far)));
+                top = std::min(top, int(std::floor(one.at[1] - far)));
+                bottom = std::max(bottom, int(std::ceil(one.at[1] + far)));
+            }
+            left = std::max(0, left), top = std::max(0, top);
+            right = std::min(size[0] - 1, right), bottom = std::min(size[1] - 1, bottom);
+            if (right < left || bottom < top)
+                continue;
+            const int wide = right - left + 1;
+            std::vector<float> nearest(size_t(wide) * size_t(bottom - top + 1), std::numeric_limits<float>::infinity()), across(nearest.size());
+            for (const VolumeCrackPlace *one : here)
+                for (int y = std::max(top, int(std::floor(one->at[1] - far))); y <= std::min(bottom, int(std::ceil(one->at[1] + far))); y++)
+                    for (int x = std::max(left, int(std::floor(one->at[0] - far))); x <= std::min(right, int(std::ceil(one->at[0] + far))); x++) {
+                        const Vector d = Vector(x, y, z) - one->at;
+                        const double a = d.dot(one->normal), square = d.squaredNorm();
+                        const size_t v = size_t(y - top) * size_t(wide) + size_t(x - left);
+                        if (square < double(nearest[v]) && std::abs(a) < reach && square - a * a <= m_along * m_along) {
+                            nearest[v] = float(square);
+                            across[v] = float(a);
+                        }
+                    }
+            for (int y = top; y <= bottom; y++)
+                for (int x = left; x <= right; x++) {
+                    const size_t v = size_t(y - top) * size_t(wide) + size_t(x - left);
+                    if (std::isfinite(nearest[v]) && float(side[c]) * across[v] < kClearOfIt)
+                        inside[(size_t(z) * size_t(size[1]) + size_t(y)) * size_t(size[0]) + size_t(x)] = 0;
+                }
+        }
+    }
 }
 
 QString volumeCrackReport(const VolumeResult &result)
@@ -391,6 +566,11 @@ QString volumeCrackReport(const VolumeResult &result)
     if (result.cracks.size() > 3)
         said << QObject::tr("So it does across %1 smaller ones.").arg(result.cracks.size() - 3);
     if (!result.cracks.isEmpty())
-        said << QObject::tr("Points whose cube reaches one are off, and strain across it is not the material's.");
+        said << (!result.settings.ownSide
+                     ? QObject::tr("Points whose cube reaches one are off, and strain across it is not the material's.")
+                 : result.byOwnSide > 0
+                     ? QObject::tr("The %1 points whose cube reaches one were measured by what lies on their own side of it, and no strain was "
+                                   "fitted across it.").arg(result.byOwnSide)
+                     : QObject::tr("No strain was fitted across it."));
     return said.join(QLatin1Char(' '));
 }

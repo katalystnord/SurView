@@ -176,6 +176,7 @@ Project sampleProject(const QString &dir)
     project.volumes.settings.secondPass = false;
     project.volumes.settings.throughScans = false;
     project.volumes.settings.leaveOutChanged = false;
+    project.volumes.settings.ownSide = false;
     project.volumes.settings.strain = false;
     project.volumes.settings.strainRadius = 33;
     project.volumes.settings.strainMeasure = StrainMeasure::Cauchy;
@@ -388,7 +389,7 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QCOMPARE(volumes.settings.subsetRadius, 9);
     QCOMPARE(volumes.settings.step, 11);
     QCOMPARE(volumes.settings.leastCorrelation, 0.65);
-    QVERIFY(!volumes.settings.secondPass && !volumes.settings.throughScans && !volumes.settings.strain && !volumes.settings.leaveOutChanged);
+    QVERIFY(!volumes.settings.secondPass && !volumes.settings.throughScans && !volumes.settings.strain && !volumes.settings.leaveOutChanged && !volumes.settings.ownSide);
     QCOMPARE(volumes.settings.strainRadius, 33.0);
     QVERIFY(volumes.settings.strainMeasure == StrainMeasure::Cauchy);
     QVERIFY(volumes.settings.box == were.settings.box);
@@ -774,6 +775,28 @@ void TestProject::a_project_with_still_ground_in_its_scans_is_refused_by_an_olde
     const VolumeSettings back = loadProject(path).project.volumes.settings;
     QCOMPARE(back.ground, project.volumes.settings.ground);
     QVERIFY(back.box == project.volumes.settings.box);
+
+    // and one that measures each side of a crack by itself, which one from before that does not
+    {
+        Project apart = project;
+        apart.volumes.settings.ownSide = true;
+        const QString other = dir.filePath(QStringLiteral("apart.svproj"));
+        QVERIFY(saveProject(other, apart).isEmpty());
+        QFile saved(other);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QJsonObject now = QJsonDocument::fromJson(saved.readAll()).object();
+        saved.close();
+        QCOMPARE(now[QStringLiteral("version")].toInt(), 18);
+        QVERIFY(loadProject(other).project.volumes.settings.ownSide);
+        QJsonObject before = now[QStringLiteral("volumes")].toObject();
+        before.remove(QStringLiteral("ownSide"));
+        now[QStringLiteral("volumes")] = before;
+        now[QStringLiteral("version")] = 17;
+        QVERIFY(saved.open(QIODevice::WriteOnly));
+        saved.write(QJsonDocument(now).toJson());
+        saved.close();
+        QVERIFY(!loadProject(other).project.volumes.settings.ownSide);
+    }
 
     // and so is one measured without what changed inside; one from before that keeps it in
     project.volumes.settings.ground.clear();

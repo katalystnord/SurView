@@ -201,7 +201,7 @@ private slots:
         int thin = 0, checked = 0;
         for (const VolumePoint &p : r.points) {
             thin += !p.outside && p.share < 0.27f;
-            QVERIFY(p.outside || p.share >= 0.27f || p.error < 0);  // too few parts left to disagree
+            QVERIFY(p.outside || p.error > 0);      // however little of its cube is left
             if (p.outside || p.share > 0.7f || checked > 5)
                 continue;
             checked++;
@@ -563,6 +563,7 @@ private slots:
         project.volumes.reference.record.files = QStringList{dir.filePath(QStringLiteral("a.tif"))};
         project.volumes.reference.record.x = project.volumes.reference.record.y = project.volumes.reference.record.z = 5;
         project.volumes.settings.leaveOutChanged = false;
+        project.volumes.settings.ownSide = false;
         VolumeMaterial &m = project.volumes.settings.material;
         const QString path = dir.filePath(QStringLiteral("p.surview"));
         const auto version = [&] {

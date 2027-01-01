@@ -126,6 +126,11 @@ QString writeVolumeResult(const QString &path, const VolumeResult &result, const
         grid->GetPointData()->AddArray(jump);
         state(grid, "cracks", result.cracks.isEmpty() ? QObject::tr("none found") : volumeCrackReport(result));
         number<vtkIntArray>(grid, "crack_count", {int(result.cracks.size())});
+        vtkNew<vtkUnsignedCharArray> own;
+        own->SetName("own_side_of_crack");
+        for (const VolumePoint &p : result.points)
+            own->InsertNextValue(p.ownSide);
+        grid->GetPointData()->AddArray(own);
     }
     if (result.inSeries) {
         vtkNew<vtkIntArray> steps;

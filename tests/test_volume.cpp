@@ -731,6 +731,9 @@ private slots:
         VolumeSettings little;
         little.leaveOutChanged = false;     // the 3 bytes were for that
         little.memory = 5000;
+        // what lies on one side of a crack takes two
+        QCOMPARE(volumeMemory(a, b, little), qint64(6000 + 2 * 1001 + 5000) + 2 * 6000);
+        little.ownSide = false;
         QCOMPARE(volumeMemory(a, b, little), qint64(6000 + 2 * 1001 + 5000));
     }
 
