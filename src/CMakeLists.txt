@@ -229,6 +229,7 @@ add_library(surview_gui STATIC
     gui/RadiographWindow.h
     gui/DotPicture.cpp
     gui/DotPicture.h
+    gui/BreakingRow.cpp
     gui/CollapsibleSection.cpp
     gui/CollapsibleSection.h
     gui/ComparisonWindow.cpp

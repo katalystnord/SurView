@@ -10,7 +10,9 @@
 #include <array>
 
 class QComboBox;
+class BreakingRow;
 class QLabel;
+class QScrollArea;
 class QPushButton;
 class QVTKOpenGLNativeWidget;
 
@@ -78,12 +80,15 @@ private:
     void updateAgainst();
     void redraw();
     void updateNote();
+    // The note's whole height where there is room for it above the chart; else as much as there is, and it scrolls.
+    void fitNote();
     // Shortens the y title to its unit when the full title, measured by VTK at
     // the window's DPI, is longer than the axis. Run after every redraw and
     // whenever the chart's own size changes.
     void layoutAxes();
 
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
     QVector<CorrelationResult> m_frames;
     QVector<Extensometer> m_gauges;
@@ -113,6 +118,8 @@ private:
     QComboBox *m_choice = nullptr;
     QLabel *m_choiceLabel = nullptr;
     QLabel *m_note = nullptr;
+    QScrollArea *m_noteScroll = nullptr;
+    BreakingRow *m_row = nullptr;
     QPushButton *m_export = nullptr;
     QVTKOpenGLNativeWidget *m_view = nullptr;
 

@@ -1,5 +1,6 @@
 #include "gui/PlotPanel.h"
 
+#include "gui/BreakingRow.h"
 #include "gui/Look.h"
 #include "gui/NoteLabel.h"
 
@@ -27,9 +28,10 @@
 
 #include <QComboBox>
 #include <QEvent>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStandardItemModel>
 #include <QVBoxLayout>
 #include <QVariant>
@@ -64,6 +66,10 @@ struct PlotChoice
 
 Q_DECLARE_METATYPE(PlotChoice)
 
+namespace {
+constexpr int kLeastChart = 100;
+}
+
 PlotPanel::PlotPanel(QWidget *parent)
     : QWidget(parent)
 {
@@ -71,9 +77,8 @@ PlotPanel::PlotPanel(QWidget *parent)
     column->setContentsMargins(8, 8, 8, 8);
     column->setSpacing(8);
 
-    auto *row = new QHBoxLayout;
+    auto *row = m_row = new BreakingRow;
     m_choiceLabel = new QLabel(tr("Plotting"), this);
-    row->addWidget(m_choiceLabel);
 
     m_choice = new QComboBox(this);
     connect(m_choice, &QComboBox::currentIndexChanged, this, [this](int) {
@@ -82,11 +87,10 @@ PlotPanel::PlotPanel(QWidget *parent)
     });
     // Not as wide as its longest name, or a finished run would push the whole window wider.
     m_choice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_choice->setMinimumContentsLength(18);
-    row->addWidget(m_choice, 1);
+    m_choice->setMinimumContentsLength(13);
+    row->addTogether({m_choiceLabel, m_choice}, true);
 
     m_againstLabel = new QLabel(tr("against"), this);
-    row->addWidget(m_againstLabel);
     m_against = new QComboBox(this);
     for (SeriesAxis axis : {SeriesAxis::Frame, SeriesAxis::Time, SeriesAxis::LogTime, SeriesAxis::Force})
         m_against->addItem(QString(), int(axis));
@@ -95,15 +99,15 @@ PlotPanel::PlotPanel(QWidget *parent)
         updateNote();
     });
     m_against->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_against->setMinimumContentsLength(14);
-    row->addWidget(m_against);
+    m_against->setMinimumContentsLength(9);
+    row->addTogether({m_againstLabel, m_against}, false);
     updateAgainst();
 
     m_export = new QPushButton(tr("Save plot data..."), this);
     m_export->setToolTip(tr("Write the plotted curve as a table, one row per "
                             "frame."));
     connect(m_export, &QPushButton::clicked, this, &PlotPanel::exportRequested);
-    row->addWidget(m_export);
+    row->addTogether({m_export}, false);
     column->addLayout(row);
 
     // ⚑ The note goes ABOVE the chart, not below it. QVTKOpenGLNativeWidget is
@@ -112,13 +116,21 @@ PlotPanel::PlotPanel(QWidget *parent)
     // minimum, so the layout handed the chart the space and the explanation
     // vanished under it, cut off mid-sentence. The same fault as the Analysis
     // panel's, and found the same way -- by looking at the screen.
-    m_note = new NoteLabel(this);
-    column->addWidget(m_note);
+    m_note = new NoteLabel;
+    m_noteScroll = new QScrollArea(this);
+    m_noteScroll->setFrameShape(QFrame::NoFrame);
+    m_noteScroll->setWidgetResizable(true);
+    m_noteScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_noteScroll->setWidget(m_note);
+    // The panel's own ground, not a list's white one.
+    m_noteScroll->viewport()->setAutoFillBackground(false);
+    m_note->setAutoFillBackground(false);
+    column->addWidget(m_noteScroll);
 
     m_view = new QVTKOpenGLNativeWidget(this);
     m_view->installEventFilter(this);
     // Room for the note to take another line or two in a panel that is not growing.
-    m_view->setMinimumHeight(100);
+    m_view->setMinimumHeight(kLeastChart);
     column->addWidget(m_view, 1);
 
     vtkNew<vtkGenericOpenGLRenderWindow> window;
@@ -528,6 +540,28 @@ bool PlotPanel::eventFilter(QObject *watched, QEvent *event)
     return QWidget::eventFilter(watched, event);
 }
 
+void PlotPanel::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    fitNote();
+}
+
+void PlotPanel::fitNote()
+{
+    const QMargins edges = layout()->contentsMargins();
+    const int width = std::max(1, this->width() - edges.left() - edges.right());
+    const int line = m_note->fontMetrics().lineSpacing();
+    const int bar = m_noteScroll->verticalScrollBar()->sizeHint().width();
+    int wanted = m_note->heightForWidth(width);
+    if (!m_view->isHidden()) {
+        const int room = height() - edges.top() - edges.bottom() - 2 * layout()->spacing() - m_row->heightForWidth(width) - kLeastChart;
+        // Whole lines, so the last one shown is never half a line.
+        if (wanted > room)
+            wanted = std::min(m_note->heightForWidth(width - bar), std::max(1, room / line) * line);
+    }
+    m_noteScroll->setFixedHeight(std::max(line, wanted));
+}
+
 void PlotPanel::updateNote()
 {
     // When the axis could only carry its unit, the quantity is named here, so
@@ -539,6 +573,7 @@ void PlotPanel::updateNote()
                                        "so it carries the unit alone: it shows %1.")
                                         .arg(m_fullYTitle)
                             : text);
+        fitNote();
     };
     const bool anything = !m_frames.isEmpty() || anyCurves();
     m_export->setEnabled(anything && m_series.measuredCount() > 0);

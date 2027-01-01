@@ -7,7 +7,8 @@
 // files by the sides listed; the field kept on another reference; a mark not ended; gauges kept; curves kept; a region
 // put on the next photograph; the second state made the first; the force of the side shown; marks that follow the
 // side; one photograph a side twice. 2026-12-28, each red: a shape begun beside a gauge; no Escape; a gauge's
-// words for every empty curve; one frame without what is said of its force.
+// words for every empty curve; one frame without what is said of its force. 2027-01-01: a row of the plot's controls that
+// cannot break, red at 1248 px; one that breaks and does not say how high it is then, red in the walkthrough.
 
 #include "core/Defaults.h"
 #include "core/TwoCameras.h"
@@ -23,6 +24,7 @@
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDockWidget>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -34,6 +36,7 @@
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QToolBar>
 #include <QTreeWidget>
 #include <QtTest>
 
@@ -352,6 +355,40 @@ private slots:
         panel.setExtensometers({gauge});
         choice->setCurrentIndex(choice->findText("G,", Qt::MatchStartsWith));
         QVERIFY(says("An extensometer needs all"));
+    }
+
+    // On GitHub's Windows screen, 1024 wide, the panels together asked for some 1120, and the right
+    // edge of the Point panel lay off the screen (2026-12-31).
+    void every_panel_fits_a_small_screen()
+    {
+        MainWindow window;
+        pair(window);
+        const auto fits = [&window](const QString &when) {
+            QCoreApplication::processEvents();
+            window.resize(1008, 680);
+            QTest::qWait(100);
+            QStringList asked;
+            for (QDockWidget *dock : window.findChildren<QDockWidget *>())
+                asked << QString("%1 %2").arg(dock->windowTitle()).arg(dock->minimumSizeHint().width());
+            for (QToolBar *bar : window.findChildren<QToolBar *>())
+                asked << QString("%1 %2").arg(bar->windowTitle()).arg(bar->minimumSizeHint().width());
+            // Windows' own font is about a tenth wider than the one here.
+            const int least = window.minimumSizeHint().width();
+            QVERIFY2(least <= 920 && window.width() == 1008,
+                     qPrintable(QString("%1: at least %2, is %3 wide; %4").arg(when).arg(least).arg(window.width()).arg(asked.join(", "))));
+            for (QDockWidget *dock : window.findChildren<QDockWidget *>())
+                if (dock->isVisible() && !dock->visibleRegion().isEmpty())
+                    QVERIFY2(dock->mapTo(&window, QPoint(dock->width(), 0)).x() <= window.width(), qPrintable(dock->windowTitle()));
+        };
+        fits("before a run");
+        measure(window);
+        fits("after a run");
+        for (QDockWidget *dock : window.findChildren<QDockWidget *>()) {
+            dock->raise();
+            fits(dock->windowTitle() + " in front");
+        }
+        if (const QString picture = qEnvironmentVariable("SURVIEW_SMALL_SCREEN"); !picture.isEmpty())
+            window.grab().save(picture);
     }
 
     void an_example_is_opened_by_itself()

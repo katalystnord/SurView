@@ -722,6 +722,9 @@ void MainWindow::createDockPanels()
         choice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         choice->setMinimumContentsLength(12);
     }
+    // A long label stands above its control where the panel is narrow, not beside it.
+    for (QFormLayout *form : analysisPanel->findChildren<QFormLayout *>())
+        form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     analysis->setWidget(analysisPanel);
     // ⚑ The scrollbar is always there, whether or not it is needed. Left to
     // appear on demand it takes its width out of a panel that has already laid
