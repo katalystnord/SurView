@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws SurView's logo, packaging/surview.svg: a block of material whose top is the strain field.
 
-Its colors and the gaps between flat faces are GridForge's. Needs numpy and shapely.
+Its colors, and the gaps between flat faces, are those of GridForge and MatterSense. Needs numpy and shapely.
 Run tools/make-icon.sh afterward, which makes every other icon from it.
 """
 import pathlib
@@ -9,7 +9,7 @@ import numpy as np
 from shapely import affinity
 from shapely.geometry import Polygon
 
-RAMP = ["#09447b", "#0e5f8f", "#188178", "#5fb55c", "#9fc63d", "#f9b748", "#e46b3f", "#c94149"]
+RAMP = ["#2374b5", "#3fa0dc", "#25a598", "#5fb55c", "#9fc63d", "#f9b748", "#e46b3f", "#c94149"]
 FIELDS, HILL, DEPTH, GAP, WIDTH, MARGIN = 4, 0.75, 1.0, 8, 0.5, 12
 
 
