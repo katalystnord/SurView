@@ -687,6 +687,7 @@ void MainWindow::gatherVisit(int frame, const CorrelationResult &result)
     arrived.result = combineVisit(photographs, m_referenceVisit);
     FieldProvenance &from = arrived.provenance;
     from = m_plannedFrames.at(places.first());
+    stateFlattening(arrived.result, from.settings.subsetRadius, from.settings.shapeOrder);
     from.frame = int(m_frames.size()) + 1;
     from.imagePlace = visitAt(frame);
     const bool two = from.rightTarget.isValid();

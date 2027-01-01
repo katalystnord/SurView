@@ -147,6 +147,10 @@ private slots:
         QVERIFY(!rows(&window).filter("Frame 2: visit2_0.png").isEmpty());
         QVERIFY(logText(&window).contains("Combined from 4 photographs of this visit and 4 of the reference visit"));
 
+        // and strain that was flattened is looked for in them, as in a single one
+        QVERIFY(both.leastFlatteningSeen > 0);
+        QVERIFY(logText(&window).contains("was flattened by it"));
+
         // the map of how far they differ, which a run of single photographs has nothing for
         QComboBox *maps = nullptr;
         for (QComboBox *box : window.findChildren<QComboBox *>())

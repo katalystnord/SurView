@@ -213,7 +213,34 @@ QString flatteningReport(const Flattening &found, double leastSeen)
                .arg(found.points).arg(found.looked).arg(found.middle, 0, 'g', 2) + QLatin1Char(' ') + unseen;
 }
 
-void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrder)
+namespace {
+
+// A point of a surface laid into the plane its strain was fitted in, as the engine lays that: square to where
+// they spread least, its x the specimen's x laid down on it. Counted from `here`.
+void layFlat(QVector<StrainSupport> &used, const QVector<const SpaceReading *> &at, const SpaceReading &here)
+{
+    Eigen::MatrixX3d places(at.size(), 3);
+    for (Eigen::Index i = 0; i < places.rows(); i++)
+        places.row(i) << double(at.at(i)->x), double(at.at(i)->y), double(at.at(i)->z);
+    const Eigen::MatrixX3d off = places.rowwise() - places.colwise().mean();
+    const Eigen::Vector3d out = Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d>(off.transpose() * off).eigenvectors().col(0);
+    const Eigen::Vector3d x = (Eigen::Vector3d::UnitX() - out.x() * out).normalized(), y = out.cross(x);
+    const Eigen::Vector3d own(double(here.x), double(here.y), double(here.z));
+    for (Eigen::Index i = 0; i < places.rows(); i++) {
+        const SpaceReading &its = *at.at(i);
+        StrainSupport &one = used[i];
+        const Eigen::Vector3d from = places.row(i).transpose() - own, gone(double(its.dx), double(its.dy), double(its.dz));
+        // How the errors along the three axes go together is not kept with a point; each counts for itself.
+        const Eigen::Vector3d errors = its.error() >= 0.f
+            ? Eigen::Vector3d(Eigen::Vector3d(double(its.errorX), double(its.errorY), double(its.errorZ)).cwiseAbs2())
+            : Eigen::Vector3d(-1, -1, -1);
+        one.x = from.dot(x), one.y = from.dot(y);
+        one.u = gone.dot(x), one.v = gone.dot(y);
+        one.varianceX = x.cwiseAbs2().dot(errors), one.varianceY = y.cwiseAbs2().dot(errors);
+    }
+}
+
+void stateStrains(CorrelationResult &result, int subsetRadius, int shapeOrder, bool errorsToo)
 {
     const int columns = result.gridColumns, rows = result.gridRows, step = result.step;
     if (!result.strainRequested || columns <= 0 || rows <= 0 || step <= 0)
@@ -233,7 +260,8 @@ void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrd
 #pragma omp parallel for schedule(dynamic, 64)
     for (int i = 0; i < int(result.points.size()); i++) {
         CorrelationPoint &p = points[i];
-        p.strainError = -1.f;
+        if (errorsToo)
+            p.strainError = -1.f;
         p.strainFlattened = -1.f;
         if (!p.converged || !p.strainFitted || !(p.strainReach >= 0.f))
             continue;
@@ -242,6 +270,7 @@ void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrd
         const int around = int(std::ceil(result.strainRadius)), side = 2 * around + 1;
         const std::vector<char> same = ground.around(qRound(p.x), qRound(p.y), around);
         QVector<StrainSupport> used;
+        QVector<const SpaceReading *> places;
         for (int b = std::max(0, row - reach); b <= std::min(rows - 1, row + reach); b++) {
             for (int a = std::max(0, column - reach); a <= std::min(columns - 1, column + reach); a++) {
                 const int which = at[size_t(b) * size_t(columns) + size_t(a)];
@@ -256,13 +285,29 @@ void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrd
                 const double error = double(points[which].expectedError);
                 const double variance = error >= 0 ? error * error : -1.0;
                 used.append({QPoint(dx, dy), double(dx), double(dy), variance, variance, points[which].u, points[which].v});
+                places.append(&points[which].space);
             }
         }
-        p.strainError = float(strainError(used, shared));
+        if (result.twoCameras.used && !used.isEmpty())
+            layFlat(used, places, p.space);
+        if (errorsToo)
+            p.strainError = float(strainError(used, shared));
         bends[size_t(i)] = strainBend(used, shared);
         p.strainFlattened = flattened(bends[size_t(i)]);
     }
     result.leastFlatteningSeen = leastSeen(bends);
+}
+
+} // namespace
+
+void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrder)
+{
+    stateStrains(result, subsetRadius, shapeOrder, true);
+}
+
+void stateFlattening(CorrelationResult &result, int subsetRadius, int shapeOrder)
+{
+    stateStrains(result, subsetRadius, shapeOrder, false);
 }
 
 namespace {

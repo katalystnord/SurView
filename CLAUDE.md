@@ -834,7 +834,8 @@ frame is the later photographs' average less the reference visit's.
 
 - ⚑ **The reference's noise is in every answer, the same each time**: ten photographs of a later visit
   alone gain a quarter, ten of both two thirds. Four of each: 0.0243 px became 0.0118.
-- ⚑ **Only noise averages**; what else may be off is stated unreduced.
+- ⚑ **Only noise averages**; what else may be off is stated unreduced. Flattened strain is looked for in the average, where
+  less hides it (`stateFlattening()`, 2027-01-01).
 - Images belong to visits by their place among those imported, so one that is skipped moves no other.
 - How far photographs of one moment differ is seen, not calculated, and is said when noise does not explain it; a map shows where.
 

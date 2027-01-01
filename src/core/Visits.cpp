@@ -152,7 +152,7 @@ CorrelationResult combineVisit(const QVector<CorrelationResult> &photographs, co
             point.strainReach = std::numeric_limits<float>::quiet_NaN();
             point.strainError = -1.f;
         }
-        point.strainFlattened = -1.f;       // not looked for in an average
+        point.strainFlattened = -1.f;       // of one photograph; stateFlattening() says it for what is combined
         for (const CorrelationPoint *one : now) {
             point.zncc = std::min(point.zncc, one->zncc);
             point.recovered |= one->recovered;

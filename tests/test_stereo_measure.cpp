@@ -31,6 +31,9 @@
 
 #include <QFile>
 #include <QTemporaryDir>
+#include "core/SpaceResult.h"
+#include "core/StrainError.h"
+#include "core/PoiGrid.h"
 #include <QtTest>
 
 using namespace stereo_photos;
@@ -378,7 +381,8 @@ private slots:
         StereoMatchSettings settings = wide(StrainMeasure::Cauchy);
         settings.strainRadius = 40;
         StereoMeasurer measurer(m_rig.c, points, settings);
-        QVERIFY(measurer.setReference(a.left, a.right).problem.isEmpty());
+        const auto reference = measurer.setReference(a.left, a.right);
+        QVERIFY(reference.problem.isEmpty());
         const StereoFrame frame = measurer.measure(b.left, b.right);
         QVERIFY2(frame.problem.isEmpty(), qPrintable(frame.problem));
         int inBand = 0, saidThere = 0, away = 0, saidAway = 0;
@@ -409,6 +413,35 @@ private slots:
         QVERIFY2(inBand > 30 && saidThere > 0.8 * inBand, told);
         QVERIFY2(said / truth > 0.5 && said / truth < 1.2, told);
         QVERIFY2(away > 100 && saidAway < 0.03 * away && frame.leastFlatteningSeen > 1e-5, told);
+        // What is kept of a frame is enough to ask it again, as is done of several photographs combined.
+        CorrelationResult base;
+        base.gridColumns = 51, base.gridRows = 46, base.step = 8;
+        base.strainRequested = true;
+        base.strainRadius = 40;
+        base.twoCameras.used = true;
+        PoiGrid grid;
+        for (int i = 0; i < points.size(); i++) {
+            PoiGridCell cell;
+            cell.x = points.at(i).x(), cell.y = points.at(i).y(), cell.gridIndex = i;
+            grid.cells.append(cell);
+        }
+        CorrelationResult kept = spaceResult(base, grid, reference.points, measurer.axes(), frame);
+        const CorrelationResult first = kept;
+        stateFlattening(kept, settings.subsetRadius, 2);
+        int both = 0, either = 0;
+        double apart = 0;
+        for (int i = 0; i < kept.points.size(); i++) {
+            const float one = first.points.at(i).strainFlattened, two = kept.points.at(i).strainFlattened;
+            either += one > 0 || two > 0;
+            if (one > 0 && two > 0) {
+                both++;
+                apart += std::fabs(double(two) / double(one) - 1);
+            }
+        }
+        qInfo("asked again: at %d the same of %d, %.4f apart; least seen %.6f and %.6f", both, either, apart / both,
+              first.leastFlatteningSeen, kept.leastFlatteningSeen);
+        QVERIFY(both > 100 && both > 0.85 * either && apart / both < 0.05);
+        QVERIFY(std::fabs(kept.leastFlatteningSeen / first.leastFlatteningSeen - 1) < 0.2);
         // At the edge of what is measured the fit leans to one side, and it is asked about the point all the same.
         QVector<QPoint> half;
         std::copy_if(points.begin(), points.end(), std::back_inserter(half), [](QPoint p) { return p.y() <= 324; });

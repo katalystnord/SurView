@@ -82,6 +82,9 @@ QString flatteningReport(const Flattening &found, double leastSeen);
 // Gives every fitted strain of a finished field its error, and what it lost. The field is the one reported:
 // each point where it started, with its whole movement and that movement's error.
 void stateStrainErrors(CorrelationResult &result, int subsetRadius, int shapeOrder);
+// What each lost alone, of a field already finished: photographs of a visit combined (core/Visits.h), which
+// have less noise to hide it. With one camera or two.
+void stateFlattening(CorrelationResult &result, int subsetRadius, int shapeOrder);
 
 // The same inside a specimen. `errors` is a box of (2 * reach + 1) points a side, the point
 // itself in the middle, x fastest: one standard deviation of each in voxels, or below 0 for a
