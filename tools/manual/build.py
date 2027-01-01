@@ -29,8 +29,8 @@ OUT = os.environ.get("MANUAL_OUT", os.path.join(REPO, "docs", "manual")).rstrip(
 # The manual carries SurView's own version, not a number of its own: it
 # documents one state of one application, and two independent version numbers
 # would only invite the question of which one a reader is holding.
-VERSION = "0.9.0"
-VERSION_DATE = "2026-12-31"
+VERSION = "0.10.0"
+VERSION_DATE = "2027-01-01"
 
 STYLE = """
 :root {
@@ -319,15 +319,6 @@ index_body = """
     <a class="pdf-link" href="surview-dic-manual.pdf">Download as PDF</a>
   </p>
 
-  <div class="callout">
-    <p class="callout-label">Newer than version 0.9.0</p>
-    <p>
-      These are described here and come with the next release: a map made ready for an article, a
-      measurement goal planned in PatternFab, each side of a crack in a scan measured by itself, and a
-      known length for two cameras that were knocked.
-    </p>
-  </div>
-
   <div class="callout warn">
     <p class="callout-label">Scope: movement on a surface</p>
     <p>
@@ -397,7 +388,7 @@ index_body = """
     that GitHub and reference managers read directly.
   </p>
   <div class="cite-box">
-    <p class="cite-text">Sandquist, D. (2026). SurView DIC (version VERSION_TOKEN)<br>
+    <p class="cite-text">Sandquist, D. (2027). SurView DIC (version VERSION_TOKEN)<br>
     [Computer software]. Katalyst Nord.<br>
     https://github.com/katalystnord/SurView</p>
     <p style="margin-bottom:0; font-size:0.88rem; color:var(--text-dim);">
@@ -556,15 +547,6 @@ part1_body = """
     inclusions, grain contrast - takes the place of an applied speckle
     pattern, since nothing can be painted onto an interior.
   </p>
-
-  <div class="callout">
-    <p class="callout-label">Newer than version 0.9.0</p>
-    <p>
-      These are described here and come with the next release: a map made ready for an article, a
-      measurement goal planned in PatternFab, each side of a crack in a scan measured by itself, and a
-      known length for two cameras that were knocked.
-    </p>
-  </div>
 
   <div class="callout warn">
     <p class="callout-label">Which one this manual covers</p>

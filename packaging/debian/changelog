@@ -1,3 +1,9 @@
+surview (0.10.0-1) resolute; urgency=medium
+
+  * SurView DIC 0.10.0: a new logo, goals, pictures for articles, each side of a crack.
+
+ -- Katalyst Nord <katalystnord@users.noreply.github.com>  Fri, 01 Jan 2027 16:00:00 +0100
+
 surview (0.9.0-1) resolute; urgency=medium
 
   * SurView DIC 0.9.0: a new look, and packages for Linux and Windows.
