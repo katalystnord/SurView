@@ -301,7 +301,9 @@ void finishVolume(VolumeResult &result, const Volume &reference, const Volume &t
             for (size_t n = 0; n < which.size() && !sides.empty(); n++)
                 if (const auto &side = sides[which[n]]; std::any_of(side.begin(), side.end(), [](signed char one) { return one != 0; }))
                     groups[side].push_back(n);
-            for (const auto &[side, members] : groups) {
+            for (const auto &group : groups) {     // not [side, members]: Apple's Clang takes no such names into a parallel loop
+                const std::vector<signed char> &side = group.first;
+                const std::vector<size_t> &members = group.second;
                 std::vector<POI3D> own;
                 std::vector<size_t> place;
                 for (size_t n = 0; n < good.size(); n++) {
