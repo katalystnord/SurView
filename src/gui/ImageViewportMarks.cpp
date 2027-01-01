@@ -92,6 +92,13 @@ void ImageViewport::updateGaugeBar()
             tr("Landmark: click a place you can also find on the part, such as a hole's "
                "center or a corner. Its name, and its exact position, can be changed in "
                "the Analysis panel afterward."));
+    } else if (m_placingKnown && m_knownForCameras) {
+        m_gaugeBarText->setText(
+            m_gaugeAnchors.isEmpty()
+                ? tr("Known length: click one END of a length that did not change and that both cameras see in every pair, such as a "
+                     "scale bar or a part of the grip. How far apart the cameras stand is taken from it.")
+                : tr("Now click the OTHER end. Put both on a distinct mark or pattern: each end is found again by correlation. The "
+                     "longer it is, the surer."));
     } else if (m_placingKnown && !m_knownAcrossSessions) {
         m_gaugeBarText->setText(
             m_gaugeAnchors.isEmpty()
@@ -139,12 +146,13 @@ void ImageViewport::beginProbePlacement()
     beginExtensometerPlacement();
 }
 
-void ImageViewport::beginKnownLengthPlacement(bool acrossSessions)
+void ImageViewport::beginKnownLengthPlacement(bool acrossSessions, bool cameras)
 {
     if (!m_hasImage || m_gaugePlacing)
         return;
     m_placingKnown = true;
     m_knownAcrossSessions = acrossSessions;
+    m_knownForCameras = cameras;
     beginExtensometerPlacement();
 }
 

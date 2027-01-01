@@ -84,6 +84,8 @@ struct StereoMatchSettings
 
     // The cameras may have turned since: told from the speckle at every moment (findTurned()). Not with ground.
     bool camerasTurned = false;
+    // And may stand farther apart or closer: told by a length that stayed the same, where one is marked.
+    KnownLength length;
 
     // Of the surface (core/StrainFit.h says what fitting it means). The radius
     // is in the left reference photograph, as in a run with one camera.

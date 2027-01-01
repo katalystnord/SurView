@@ -146,7 +146,8 @@ public:
     // change between two sessions. The bar asks for its ends.
     // What the bar asks for follows what the length is for: one that did not
     // change `acrossSessions`, or one whose real length is known.
-    void beginKnownLengthPlacement(bool acrossSessions);
+    // `cameras`: it will tell how far apart two cameras stand.
+    void beginKnownLengthPlacement(bool acrossSessions, bool cameras = false);
     bool isPlacingKnownLength() const { return m_gaugePlacing && m_placingKnown; }
     // One click: a named place (core/Landmark.h).
     void beginLandmarkPlacement();
@@ -540,6 +541,7 @@ private:
     bool m_placingProbe = false;     // the two clicks are a probe, not a gauge
     bool m_placingKnown = false;     // the two clicks are a known length
     bool m_knownAcrossSessions = false;
+    bool m_knownForCameras = false;
     bool m_placingLandmark = false;  // the one click is a landmark
     vtkNew<vtkPolyData> m_landmarkGeometry;
     vtkNew<vtkPolyDataMapper> m_landmarkMapper;

@@ -755,9 +755,16 @@ void TestProject::two_cameras_put_back_by_ground_are_refused_by_an_older_surview
     project.roi.shapes.removeIf([](const RegionShape &shape) { return shape.isGround(); });
     QVERIFY(version() < 14);
     // told by the speckle instead
+    const KnownLength length = std::exchange(project.roi.knownLength, {});
+    QVERIFY(length.isValid());
     project.settings.camerasTurned = true;
     QCOMPARE(version(), 16);
     QVERIFY(loadProject(path).project.settings.camerasTurned);
+    // and how far apart they stand by a known length, which one from before would leave as calibrated
+    project.roi.knownLength = length;
+    QCOMPARE(version(), 18);
+    project.settings.camerasTurned = false;
+    QVERIFY(version() < 14);
     project.calibrationPath.clear();
     QVERIFY(version() < 14);
 }

@@ -152,17 +152,29 @@ QString twoCamerasNote(bool on, const TwoCameraPlan &plan)
 
 QString camerasTurnedLabel() { return QObject::tr("The cameras may have turned since the reference"); }
 
-QString camerasTurnedNote(bool on, bool ground)
+QString camerasTurnedNote(bool on, bool ground, bool length)
 {
     if (on && ground)
         return QObject::tr("Not used: the still ground marked tells more, where the cameras stand as well as how they point.");
+    if (on && length)
+        return QObject::tr("How they point at each other is found from the speckle in every pair, and how far apart they stand from the "
+                           "known length, which is taken not to have changed. What the specimen did as a whole cannot be told from what "
+                           "the cameras did, so the movement is given without it. Leave this off if they did not move.");
     if (on)
         return QObject::tr("How they point at each other is found from the speckle in every pair. They are taken to stand as far apart as "
-                           "when they were calibrated: 1 % farther reads as 1 % of stretch everywhere. What the specimen did as a "
+                           "when they were calibrated: 1 % farther reads as 1 % of stretch everywhere. If that may have changed, mark a "
+                           "known length on something that did not stretch. What the specimen did as a "
                            "whole cannot be told from what the cameras did, so the movement is given without it. Leave this off if they did "
                            "not move: on a narrow specimen the turn is found less surely than cameras that stand still keep it, and "
                            "the report says how surely.");
     return QObject::tr("For cameras that were knocked, where no still ground is in the picture. Where there is some, mark it instead.");
+}
+
+QString lengthInsideTurnedNote()
+{
+    return QObject::tr("The known length is taken as unchanged, and how far apart the cameras stand is told by it. With an end inside the "
+                       "region measured, any stretch of the specimen along it is lost. Mark it on something that did not deform: a scale "
+                       "bar, or a part of the grip that both cameras see.");
 }
 
 QString togetherNotKnownNote(const CorrelationResult &result)
@@ -225,11 +237,19 @@ QStringList twoCameraReport(const CorrelationResult &result)
         const CamerasMoved &now = two.cameras;
         lines << QObject::tr("How the cameras point at each other was found from the speckle, by %1 of %2 points, whose sights then miss "
                              "each other by %3 px. Against the left camera the right one turned %4 degrees since the reference; that is "
-                             "taken out. It leaves strain uncertain by %5, the same everywhere, if the cameras stand as far apart as "
-                             "when they were calibrated: 1 % farther would read as 0.01 of strain. The movement is given without what "
+                             "taken out. It leaves strain uncertain by %5, the same everywhere%6. The movement is given without what "
                              "all points did as one.")
                      .arg(now.used).arg(now.tried).arg(now.off, 0, 'f', 3).arg(now.rightTurned, 0, 'f', 3)
-                     .arg(two.stretchUncertain, 0, 'g', 2);
+                     .arg(two.stretchUncertain, 0, 'g', 2)
+                     .arg(now.apart > 0 ? QString()
+                                        : QObject::tr(", if the cameras stand as far apart as when they were calibrated: 1 % farther "
+                                                      "would read as 0.01 of strain. A known length marked on something that did not "
+                                                      "stretch tells how far apart they stand"));
+        if (now.apart > 0)
+            lines << QObject::tr("By the known length, taken not to have changed, they stand about %1 times as far apart as on the "
+                                 "reference. That is taken out as well. How well the length's two ends were found leaves strain uncertain "
+                                 "by %2, which is in the figure above.")
+                         .arg(now.apart, 0, 'f', 4).arg(now.lengthSure, 0, 'g', 2);
     }
 
     QVector<double> along, out;

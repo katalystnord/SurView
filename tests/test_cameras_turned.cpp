@@ -6,6 +6,8 @@
 // movement; an even stretch taken out with it; any mismatch, or too few points, accepted; the
 // cameras not looked for by features first; the stated spread too small, taken as if matches
 // erred separately, with the common movement still in it, or not in the figures.
+// The length that did not change (2027-01-01): caught with the cameras not moved apart by it or the wrong way, what remains
+// uncertain not held to it, its own error forgotten or not told, an end that was lost passed over.
 // Not caught: the direction between the cameras left out of the spread; the cases pass either way.
 // ⚑ Photographs of two moments are NOT refused: a plate stretched 5 and -4 per cent between them
 // measured at 0.007 px. A flat plate that moved looks like cameras that turned.
@@ -188,6 +190,55 @@ private slots:
         QVERIFY(std::abs(std::abs(o.strainX) - 10000) < 1000 && std::abs(std::abs(o.strainY) - 10000) < 1000);
     }
 
+    // Knocked, so that they stand 1.5 per cent farther apart as well: a length beside a band of strain, which did not change.
+    void a_length_that_did_not_change_gives_back_how_far_apart_they_stand()
+    {
+        Rig apart = turned(m_rig, {0.004, -0.012, 0.008}, {-0.007, 0.006, -0.011});
+        // the right one 1.8 mm aside, seen from the left one
+        const cv::Matx33d between = apart.turn[1] * apart.turn[0].t();
+        const cv::Vec3d shift = apart.shift[1] - between * apart.shift[0];
+        apart.shift[1] += 0.015 * shift;
+        Surface strained = kPlate;
+        strained.band = 0.02;
+        strained.middle += cv::Vec3d(0.25, -0.15, 0.4);
+        const Pair later = take(apart, strained);
+        StereoMatchSettings settings = by(true);
+        settings.length.marked = true;
+        settings.length.a = {150, 520};
+        settings.length.b = {650, 515};
+        StereoMeasurer with(m_rig.c, grid(), settings), without(m_rig.c, grid(), by(true));
+        QCOMPARE(with.setReference(m_first.left, m_first.right).problem, QString());
+        without.setReference(m_first.left, m_first.right);
+        const StereoFrame frame = with.measure(later.left, later.right), wrong = without.measure(later.left, later.right);
+        QCOMPARE(frame.problem, QString());
+        QCOMPARE(frame.points.size(), grid().size());
+        // strain along the band, where there is none
+        const auto along = [&](const StereoFrame &one, const StereoMeasurer &by) {
+            double sum = 0;
+            int n = 0;
+            for (const StereoMovement &p : one.points)
+                if (p.hasStrain()) {
+                    sum += std::fabs(by.axes().x[1]) > 0.7 ? p.eyy : p.exx;
+                    n++;
+                }
+            return 1e6 * sum / n;
+        };
+        const double is = along(frame, with), was = along(wrong, without);
+        qInfo("along the band %.0f microstrain, %.0f without the length; apart %.5f +- %.5f; stated %.0f, %.0f without", is, was,
+              frame.cameras.apart, frame.cameras.lengthSure, 1e6 * frame.stretchUncertain, 1e6 * wrong.stretchUncertain);
+        QVERIFY(std::abs(was) > 10000 && std::abs(is) < 300);
+        QVERIFY(std::abs(frame.cameras.apart - 1.015) < 0.0005);
+        QVERIFY(frame.cameras.lengthSure > 1e-5 && frame.cameras.lengthSure < 3e-4);
+        QVERIFY(frame.stretchUncertain >= frame.cameras.lengthSure && std::abs(is) < 4e6 * frame.stretchUncertain);
+        QCOMPARE(wrong.cameras.apart, 0.0);
+
+        // An end that was not found ends it, in words, and says which.
+        settings.length.a = {3, 520};
+        StereoMeasurer lost(m_rig.c, grid(), settings);
+        const QString why = lost.setReference(m_first.left, m_first.right).problem;
+        QVERIFY2(why.contains("end of the known length at (3, 520) was not found"), qPrintable(why));
+    }
+
     // ---- without photographs ----
 
     static QVector<GroundSight> sights(const Rig &rig, double depth, double noise, unsigned seed)
@@ -252,6 +303,52 @@ private slots:
         }
         qInfo("stretch off by %.0f microstrain, stated %.0f", 1e6 * std::sqrt(squares), 1e6 * stated);
         QVERIFY(std::sqrt(squares) < 1.2 * stated && std::sqrt(squares) > 0.85 * stated);
+    }
+
+    // Held to a length, drawn many times: what remains uncertain is its own ends and the rest of the turn.
+    void held_to_a_length_the_stretch_is_as_uncertain_as_it_is_said_to_be()
+    {
+        constexpr double kOff = 0.02;
+        const QVector<GroundSight> exact = sights(m_rig, 1.5, 0.0, 1);
+        const int a = 0, b = 19;        // an edge of the plate; what is looked at is the other side and upward
+        const StereoSurface true_(m_rig.c);
+        const auto place = [&](const StereoSurface &by, int i) { return by.locate(exact.at(i).left, exact.at(i).right); };
+        const auto length = [](const SpacePoint &p, const SpacePoint &q) { return std::hypot(p.x - q.x, p.y - q.y, p.z - q.z); };
+        const double edge = length(place(true_, a), place(true_, b));
+        double squares = 0, stated = 0, ends = 0;
+        const int draws = 200;
+        std::vector<std::array<double, 2>> found_;
+        for (int i = 0; i < draws; i++) {
+            const QVector<GroundSight> seen = sights(m_rig, 1.5, kOff, unsigned(400 + i));
+            CamerasMoved found = findTurned(m_rig.c, seen);
+            const QVector<GroundSight> its = {seen.at(a), seen.at(b)};
+            {
+                // what those two ends alone make of it, which the matching knows and this test works out
+                const double is = length(true_.locate(its[0].left, its[0].right), true_.locate(its[1].left, its[1].right));
+                ends += std::pow(is / edge - 1, 2) / draws;
+            }
+            heldToLength(m_rig.c, found, {place(true_, a), place(true_, b)}, {its[0], its[1]});
+            QCOMPARE(found.problem, QString());
+            const StereoSurface now(m_rig.c, found.left, found.right);
+            found_.push_back({length(place(now, 200), place(now, 219)) / length(place(true_, 200), place(true_, 219)) - 1,
+                              length(place(now, 10), place(now, 390)) / length(place(true_, 10), place(true_, 390)) - 1});
+        }
+        for (int i = 0; i < draws; i++) {
+            const QVector<GroundSight> seen = sights(m_rig, 1.5, kOff, unsigned(400 + i));
+            CamerasMoved found = findTurned(m_rig.c, seen);
+            const QVector<GroundSight> its = {seen.at(a), seen.at(b)};
+            heldToLength(m_rig.c, found, {place(true_, a), place(true_, b)}, {its[0], its[1]});
+            found.lengthSure = std::sqrt(ends);
+            stated += turnUncertain(m_rig.c, found, seen, its).stretch / draws;
+        }
+        double other[2] = {};
+        for (const auto &one : found_)
+            for (int k = 0; k < 2; k++)
+                other[k] += one[size_t(k)] * one[size_t(k)] / draws;
+        squares = std::max(other[0], other[1]);
+        qInfo("stretch off by %.0f and %.0f microstrain, stated %.0f; the ends alone %.0f", 1e6 * std::sqrt(other[0]), 1e6 * std::sqrt(other[1]),
+              1e6 * stated, 1e6 * std::sqrt(ends));
+        QVERIFY(std::sqrt(squares) < 1.25 * stated && std::sqrt(squares) > 0.8 * stated);
     }
 
     // The same sights counted twice tell nothing more.

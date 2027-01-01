@@ -408,6 +408,32 @@ CamerasMoved findTurned(const StereoCalibration &calibration, const QVector<Grou
     return found;
 }
 
+static double between(const SpacePoint &a, const SpacePoint &b)
+{
+    return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+void heldToLength(const StereoCalibration &calibration, CamerasMoved &cameras, const std::array<SpacePoint, 2> &before,
+                  const std::array<GroundSight, 2> &now)
+{
+    const StereoSurface surface(calibration, cameras.left, cameras.right);
+    const double times = between(before[0], before[1])
+                         / between(surface.locate(now[0].left, now[0].right), surface.locate(now[1].left, now[1].right));
+    if (!(times > 0) || !std::isfinite(times)) {
+        cameras.problem = QObject::tr("The length that stayed the same could not be measured on both moments.");
+        return;
+    }
+    const PhotoCamera stood = cameraAt(calibration.right, rightPlace(calibration));
+    cameras.apart = times;
+    // as seen from the left camera, which is where it was
+    for (double &along : cameras.right.shift)
+        along *= times;
+    Eigen::Map<Matrix6> spread(cameras.rightSpread.data());
+    spread.bottomRows<3>() *= times;
+    spread.rightCols<3>() *= times;
+    cameras.rightBy = (cameraAt(calibration.right, cameras.right).stands() - stood.stands()).norm();
+}
+
 void heldStill(const StereoCalibration &calibration, CamerasMoved &cameras, const QVector<SpacePoint> &before, const QVector<SpacePoint> &now)
 {
     Eigen::Matrix3Xd was(3, before.size()), is(3, before.size());
@@ -431,18 +457,26 @@ void heldStill(const StereoCalibration &calibration, CamerasMoved &cameras, cons
     }
 }
 
-TurnUncertain turnUncertain(const StereoCalibration &calibration, const CamerasMoved &cameras, const QVector<GroundSight> &sights)
+TurnUncertain turnUncertain(const StereoCalibration &calibration, const CamerasMoved &cameras, const QVector<GroundSight> &sights,
+                            const QVector<GroundSight> &length)
 {
     TurnUncertain left;
     left.places.assign(size_t(sights.size()), {});
     const Eigen::SelfAdjointEigenSolver<Matrix6> spread(Eigen::Map<const Matrix6>(cameras.rightSpread.data()));
     const PhotoCamera right = cameraAt(calibration.right, cameras.right);
+    double held = 0;
     const auto placed = [&](const PhotoCamera &by) {
         const StereoSurface surface(calibration, cameras.left, placeOf(by));
+        double times = 1;
+        if (length.size() == 2) {
+            const double is = between(surface.locate(length[0].left, length[0].right), surface.locate(length[1].left, length[1].right));
+            held = held > 0 ? held : is;
+            times = held / is;
+        }
         Eigen::Matrix3Xd at(3, sights.size());
         for (int i = 0; i < sights.size(); i++) {
             const SpacePoint p = surface.locate(sights.at(i).left, sights.at(i).right);
-            at.col(i) = Vector3d(p.x, p.y, p.z);
+            at.col(i) = times * Vector3d(p.x, p.y, p.z);
         }
         return at;
     };
@@ -452,7 +486,14 @@ TurnUncertain turnUncertain(const StereoCalibration &calibration, const CamerasM
     const Vector3d middle = is.rowwise().mean();
     const Eigen::Matrix3Xd about = is.colwise() - middle;
     const Eigen::SelfAdjointEigenSolver<Matrix3d> shape(about * about.transpose());
-    double squares[2] = {0, 0};
+    // What the length itself may be off by stretches everything about the middle.
+    const double even = length.size() == 2 ? cameras.lengthSure * cameras.lengthSure : 0.0;
+    double squares[2] = {even, even};
+    for (int i = 0; even > 0 && i < about.cols(); i++) {
+        const Vector3d e = about.col(i);
+        left.places[size_t(i)] = {even * e.x() * e.x(), even * e.x() * e.y(), even * e.x() * e.z(),
+                                  even * e.y() * e.y(), even * e.y() * e.z(), even * e.z() * e.z()};
+    }
     for (int k = 0; k < 6; k++) {
         if (!(spread.eigenvalues()[k] > 0))
             continue;

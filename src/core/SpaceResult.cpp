@@ -38,6 +38,7 @@ CorrelationResult spaceBase(const CorrelationSettings &from, const RegionOfInter
     settings.leaveOutChanged = from.leaveOutChanged;
     settings.followLight = from.followLight;
     settings.camerasTurned = from.camerasTurned;
+    settings.length = roi.knownLength;
     base.changeLookedFor = from.leaveOutChanged;
     base.lightLookedFor = from.followLight;
     if (roi.isValid() && roi.hasCuts()) {

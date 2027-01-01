@@ -163,21 +163,28 @@ void MainWindow::onKnownLengthPlaced(const QPoint &a, const QPoint &b)
             .arg(known.describe())
             .arg(replaced ? tr(", in place of the one marked before") : QString())
             .arg(scaled ? tr(" The real length given for that one went with it.") : QString())
-            .arg(acrossSessions()
+            .arg(knownLengthTellsApart()
+                     ? tr("It tells how far apart the two cameras stand, and is taken not to have changed.")
+                 : acrossSessions()
                      ? tr("Where no ground is marked, a target from a separate session takes "
                           "its camera scale from it.")
                      : tr("Type its real length under Scale and landmarks in the Analysis "
                           "panel to give the exported field a scale.")));
-    if (!acrossSessions())
+    if (!acrossSessions() && !knownLengthTellsApart())
         m_scaleSection->setCollapsed(false);
+}
+
+bool MainWindow::knownLengthTellsApart() const
+{
+    return twoCameras() && m_camerasTurned->isChecked() && !m_roi.hasGround();
 }
 
 bool MainWindow::knownLengthIsMeasuredWith() const
 {
-    // Only between separate sessions does the run read it. As a scale it
+    // Only between separate sessions, or cameras that may have turned, does the run read it. As a scale it
     // describes a field and changes nothing in it, so a field measured without
     // it stays.
-    return acrossSessions()
+    return acrossSessions() || knownLengthTellsApart()
            || (!m_frames.isEmpty() && m_frames.first().provenance.settings.separateSessions);
 }
 
@@ -554,21 +561,23 @@ void MainWindow::showRoiInProject()
     // the order. Whether it is used comes first on the line, as for ground,
     // and why not on a line of its own.
     if (m_roi.knownLength.isValid()) {
-        const bool aligned = acrossSessions() && !m_roi.hasGround();
+        const bool apart = knownLengthTellsApart();
+        const bool aligned = (acrossSessions() && !m_roi.hasGround()) || apart;
         const bool used = aligned || mmPerPixel(m_roi.knownLength) > 0.0;
         auto *line = new QTreeWidgetItem(m_roiItem);
         line->setText(0, used ? m_roi.knownLength.describe()
                               : tr("not used: %1").arg(m_roi.knownLength.describe()));
         line->setToolTip(0, tr("With a real length given, it gives the exported field a "
                                "scale. Between separate sessions, where no ground is "
-                               "marked, a target takes its camera scale from it. %1 "
+                               "marked, a target takes its camera scale from it, and two "
+                               "cameras that may have turned how far apart they stand. %1 "
                                "takes it off.").arg(removeKnownLengthLabel()));
         const int inside = knownLengthEndsInsideRegion(m_roi);
         if (aligned && inside > 0) {
             auto *warn = new QTreeWidgetItem(m_roiItem);
             warn->setText(0, inside == 1 ? tr("Known length: an end is in the region")
                                          : tr("Known length: both ends are in the region"));
-            warn->setToolTip(0, knownLengthInsideNote());
+            warn->setToolTip(0, apart ? lengthInsideTurnedNote() : knownLengthInsideNote());
             warn->setIcon(0, toolIcon(QStringLiteral("caution")));
         }
         if (!used) {

@@ -51,7 +51,9 @@ QString twoCamerasNote(bool on, const TwoCameraPlan &plan);
 
 // Cameras that may have turned, with no still ground in the picture.
 QString camerasTurnedLabel();
-QString camerasTurnedNote(bool on, bool ground);
+QString camerasTurnedNote(bool on, bool ground, bool length = false);
+// Why an end of that length does not belong in the region measured.
+QString lengthInsideTurnedNote();
 // Beside every map of such a frame; empty for any other.
 QString togetherNotKnownNote(const CorrelationResult &result);
 

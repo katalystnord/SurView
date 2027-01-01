@@ -190,8 +190,9 @@ Asked before the card was put into SurView, and it changed the order of work. Wh
    being knocked the error was 1.0 and 1.5 times what is stated. **Without
    any ground, from the speckle alone: done, 2026-12-28**, for cameras that stand as far apart as before. Turned up to a
    degree, the average strain was 100 to 300 microstrain off on a plate that filled the picture, and about 900 on a
-   strip 165 px wide (stated: 800). Knocked 2 mm as well, so that the distance changed: up to 2 per cent off, which nothing shows. Open:
-   a length on the specimen or beside it that did not change, to give the scale back.
+   strip 165 px wide (stated: 800). Knocked 2 mm as well, so that the distance changed: up to 2 per cent off, which nothing shows. **A length that did not
+   change gives that back: done, 2027-01-01**: 1.5 per cent farther apart, 14700 microstrain off became 23, and what the turn leaves uncertain
+   fell from 210 to 70.
 4. **Several photographs from each visit combined: done, 2026-12-28.** Four of each visit: 0.0243 px of noise
    became 0.0118. How far they differ is a map too.
 5. **The strain radius chosen point by point: tried on a worked-out hole, 2026-12-28, and not worth it.** Growing
@@ -202,7 +203,7 @@ Asked before the card was put into SurView, and it changed the order of work. Wh
    at 1 of 3657 where strain is even. It states 0.6 to 0.7 of what was lost.
    With two cameras and in scans too, and as a map, since 2026-12-28: at 37 of 37 points in a band and 0 of 272 away
    (two cameras), 0.7 of what was lost; at 16 of 16 in a layer and 0 of 48 away (scans), 0.4 of it where the layer was
-   narrow against the radius, 0.5 where not. Open: the average of several photographs of a visit.
+   narrow against the radius, 0.5 where not. In the average of several photographs of a visit as well, since 2027-01-01.
 6. Done 2026-12-30: strain between a scan and two radiographs of a later visit (*Analysis > Strain from Two Radiographs*).
 
 **What it cost:** changes upstream makes to its ICGN and IC-LM files can no longer be merged, only

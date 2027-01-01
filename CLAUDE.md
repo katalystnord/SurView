@@ -682,8 +682,9 @@ shape, and no other picture may have them.
   from the reference, tell where each camera stands now. ⚑ Only where it stands, never its lens. Knocked
   3 mm and a degree: 0.014 mm off out of the specimen, 0.007 untouched. What it leaves uncertain is in
   both figures. ⚑ Without ground, the speckle tells how they point at each other (`findTurned()`, a run setting,
-  off): only if they stand as far apart as before, 1 per cent more reading as 1 per cent of stretch, and what
-  the specimen did as a whole is not given. ⚑ Matches of overlapping subsets err together, or it looks 1.6
+  off): only if they stand as far apart as before, 1 per cent more reading as 1 per cent of stretch, unless a length that did not
+  change is marked (`heldToLength()`, 2027-01-01), which makes strain three times surer besides; and what the specimen did as a whole
+  is not given. ⚑ Matches of overlapping subsets err together, or it looks 1.6
   times as sure. ⚑ `groundOf()` gives ground as an ordinary region; hand on the region itself.
 - **Strain is of the surface where the point lies**, x being the specimen's x
   laid down on it, and there is none through the surface. Movements are along

@@ -24,8 +24,9 @@ struct StereoMeasurer::Private : PatternSearch
     std::vector<float> sigma;
     std::vector<MatchPulls> rightPulls;     // of the reference's matches
 
-    // The points asked for come first; those on still ground after them.
+    // The points asked for come first; those on still ground after them, or the two ends of a length.
     qsizetype asked = 0;
+    bool byLength() const { return settings.camerasTurned && !settings.ground.hasGround() && settings.length.isValid(); }
     SiftFeatures2D rightFeatures;           // of the reference
     std::map<std::pair<float, float>, SpacePoint> groundLeft, groundRight;    // its features there
 
@@ -39,6 +40,8 @@ struct StereoMeasurer::Private : PatternSearch
         asked = points.size();
         if (asked > 0 && settings.ground.hasGround())
             points += groundPlaces(settings.ground, settings.subsetRadius, c.leftSize);
+        else if (asked > 0 && settings.camerasTurned && settings.length.isValid())
+            points += {settings.length.a, settings.length.b};
     }
 
     static std::unique_ptr<Image2D> photograph(const QString &path, QSize size)
@@ -201,6 +204,28 @@ struct StereoMeasurer::Private : PatternSearch
         out.push_back(std::sqrt(add[5]));
     }
 
+    QString lostEnd(qsizetype which, const QString &why) const
+    {
+        return tr("The end of the known length at (%1, %2) was not found: %3. Both cameras have to see it every time, and it needs "
+                  "some pattern of its own. Mark another, or take it off.")
+            .arg(points.at(which).x()).arg(points.at(which).y()).arg(why);
+    }
+
+    // Of a length between two places, what its change since the reference may be off by, as a share of it.
+    double lengthSure(const StereoMovement &a, const StereoMovement &b) const
+    {
+        const Eigen::Vector3d off = alongAxes() * Eigen::Vector3d(b.place.x - a.place.x, b.place.y - a.place.y, b.place.z - a.place.z);
+        const Eigen::Vector3d along = off.normalized();
+        double squares = 0;
+        for (const StereoMovement *end : {&a, &b}) {
+            const double *c = end->errors;
+            Eigen::Matrix3d spread;
+            spread << c[0], c[1], c[2], c[1], c[3], c[4], c[2], c[4], c[5];
+            squares += along.dot(spread * along);
+        }
+        return std::sqrt(squares) / off.norm();
+    }
+
     // What the movement may be off by. The place on the reference is where one pixel of the
     // left photograph is seen, so there only the match in the right one can be off.
     void movementErrors(StereoMovement &point, const SpacePoint &before, const MatchPulls &rightBefore,
@@ -314,6 +339,9 @@ const StereoMatching &StereoMeasurer::setReference(const QString &leftPath, cons
         }
         if (result.matched == 0)
             throw tr("Nothing in the two photographs could be matched.");
+        for (qsizetype i = d->asked; d->byLength() && i < result.points.size(); i++)
+            if (!result.points.at(i).isMatched())
+                throw d->lostEnd(i, result.points.at(i).problem);
         QVector<SpacePoint> found;
         for (qsizetype i = 0; i < d->asked; i++)
             found.append(result.points.at(i).place);
@@ -397,7 +425,7 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
         if (bySpeckle) {
             QVector<GroundSight> sights;
             QVector<SpacePoint> before, now;
-            for (size_t i = 0; i < inRight.size(); i++) {
+            for (size_t i = 0; i < size_t(d->asked); i++) {
                 if (!inRight[i].found)
                     continue;
                 sights.append({SpacePoint(), seenAt(inLeft[i].poi), seenAt(inRight[i].poi)});
@@ -407,6 +435,20 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
             frame.cameras = findTurned(d->calibration, sights, false, &shared);
             if (!frame.cameras.problem.isEmpty())
                 throw frame.cameras.problem;
+            if (d->byLength()) {
+                std::array<SpacePoint, 2> was;
+                std::array<GroundSight, 2> is;
+                for (size_t k = 0; k < 2; k++) {
+                    const size_t i = size_t(d->asked) + k;
+                    if (!inRight[i].found)
+                        throw d->lostEnd(qsizetype(i), inRight[i].problem);
+                    was[k] = d->reference.points.at(qsizetype(i)).place;
+                    is[k] = {SpacePoint(), seenAt(inLeft[i].poi), seenAt(inRight[i].poi)};
+                }
+                heldToLength(d->calibration, frame.cameras, was, is);
+                if (!frame.cameras.problem.isEmpty())
+                    throw frame.cameras.problem;
+            }
             surface = StereoSurface(d->calibration, frame.cameras.left, frame.cameras.right);
             for (const GroundSight &one : sights)
                 now.append(surface.locate(one.left, one.right));
@@ -469,7 +511,19 @@ StereoFrame StereoMeasurer::measure(const QString &leftImage, const QString &rig
             for (const StereoMovement &point : frame.points)
                 if (point.isMeasured())
                     sights.append({SpacePoint(), point.left, point.right});
-            const TurnUncertain uncertain = turnUncertain(d->calibration, frame.cameras, sights);
+            QVector<GroundSight> length;
+            if (d->byLength()) {
+                StereoMovement ends[2];
+                for (size_t k = 0; k < 2; k++) {
+                    const size_t i = size_t(d->asked) + k;
+                    length.append({SpacePoint(), seenAt(inLeft[i].poi), seenAt(inRight[i].poi)});
+                    ends[k].place = surface.locate(length.last().left, length.last().right);
+                    d->movementErrors(ends[k], d->reference.points.at(qsizetype(i)).place, d->rightPulls[i], leftPulls[i],
+                                      rightPulls[i], surface);
+                }
+                frame.cameras.lengthSure = d->lengthSure(ends[0], ends[1]);
+            }
+            const TurnUncertain uncertain = turnUncertain(d->calibration, frame.cameras, sights, length);
             frame.stretchUncertain = uncertain.stretch;
             size_t next = 0;
             for (StereoMovement &point : frame.points)

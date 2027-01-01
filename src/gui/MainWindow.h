@@ -367,6 +367,8 @@ private:
     void updateScale();
     // Whether the run reads the known length, or this result's did.
     bool knownLengthIsMeasuredWith() const;
+    // Two cameras that may have turned, and no ground: it tells how far apart they stand.
+    bool knownLengthTellsApart() const;
     // Whether what is marked now belongs to the reference `result` was measured on.
 
     // Restate the region in the project tree and the log. One place, so a

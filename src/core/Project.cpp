@@ -60,7 +60,7 @@ constexpr const char *kMagic = "SurView DIC project";
 // 14 since 2026-12-28, and only for two cameras with still ground marked: an older SurView would take
 // them to stand where they were calibrated.
 // 18 since 2027-01-01, and only for scans measured on each side of a crack by itself: an older SurView would
-// measure across.
+// measure across. And for two cameras whose distance a known length gives, which it would take as calibrated.
 // 15 since 2026-12-28, and only with several photographs of each visit: an older SurView would show
 // each as a moment of its own.
 constexpr int kVersion = 18;           // each side of a crack in a scan by itself
@@ -389,6 +389,7 @@ QString saveProject(const QString &path, const Project &project)
     const bool oneCamera = project.otherViews.isEmpty() && project.calibrationPath.isEmpty();
     const VolumeSettings &scans = project.volumes.settings;
     root[QStringLiteral("version")] = !project.volumes.isEmpty() && scans.ownSide ? kVersion
+        : !project.carried && !oneCamera && project.settings.camerasTurned && !project.roi.hasGround() && project.roi.knownLength.isValid() ? kVersion
         : !project.carried && !project.referencePath.isEmpty() && project.settings.followLight ? kVersionLight
         : !project.carried && !oneCamera && project.settings.camerasTurned ? kVersionTurned
         : !project.carried && project.settings.photographsPerVisit > 1 ? kVersionVisits

@@ -78,7 +78,10 @@ QWidget *MainWindow::createAnalysisPanel()
     camerasColumn->addWidget(m_camerasTurned);
     m_camerasTurnedNote = new NoteLabel;
     camerasColumn->addWidget(m_camerasTurnedNote);
-    connect(m_camerasTurned, &QCheckBox::toggled, this, [this] { updateCameras(); });
+    connect(m_camerasTurned, &QCheckBox::toggled, this, [this] {
+        updateCameras();
+        showRoiInProject();     // whether a known length is used, and for what
+    });
     m_carriedCamera = new QCheckBox(carriedCameraLabel());
     camerasColumn->addWidget(m_carriedCamera);
     auto *carriedRow = new QHBoxLayout;

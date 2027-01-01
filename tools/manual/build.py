@@ -2930,7 +2930,13 @@ part5_body = """
   <ul>
     <li>It holds only if they still stand as far apart as when they were
     calibrated, as two cameras on one stiff bar do. 1 per cent farther reads as
-    1 per cent of stretch, and nothing shows it.</li>
+    1 per cent of stretch, and nothing shows it. If that may have changed, choose
+    <strong>Mark Known Length</strong> and click the two ends of something that did not
+    stretch and that both cameras see every time: a scale bar, or a part of the grip. Its
+    size in millimeters is not needed. In simulated photographs with cameras 1.5 per cent
+    farther apart, strain was 0.0147 off without it and 0.00002 with it. It also makes the
+    strain surer, so it is worth marking in any case. An end that is not found again stops
+    the run, which says which one.</li>
     <li>What the specimen did as a whole cannot be told from what the cameras did,
     so the movement is given without it.</li>
     <li>The strain is less sure, the same amount everywhere, and the report says by

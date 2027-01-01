@@ -377,6 +377,39 @@ private slots:
         QFile file(m_dir.filePath("turned_0002.csv"));
         QVERIFY(file.open(QIODevice::ReadOnly));
         QVERIFY(file.readAll().contains("was found from the speckle"));
+        QVERIFY(!logText(&window).contains("times as far apart"));
+
+        // With a length that did not change, how far apart they stand as well. Marked as on the picture, and said there.
+        const auto rows = [&] { return projectRows(&window).join('\n'); };
+        QVERIFY(showing<QLabel>(&window, "mark a known length"));
+        action(&window, "Mark Known Length")->trigger();
+        QVERIFY(showing<QLabel>(&window, "How far apart the cameras stand is taken from it"));
+        window.findChild<ImageViewport *>()->cancelExtensometerPlacement();
+        QVERIFY(QMetaObject::invokeMethod(&window, "onKnownLengthPlaced", Q_ARG(QPoint, QPoint(150, 90)), Q_ARG(QPoint, QPoint(640, 95))));
+        QCOMPARE(window.measuredFrames(), 0);       // measured without it
+        QVERIFY2(rows().contains("known length") && !rows().contains("not used: known"), qPrintable(rows()));
+        QVERIFY(logText(&window).contains("how far apart the two cameras stand"));
+        box->click();
+        QVERIFY2(rows().contains("not used: known"), qPrintable(rows()));
+        box->click();
+        QVERIFY(!rows().contains("not used: known"));
+        run->trigger();
+        QVERIFY(QTest::qWaitFor([&] { return run->isEnabled() && window.measuredFrames() == 2; }, 60000));
+        const CamerasMoved &now = window.lastResult().twoCameras.cameras;
+        QVERIFY2(std::fabs(now.apart - 1) < 0.002 && now.lengthSure > 0, qPrintable(QString::number(now.apart)));
+        // what counts is the plate, which only came nearer
+        double stretch = 0;
+        int n = 0;
+        for (const CorrelationPoint &point : window.lastResult().points)
+            if (point.strainFitted) {
+                stretch += double(point.exx + point.eyy) / 2;
+                n++;
+            }
+        QVERIFY2(n > 20 && std::fabs(stretch / n) < 4 * window.lastResult().twoCameras.stretchUncertain && std::fabs(stretch / n) < 0.0004,
+                 qPrintable(QString::number(stretch / n)));
+        QVERIFY(logText(&window).contains("times as far apart"));
+        action(&window, "Remove Known Length")->trigger();
+        QCOMPARE(window.measuredFrames(), 0);
     }
 
     void photographs_of_one_visit_are_combined_with_their_partners()

@@ -320,11 +320,12 @@ void MainWindow::createActions()
         tr("Click the two ends of a length you know, such as a scale bar or two "
            "fiducials. Its real length gives the exported field a scale. Between "
            "separate sessions, where no ground is marked, the camera's scale is taken "
-           "from it, so it must be a length that did not change."));
+           "from it, and between two cameras that may have turned, how far apart they "
+           "stand; then it must be a length that did not change."));
     connect(m_actMarkKnownLength, &QAction::triggered, this,
             [this] {
                 showReferenceToMark();
-                m_viewport->beginKnownLengthPlacement(acrossSessions());
+                m_viewport->beginKnownLengthPlacement(acrossSessions(), knownLengthTellsApart());
             });
     m_actRemoveKnownLength = new QAction(removeKnownLengthLabel(), this);
     m_actRemoveKnownLength->setStatusTip(tr("Take the known length off the reference"));

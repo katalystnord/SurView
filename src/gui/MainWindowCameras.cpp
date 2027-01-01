@@ -503,7 +503,7 @@ void MainWindow::updateCameras()
     m_camerasTurned->setVisible(two);
     m_camerasTurned->setEnabled(!m_workerThread);
     m_camerasTurnedNote->setVisible(two);
-    m_camerasTurnedNote->setText(camerasTurnedNote(m_camerasTurned->isChecked(), m_roi.hasGround()));
+    m_camerasTurnedNote->setText(camerasTurnedNote(m_camerasTurned->isChecked(), m_roi.hasGround(), m_roi.knownLength.isValid()));
     m_camerasNote->setText(twoCamerasNote(two, plan) + (two ? QString() : QStringLiteral("\n\n") + carriedCameraNote(false, {}, {}, {})));
     m_camerasSection->setSummary(!two                     ? tr("one camera")
                                  : plan.refusal.isEmpty() ? tr("two cameras, %1%2").arg(QFileInfo(m_camerasPath).fileName(),
