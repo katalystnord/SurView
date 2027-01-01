@@ -21,7 +21,9 @@ apt-get install -y -qq --no-install-recommends xvfb xdotool imagemagick openbox 
     libgl1-mesa-dri libfontconfig1 fonts-dejavu-core >/dev/null 2>&1
 export HOME=/tmp/home APPIMAGE_EXTRACT_AND_RUN=1 DISPLAY=:9 LIBGL_ALWAYS_SOFTWARE=1
 mkdir -p "$HOME"
-Xvfb :9 -screen 0 1600x1000x24 >/dev/null 2>&1 & sleep 1
+Xvfb :9 -screen 0 1600x1000x24 >/dev/null 2>&1 &
+# openbox gives up where the screen is not there yet, and without it no window is given a key.
+for i in $(seq 60); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; sleep 0.5; done
 openbox >/dev/null 2>&1 &
 (cd /tmp && /SurView.AppImage --appimage-extract "usr/share/surview/examples/synthetic/tension_*" >/dev/null)
 /SurView.AppImage /tmp/squashfs-root/usr/share/surview/examples/synthetic/tension_0[01].tif > /tmp/log 2>&1 &
