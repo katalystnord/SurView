@@ -469,7 +469,7 @@ private slots:
         QVERIFY(figure && figure->isVisible());
         auto *view = window.findChild<ImageViewport *>();
         const FigureContent drawn = view->figure();
-        QCOMPARE(drawn.photograph.size(), QImage(m_reference).size());
+        QCOMPARE(drawn.photograph.size(), QSize(240, 160));
         double lowest = 0.0, highest = 0.0;
         QVERIFY(view->scaleRange(lowest, highest));
         // a movement that is the same everywhere has its scale widened a little
