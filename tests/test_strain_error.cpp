@@ -183,6 +183,33 @@ private slots:
             }
     }
 
+    // ⚑ A shear is two halves, and where both are there they add up: a turn that bends is none.
+    void both_halves_of_a_shear_that_bends_add_up()
+    {
+        const int reach[3] = {3, 3, 3}, step = 8;
+        const double side[3] = {1, 1, 1};
+        for (const auto &[one, other] : {std::pair(0, 1), std::pair(0, 2), std::pair(1, 2)}) {
+            double lost[3];
+            for (int which = 0; which < 3; which++) {       // one half, both, and the two against each other
+                std::vector<double> errors;
+                std::vector<std::array<double, 3>> moved;
+                for (int c = -3; c <= 3; c++)
+                    for (int b = -3; b <= 3; b++)
+                        for (int a = -3; a <= 3; a++) {
+                            const double at[3] = {8. * a, 8. * b, 8. * c};
+                            const bool used = std::hypot(at[0], at[1], at[2]) < 26;
+                            errors.push_back(used ? 0.001 : -1.0);
+                            moved.push_back({0, 0, 0});
+                            moved.back()[size_t(one)] = 3e-6 * std::pow(at[other], 3);
+                            moved.back()[size_t(other)] = (which == 0 ? 0 : which == 1 ? 3e-6 : -3e-6) * std::pow(at[one], 3);
+                        }
+                lost[which] = volumeStrainBend(errors, moved, reach, step, side, 9).lost;
+            }
+            QVERIFY2(lost[0] > 1e-5 && std::abs(lost[1] / lost[0] - 2) < 1e-6 && lost[2] < 1e-9,
+                     qPrintable(QString("%1 %2: %3 %4 %5").arg(one).arg(other).arg(lost[0]).arg(lost[1]).arg(lost[2])));
+        }
+    }
+
     // A band of strain 0.02 high and `kBand` px to half of it, against what a plane fitted to the exact movements
     // makes of it. And no more than a few false alarms where strain is the same all over.
     void where_strain_changes_within_the_radius_it_says_how_much_was_lost()

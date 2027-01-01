@@ -233,30 +233,22 @@ Measured against pyALDIC, iCorrVision-2D, Ncorr, and the commercial tools
 the idiom of the field, and these are what we do not have yet:
 
 
-- **Binaries.** Everyone else ships installers. `tools/make-appimage.sh` builds
-  a single-file AppImage, `.github/workflows/release.yml` builds and checks one
-  on every tag and attaches it to a draft release, and both refuse to package
-  against an engine that is not the pin.
-
-  Built in a Debian 12 container since 2026-12-25 (`--release`), it runs on Ubuntu
-  22.04, Debian 12 and newer, checked by measuring an example on each. Still open: a
-  `.deb`, which needs a decision about which VTK and OpenCV versions the target
-  distributions actually carry, and macOS (SurView compiles there; a usable .dmg needs signing and
-  notarization).
-- **Windows: a package, not handed out yet** (2026-12-27, `tools/windows/`). Made at GitHub from MSYS2's libraries,
-  and there it opens and measures an example on a computer that has none of them. ⚑ Two things were found by
-  starting it only: it had swept up Mesa's graphics driver, and left to choose, that driver ended the program.
-  A computer without OpenGL 3.2 is told so in one
-  sentence (`gui/GraphicsCheck.h`). Still open: a try on a real computer with a graphics card; signing, without which
-  Windows warns.
+- ~~**Binaries.**~~ Every release carries an AppImage (Ubuntu 22.04, Debian 12 and newer), a `.deb` (Ubuntu 26.04 and newer, the
+  first whose VTK is built with Qt 6), a Windows installer and zip file, and disk images for both kinds of Mac. Each is started on
+  a system that has none of the libraries, and measures an example there; the Mac's only opens one. ⚑ On Windows two things were found only by starting it: it had swept
+  up Mesa's graphics driver, and left to choose, that driver ended the program. A computer without OpenGL 3.2 is told so in one sentence
+  (`gui/GraphicsCheck.h`). Still open: signing, for Windows and for Mac, without which both warn the first time; a try on a real Windows
+  computer with a graphics card; and Debian's and Ubuntu's own archives.
+- **A DOI for each release.** Ready on our side: `CITATION.cff` is complete, and the release workflow refuses a tag whose version or
+  day it does not state. Zenodo then archives every release published after David has signed in there with GitHub and switched the
+  repository on; what was released before is not taken in. Afterward: put the DOI into `CITATION.cff`, the README and the manual.
 - ~~**Stereo and 3D.**~~ Built 2026-12-24 for two calibrated cameras, with a view of
   the surface that can be turned (*Stereo and 3D* below).
 - ~~**Volumes.**~~ Built 2026-12-24 for two CT scans (*Volumetric DVC* below).
 - ~~**A line probe.**~~ Built 2026-10-10: Line Probe on the toolbar.
 - **Image acquisition.** iCorrVision has a frame grabber and drives the
   camera. Out of scope for now, noted because it is a real difference.
-- **Export styling.** pyALDIC has a preview tab for colour map, fonts and
-  colour bar before writing a figure.
+- ~~**Export styling.**~~ Built 2027-01-01: *Picture for an Article* (`gui/Figure.h`), for maps. Open: the curves.
 
 
 Where we already differ, and should keep differing: per-point reliability
@@ -1232,18 +1224,7 @@ Understood well enough to start, large enough to need their own care.
   must not look like a strain field with a stated noise floor of 0.004 px. That
   is the visual language entry below, extended to a fifth kind of picture.
 
-- **Packaging, the remaining half.** The AppImage exists
-  (`tools/make-appimage.sh`, since 2026-09-08) and runs on a machine that has
-  never heard of VTK. What is still missing is PUBLISHING it: the one
-  release so far, v2026.09.0, carries the manual and no binary, so the next
-  one should carry the AppImage and let somebody download the tool rather
-  than build it.
-  ~~FFTW, which is under the GPL, put the whole package under it.~~ The engine
-  transforms with pocketfft since 2026-12-25 (BSD), and the container keeps out what
-  else came along under the GPL: Poppler, a database client and JBIG-KIT.
-  ~~Then the `.deb`~~: `tools/make-deb.sh` since 2026-12-31, for Ubuntu 26.04 and
-  newer, the first whose VTK is built with Qt 6. The Mac's disk images are made by `.github/workflows/mac.yml`,
-  apart from the release, which does not wait for them.
+- ~~**Packaging.**~~ Done; see *Binaries* above.
 
 ## Big
 
@@ -1762,6 +1743,11 @@ as a backlog with everything in it.
 
 ## Test and tooling debt
 
+- **Lines broken at random, 2027-01-01**: 136 sampled in nine files written since the last round; of the 80 that compile, 50 were noticed.
+  Most of the rest change nothing that can be seen, or are held by another test than the one asked. New cases for what was not:
+  a goal's percentages and its rank among few points, half of a visit's photographs, an error whose noise is not known, two halves of
+  a shear that bends inside a scan, each camera's own turn. Still unheld: that the search for cracks in a scan passes over what is not
+  the marked specimen.
 - **Read through again, 2026-12-27**: the window, the projects, the measuring with one camera and the volumes. Nineteen
   faults mended, nearly all with a case that goes red without it (what the strain's error with one camera counts has
   none: 5 per cent on our photographs). The worst four: settings and photographs could be changed while a

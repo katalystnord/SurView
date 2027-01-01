@@ -101,6 +101,20 @@ private slots:
         QVERIFY2(missed.contains(QStringLiteral("Reached: 0.1 px, with 12 px.")), qPrintable(missed));
     }
 
+    // Found unguarded by breaking lines at random, 2027-01-01.
+    void the_share_is_said_without_needless_digits_and_few_points_are_enough()
+    {
+        const auto first = [](int good, int poor) { return measurementGoalReport(five(), pointsOf(good, poor, 0), 12, 0.02).first(); };
+        QVERIFY2(first(100, 0).contains(QStringLiteral("seen at 100 per cent")), qPrintable(first(100, 0)));
+        QVERIFY2(first(0, 30).contains(QStringLiteral("only 0 per cent")), qPrintable(first(0, 30)));
+        QVERIFY2(first(1999, 1).contains(QStringLiteral("seen at 100 per cent")), qPrintable(first(1999, 1)));
+        QVERIFY2(first(1, 1999).contains(QStringLiteral("only 0.1 per cent")), qPrintable(first(1, 1999)));
+        // 95 of 100 of 21 points is the 20th, the last but one
+        const QString one = measurementGoalReport(five(), pointsOf(20, 1, 0), 30, 0.02).join(QLatin1Char(' '));
+        QVERIFY2(one.contains(QStringLiteral("Reached: 0.01 px")), qPrintable(one));
+        QVERIFY(measurementGoalReport(five(), pointsOf(0, 1, 0), 12, 0.02).join(QLatin1Char(' ')).contains(QStringLiteral("Reached: 0.1 px")));
+    }
+
     void a_point_that_was_not_found_sees_nothing()
     {
         QVERIFY(measurementGoalReport(five(), pointsOf(94, 0, 6), 12, 0.02).first().startsWith(QStringLiteral("Goal missed")));

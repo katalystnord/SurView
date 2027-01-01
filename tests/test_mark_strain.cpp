@@ -212,6 +212,11 @@ private slots:
         QVERIFY(std::abs(markStrainRange(strains, MarkStrainKind::AlongY) - 0.004) < 1e-9);
         QVERIFY(markStrainReport(triangles, strains).contains("0.004000 along x"));
         QVERIFY(markStrainReport(triangles, strains).contains("across a crack"));
+        MarkTriangles wide = triangles;
+        wide.tooThin = 2;
+        QVERIFY(markStrainReport(wide, strains).contains("2 triangles were too thin"));
+        wide.tooThin = 0;
+        QVERIFY(!markStrainReport(wide, strains).contains("too thin"));
         const QStringList lines = markStrainCsv(all, triangles, frames, strains, {}, {}).split('\n', Qt::SkipEmptyParts);
         QCOMPARE(lines.size(), 4 + 2 * triangles.all.size());
         for (const QString &line : lines.mid(4))

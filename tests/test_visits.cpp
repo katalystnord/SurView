@@ -339,6 +339,31 @@ private slots:
         QVERIFY(std::fabs(one.points[0].exx - 0.15) < 0.01);
         QVERIFY(!one.points[1].strainFitted);
         QCOMPARE(one.strainFitted, kPoints - 1);
+
+        // Half of them is not most, and of the reference visit its first photograph counts: two of four are not enough.
+        QVector<CorrelationResult> four = answers(4, true), first = answers(3, false);
+        for (int k = 0; k < 2; k++) {
+            four[k].points[0].strainFitted = false;
+            first[k].points[1].strainFitted = false;
+        }
+        first[0].points[2].strainFitted = false;
+        const CorrelationResult half = combineVisit(four, first);
+        QVERIFY(!half.points[0].strainFitted && !half.points[1].strainFitted && half.points[2].strainFitted);
+    }
+
+    // What may be off where the noise is not known: nothing of it is taken for noise.
+    void an_error_without_a_noise_floor_is_not_made_smaller()
+    {
+        QVector<CorrelationResult> later = answers(4, true);
+        for (CorrelationResult &photo : later) {
+            photo.points[0].noiseFloorMeasured = false;
+            photo.points[0].noiseFloor = 0.f;
+            photo.points[1].expectedError = -1.f;
+        }
+        const CorrelationResult one = combineVisit(later, answers(3, false));
+        QCOMPARE(one.points[0].expectedError, 0.02f);
+        QVERIFY(one.points[1].expectedError < 0);
+        QVERIFY(one.points[2].expectedError < 0.019f);
     }
 
     void in_space_the_movement_in_millimeters_is_combined_too()

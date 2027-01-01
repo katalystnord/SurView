@@ -281,6 +281,22 @@ private slots:
         QVERIFY(cv::norm(cv::Vec3d(found.right.shift) - shift) < 1e-2);
     }
 
+    // By ground (findCameras()): each camera's own turn and way, which are told apart only where they differ.
+    void exact_ground_gives_each_camera_its_own_turn_and_way()
+    {
+        Rig rig = turned(m_rig, {0.0, 0.004, 0.0}, {0.0, 0.0, 0.02});
+        rig.shift[0] += cv::Vec3d(0, 1, 0);
+        QVector<GroundSight> seen = sights(rig, 1.5, 0.0, 1);
+        for (int i = 0; i < seen.size(); i++)
+            seen[i].place = {(i % 20) * 4.0 - 38, (i / 20) * 3.0 - 28, 415 + 1.5 * ((i * 7) % 11 - 5)};
+        const CamerasMoved found = findCameras(m_rig.c, seen);
+        QCOMPARE(found.problem, QString());
+        QCOMPARE(found.used, 400);
+        QVERIFY2(std::abs(found.leftTurned - 0.004 * 180 / M_PI) < 1e-3 && std::abs(found.rightTurned - 0.02 * 180 / M_PI) < 1e-3,
+                 qPrintable(QStringLiteral("%1 %2").arg(found.leftTurned).arg(found.rightTurned)));
+        QVERIFY2(std::abs(found.leftBy - 1) < 0.01 && found.rightBy < 0.01, qPrintable(QStringLiteral("%1 %2").arg(found.leftBy).arg(found.rightBy)));
+    }
+
     // Drawn many times with the noise of a match, an even stretch is off by what is stated.
     void an_even_stretch_is_as_uncertain_as_it_is_said_to_be()
     {

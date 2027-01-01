@@ -89,7 +89,11 @@ jobs:
           v="$(sed -n 's/^project(SurView VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
           grep -qx "version: \"$v\"" CITATION.cff
           grep -qx "VERSION = \"$v\"" tools/manual/build.py
-          case "$GITHUB_REF" in refs/tags/v*) [ "$GITHUB_REF_NAME" = "v$v" ] ;; esac
+          # The day as well: it is what a citation, and an archive that gives releases a DOI, will say.
+          case "$GITHUB_REF" in refs/tags/v*)
+            [ "$GITHUB_REF_NAME" = "v$v" ]
+            grep -qx "date-released: \"$(git log -1 --format=%cs)\"" CITATION.cff ;;
+          esac
 
       - name: Build the AppImage
         run: SurView/tools/make-appimage.sh --release --opencorr "$PWD/OpenCorr"

@@ -69,13 +69,20 @@ FreeCAD and as `.csv`, with where they came from in the file. The
 what it cannot tell. Two cameras, one carried around, CT series and separate marks have been checked against
 simulated and published data, not yet in a laboratory of ours.
 
-Linux only so far. Qt 6, VTK 9.5 and CMake 3.21 or newer to build it.
+It runs on Linux, Windows and Mac; each [release](https://github.com/katalystnord/SurView/releases) has the packages.
+Building it takes Qt 6, VTK 9.5 and CMake 3.21 or newer.
 
 Run the tests - both SurView's and the pinned engine's - with:
 
 ```sh
 tools/run-tests.sh
 ```
+
+## Contributing and citing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to help, with or without writing code. If you use SurView in work you
+publish, [CITATION.cff](CITATION.cff) says how to cite it; GitHub's "Cite this repository" button gives it ready made.
+State the version you used.
 
 ## License
 
