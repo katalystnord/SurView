@@ -1,3 +1,5 @@
+<img src="packaging/surview.svg" width="112" alt="">
+
 # SurView DIC
 
 A cross-platform, ecosystem-native GUI for Digital Image Correlation (DIC/DVC),
