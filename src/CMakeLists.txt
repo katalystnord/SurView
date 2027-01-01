@@ -57,6 +57,7 @@ add_library(surview_core STATIC
     core/TestRecord.h
     core/Landmark.cpp
     core/MarkerScale.cpp
+    core/MeasurementGoal.cpp
     core/MarkerScale.h
     core/Marks.cpp
     core/StereoMarks.cpp
@@ -235,6 +236,8 @@ add_library(surview_gui STATIC
     gui/ComparisonWindow.cpp
     gui/ComparisonWindow.h
     gui/FieldColours.cpp
+    gui/Figure.cpp
+    gui/FigureWindow.cpp
     gui/FieldColours.h
     gui/FieldView.cpp
     gui/GraphicsCheck.cpp

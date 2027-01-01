@@ -8,6 +8,11 @@ Ordered within each section by what unblocks the most.
 
 ## Working today
 
+- **Measure to a goal (2027-01-01)**: a pattern planned in PatternFab for the smallest movement to see sets the
+  subset radius, and every run says whether it was reached (`core/MeasurementGoal.h`).
+- **Pictures for an article (2027-01-01)**: *File > Picture for an Article* draws the map at a stated width, letter
+  size and resolution, with a preview, as PNG or PDF (`gui/Figure.h`).
+- **The window fits a screen 1024 wide (2027-01-01).**
 - **One look with GridForge and PatternFab (2026-12-31)**: the same five color maps, accent, icons and
   layout; the scale over one frame, all frames or a set range; frame buttons and Save Picture.
 

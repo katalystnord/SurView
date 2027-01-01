@@ -162,6 +162,12 @@ QWidget *MainWindow::createAnalysisPanel()
     m_gridStep->setSuffix(tr(" px"));
     form->addRow(tr("Grid step"), m_gridStep);
 
+    m_goalNote = new NoteLabel;
+    m_goalNote->setObjectName(QStringLiteral("goalNote"));
+    m_goalNote->setStyleSheet(QStringLiteral("color: #55585e; font-size: 11px;"));
+    m_goalNote->hide();
+    form->addRow(m_goalNote);
+
     // ⚑ Beside the radius, not in the results. Subset radius and region are the
     // two things that decide what a run can resolve, they are both chosen right
     // here, and until now neither said anything until the correlation had been
@@ -755,6 +761,7 @@ QWidget *MainWindow::createAnalysisPanel()
     // The estimate depends on the radius and on the region, so it follows both.
     connect(m_subsetRadius, &QSpinBox::valueChanged, this,
             &MainWindow::updateSpeckleQuality);
+    connect(m_subsetRadius, &QSpinBox::valueChanged, this, &MainWindow::updateGoal);
     // And so does the square drawn at that radius.
     connect(m_subsetRadius, &QSpinBox::valueChanged, this,
             &MainWindow::updateSettingsPreview);

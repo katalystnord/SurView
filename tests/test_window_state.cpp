@@ -14,6 +14,7 @@
 #include "core/TwoCameras.h"
 #include "core/CarriedCamera.h"
 #include "gui/ImageViewport.h"
+#include "gui/FigureWindow.h"
 #include "gui/MainWindow.h"
 #include "gui/MarksWindow.h"
 #include "gui/PlotPanel.h"
@@ -25,6 +26,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDockWidget>
+#include <QFormLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -142,6 +144,16 @@ class TestWindowState : public QObject
         QPointF at;
         QVERIFY(view->widgetPositionForImagePixel(pixel, at));
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at.toPoint());
+    }
+
+    // The Analysis panel's own, by the name that stands beside it.
+    QSpinBox *radius(MainWindow &window)
+    {
+        for (QFormLayout *form : window.findChildren<QFormLayout *>())
+            for (QSpinBox *spin : window.findChildren<QSpinBox *>())
+                if (auto *label = qobject_cast<QLabel *>(form->labelForField(spin)); label && label->text() == "Subset radius")
+                    return spin;
+        return nullptr;
     }
 
 private slots:
@@ -407,6 +419,112 @@ private slots:
         const QString listed = projectRows(&window).filter("Target images").value(0);
         QVERIFY2(listed.contains(QString::number(frames.size() - 1)), qPrintable(listed));
         QVERIFY(!window.roi().isValid());
+    }
+
+    // From PatternFab's file to the words of the report, and back out of a saved project.
+    void a_planned_pattern_sets_the_subset_and_is_held_to_its_goal()
+    {
+        const QString path = m_dir.filePath("goal.svproj");
+        {
+            MainWindow window;
+            pair(window);
+            auto *note = window.findChild<QLabel *>("goalNote");
+            QVERIFY(action(&window, "Open Measurement Goal") && note && !note->isVisibleTo(&window));
+            QVERIFY(window.openGoalFrom(QStringLiteral(SURVIEW_TEST_FIXTURES "/patternfab-goal.json")));
+            QCOMPARE(radius(window)->value(), 8);
+            QVERIFY(note->isVisibleTo(&window));
+            QCOMPARE(note->text(), QString("Goal: to see movements from 2 µm (patternfab-goal.json)."));
+            draw(window, {60, 60}, {130, 130});
+            measure(window);
+            QVERIFY2(logText(&window).contains("Goal met: movements from 2 µm") || logText(&window).contains("Goal missed: movements from 2 µm"),
+                     qPrintable(logText(&window)));
+            QVERIFY(logText(&window).contains("with 8 px."));
+            QVERIFY(logText(&window).contains("no scale"));
+            radius(window)->setValue(11);
+            QVERIFY2(note->text().contains("planned for a subset radius of 8 px"), qPrintable(note->text()));
+            QVERIFY(window.saveProjectTo(path));
+        }
+        MainWindow window;
+        QVERIFY(window.openProjectFrom(path));
+        auto *note = window.findChild<QLabel *>("goalNote");
+        QVERIFY(note->isVisibleTo(&window));
+        QVERIFY(note->text().contains("planned for a subset radius of 8 px"));
+        QCOMPARE(radius(window)->value(), 11);
+        QVERIFY(QMetaObject::invokeMethod(&window, "newProject"));
+        QVERIFY(!note->isVisibleTo(&window));
+    }
+
+    // What is saved is the map on screen, with its scale, and a change of map goes along.
+    void the_map_is_made_ready_for_an_article()
+    {
+        MainWindow window;
+        QAction *open = action(&window, "Picture for an Article");
+        QVERIFY(open && !open->isEnabled());
+        pair(window);
+        draw(window, {60, 60}, {130, 130});
+        measure(window);
+        QVERIFY(open->isEnabled());
+        open->trigger();
+        auto *figure = window.findChild<FigureWindow *>();
+        QVERIFY(figure && figure->isVisible());
+        auto *view = window.findChild<ImageViewport *>();
+        const FigureContent drawn = view->figure();
+        QCOMPARE(drawn.photograph.size(), QImage(m_reference).size());
+        double lowest = 0.0, highest = 0.0;
+        QVERIFY(view->scaleRange(lowest, highest));
+        // a movement that is the same everywhere has its scale widened a little
+        QVERIFY2(std::abs(drawn.lowest - lowest) < 0.01 && std::abs(drawn.highest - highest) < 0.01,
+                 qPrintable(QString("%1 %2, %3 %4").arg(drawn.lowest).arg(lowest).arg(drawn.highest).arg(highest)));
+        // the photograph is as dark and as bright as on screen: its extremes are black and white
+        int darkest = 255, brightest = 0;
+        for (int y = 0; y < drawn.photograph.height(); y++)
+            for (int x = 0; x < drawn.photograph.width(); x++) {
+                darkest = std::min(darkest, qGray(drawn.photograph.pixel(x, y)));
+                brightest = std::max(brightest, qGray(drawn.photograph.pixel(x, y)));
+            }
+        QCOMPARE(darkest, 0);
+        QCOMPARE(brightest, 255);
+
+        auto *preview = figure->findChild<QLabel *>("figurePreview");
+        QVERIFY(!preview->pixmap().isNull());
+        const double before = double(preview->pixmap().width()) / preview->pixmap().height();
+        showing<QCheckBox>(figure, "Smooth between")->setChecked(false);
+        FigureLook look = figure->look();
+        QVERIFY(!look.smooth);
+        look.widthMm = 60;
+        look.dotsPerInch = 300;
+        look.bar = FigureLook::NoBar;
+        figure->setLook(look);
+        QCOMPARE(figure->look(), look);
+        const double after = double(preview->pixmap().width()) / preview->pixmap().height();
+        QVERIFY(after < before);
+        const QString path = m_dir.filePath("figure.png");
+        QVERIFY(figure->saveTo(path));
+        const QImage saved(path);
+        QCOMPARE(saved.width(), 709);
+        QVERIFY(std::abs(double(saved.width()) / saved.height() - after) < 0.01);
+        QVERIFY(logText(&window).contains("figure.png"));
+        // no scale was marked, so no length can be drawn, and the window says what to do
+        QVERIFY(!showing<QCheckBox>(figure, "Length bar")->isEnabled());
+        QVERIFY(showing<QLabel>(figure, "mark a known length"));
+
+        for (QComboBox *choice : window.findChildren<QComboBox *>())
+            if (const int second = choice->findText(fieldChannelName(FieldChannel::DisplacementY)); second >= 0)
+                choice->setCurrentIndex(second);
+        QVERIFY(showing<QLabel>(figure, fieldChannelName(FieldChannel::DisplacementY)));
+        look.widthMm = 400;
+        look.part = FigureLook::AroundTheMap;
+        QVERIFY(!showing<QLabel>(figure, "higher than a page"));
+        figure->setLook(look);
+        QVERIFY(showing<QLabel>(figure, "higher than a page"));
+        for (QComboBox *choice : window.findChildren<QComboBox *>())
+            if (const int strain = choice->findText(fieldChannelName(FieldChannel::StrainXX)); strain >= 0)
+                choice->setCurrentIndex(strain);
+        QVERIFY2(view->figure().unit.isEmpty(), qPrintable(view->figure().unit));
+        if (const QByteArray to = qgetenv("SURVIEW_FIGURE"); !to.isEmpty()) {
+            figure->setLook(FigureLook());
+            QVERIFY(figure->grab().save(QString::fromLocal8Bit(to)));
+        }
     }
 
     void a_region_is_not_put_on_another_photograph_when_its_own_is_gone()

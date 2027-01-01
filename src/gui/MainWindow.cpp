@@ -473,6 +473,10 @@ void MainWindow::createActions()
             savePicture(path);
     });
 
+    m_actFigure = new QAction(toolIcon(QStringLiteral("pqCaptureScreenshot")), tr("Picture for an Article…"), this);
+    m_actFigure->setStatusTip(tr("The map at a stated width, letter size and resolution, seen before it is saved"));
+    connect(m_actFigure, &QAction::triggered, this, &MainWindow::showFigure);
+
     // The frames measured, one after another.
     const auto frame = [this](const char *icon, const QString &name, auto &&go) {
         auto *action = new QAction(toolIcon(QString::fromLatin1(icon)), name, this);
@@ -517,6 +521,13 @@ void MainWindow::createMenus()
 
     fileMenu->addAction(m_actReference);
     fileMenu->addAction(m_actTargets);
+    QAction *goal = fileMenu->addAction(tr("Open Measurement Goal…"));
+    goal->setStatusTip(tr("Take the subset radius from a pattern PatternFab planned, and say after a run whether it was reached"));
+    connect(goal, &QAction::triggered, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Open measurement goal"), QString(), tr("PatternFab patterns (*.json)"));
+        if (!path.isEmpty())
+            openGoalFrom(path);
+    });
     QMenu *right = fileMenu->addMenu(toolIcon(QStringLiteral("cameras")), tr("Second Camera"));
     m_cameraActions << right->addAction(tr("Open Camera Calibration…"))
                     << right->addAction(tr("Import Right Reference Image…"))
@@ -567,6 +578,7 @@ void MainWindow::createMenus()
     fileMenu->addAction(m_actExport);
     fileMenu->addAction(m_actExportCsv);
     fileMenu->addAction(m_actPicture);
+    fileMenu->addAction(m_actFigure);
     fileMenu->addSeparator();
 
     QAction *quit = fileMenu->addAction(tr("&Quit"));
@@ -1279,6 +1291,8 @@ void MainWindow::updateActionStates()
     updateSurface();
     m_actFit->setEnabled(hasImage);
     m_actPicture->setEnabled(hasImage);
+    m_actFigure->setEnabled(m_hasResult);
+    m_actFigure->setToolTip(m_hasResult ? tr("Save the map as an article needs it") : tr("Measure a frame first"));
     const int frames = int(m_frames.size());
     m_actFirstFrame->setEnabled(frames > 1 && m_displayedFrame > 0);
     m_actPreviousFrame->setEnabled(frames > 1 && m_displayedFrame > 0);

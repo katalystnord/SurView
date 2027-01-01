@@ -7,6 +7,7 @@
 
 #include "gui/GraphicsCheck.h"
 #include "gui/ColorMap.h"
+#include "gui/FigureWindow.h"
 #include "gui/Look.h"
 #include "gui/MainWindow.h"
 
@@ -50,6 +51,7 @@ int main(int argc, char *argv[])
 
     applyLook(app);
     rememberColorMaps();
+    rememberFigureLook();
 
     MainWindow window;
     window.show();

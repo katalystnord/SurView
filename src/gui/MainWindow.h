@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui/Look.h"
+#include "core/MeasurementGoal.h"
 #include "core/CodeMarkers.h"
 #include "core/Correlation.h"
 #include "core/FieldExport.h"
@@ -46,6 +47,7 @@ class MarksWindow;
 class ComparisonWindow;
 class SurfaceWindow;
 class ReliefWindow;
+class FigureWindow;
 class FlipWindow;
 class CollapsibleSection;
 class QPushButton;
@@ -118,6 +120,7 @@ public:
     // The picture as it is on screen, with its map and scale.
     void savePicture(const QString &path);
     bool openProjectFrom(const QString &path);
+    bool openGoalFrom(const QString &path);
 
 private slots:
     void importReferenceImage();
@@ -386,6 +389,8 @@ private:
 
     // Everything one measured frame has to say about itself, in the log.
     void logFrameResult(int frame, QString name, const CorrelationResult &result);
+    // Millimeters to a pixel, by the markers or the length marked; 0 for none.
+    double currentMmPerPixel();
 
     // Shut the worker thread down. One place, because it happens on three
     // different endings and a missed teardown leaks a thread per run.
@@ -525,6 +530,10 @@ private:
     QLabel *m_strainResolution = nullptr;
     QLabel *m_displacementResolution = nullptr;
     QLabel *m_speckleAdvice = nullptr;
+    // What the pattern was drawn to let a camera see (core/MeasurementGoal.h).
+    MeasurementGoal m_goal;
+    QLabel *m_goalNote = nullptr;
+    void updateGoal();
     QGroupBox *m_strainGroup = nullptr;
 
     // The foldable sections of the Analysis panel, held so their summaries can
@@ -711,6 +720,10 @@ private:
     QAction *m_actRelief = nullptr;
     void showRelief();
     void updateRelief();
+    FigureWindow *m_figure = nullptr;
+    QAction *m_actFigure = nullptr;
+    void showFigure();
+    void updateFigure();
     // The reference and the target of the frame on screen, one over the other.
     void updateFlip();
     FlipWindow *m_flipWindow = nullptr;

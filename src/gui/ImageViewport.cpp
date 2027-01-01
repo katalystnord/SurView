@@ -293,6 +293,7 @@ bool ImageViewport::loadImage(const QString &path)
 
     m_imageActor->SetInputData(image);
     m_imagePixels = image;
+    m_imageAsShown = QImage();
     applyDisplayMapping(record);
 
     if (!m_hasImage) {
@@ -345,6 +346,7 @@ void ImageViewport::showMessage(const QString &text)
     if (m_hasImage) {
         m_renderer->RemoveActor(m_imageActor);
         m_imagePixels = nullptr;
+        m_imageAsShown = QImage();
         m_hasImage = false;
         m_renderWindow->Render();
     }

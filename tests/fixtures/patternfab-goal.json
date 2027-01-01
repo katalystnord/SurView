@@ -1,0 +1,40 @@
+{
+ "physicalParameters": {
+  "specimenWidthMm": 10.0,
+  "specimenHeightMm": 6.0,
+  "imagingResolutionPxPerMm": 40.0,
+  "targetSpeckleSizeMm": 0.1
+ },
+ "measurementGoal": {
+  "formatVersion": 1,
+  "smallestMovementMm": 0.002,
+  "subsetRadiusPx": 8,
+  "promisedNoiseFloorPx": 0.006883026251925975,
+  "assumed": {
+   "noiseS": 0.00012,
+   "noiseO": 4e-06,
+   "contrast": 0.6,
+   "blurPx": 0.7
+  }
+ },
+ "primitives": [
+  {
+   "shape": "circle",
+   "centerXMm": 0.2708,
+   "centerYMm": 0.0958,
+   "radiusMm": 0.053
+  },
+  {
+   "shape": "circle",
+   "centerXMm": 0.9219,
+   "centerYMm": 0.0737,
+   "radiusMm": 0.0529
+  },
+  {
+   "shape": "circle",
+   "centerXMm": 1.095,
+   "centerYMm": 0.05,
+   "radiusMm": 0.048
+  }
+ ]
+}

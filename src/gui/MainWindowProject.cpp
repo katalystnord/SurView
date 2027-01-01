@@ -110,6 +110,7 @@ Project MainWindow::currentProject() const
     project.extensometers = first.gauges;
     project.landmarks = first.landmarks;
     project.markerSideMm = m_markerSideMm;
+    project.goal = m_goal;
     project.probe = first.probe;
     if (m_marks) {
         project.marks = m_marks->marks();
@@ -243,6 +244,8 @@ void MainWindow::clearSession(bool insideToo)
     m_viewport->showExtensometers(m_gauges);
     m_landmarks.clear();
     m_markerSideMm = 0.0;
+    m_goal = MeasurementGoal();
+    updateGoal();
     showLandmarks();
     m_probe = LineProbe();
     m_viewport->showProbe(m_probe, 0);
@@ -393,6 +396,8 @@ bool MainWindow::openProjectFrom(const QString &path)
     if (m_side != 0)
         showSide(0);
     m_markerSideMm = loaded.project.markerSideMm;
+    m_goal = loaded.project.goal;
+    updateGoal();
     if (!loaded.project.marks.isEmpty())
         marksWindow()->setMarks(loaded.project.marks, loaded.project.markGauges);
     if (!loaded.project.volumes.isEmpty())

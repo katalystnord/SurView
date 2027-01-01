@@ -150,6 +150,7 @@ Project sampleProject(const QString &dir)
     project.roi.knownLength.b = QPoint(23, 88);
     project.roi.knownLength.millimeters = 12.625;
     project.markerSideMm = 12.625;
+    project.goal = {0.005, 21, 0.0042, 37.5, QStringLiteral("plate.json")};
     project.marks = {{QStringLiteral("M1"), Mark::Dot, {10.25, 20.5}, 6.75, 0, true},
                      {QStringLiteral("C7"), Mark::Code, {30.5, 21.5}, 12.5, 7, false},
                      {QStringLiteral("left island"), Mark::Patch, {50, 22}, 18, 0, false}};
@@ -351,6 +352,11 @@ void TestProject::everything_a_session_was_comes_back_when_it_is_opened()
     QVERIFY(loaded.recordChanged.isEmpty());
     QCOMPARE(loaded.project.landmarks.size(), 2);
     QCOMPARE(loaded.project.markerSideMm, 12.625);
+    QCOMPARE(loaded.project.goal.smallestMovementMm, 0.005);
+    QCOMPARE(loaded.project.goal.subsetRadius, 21);
+    QCOMPARE(loaded.project.goal.promisedNoisePx, 0.0042);
+    QCOMPARE(loaded.project.goal.plannedPxPerMm, 37.5);
+    QCOMPARE(loaded.project.goal.name, QStringLiteral("plate.json"));
     QCOMPARE(loaded.project.marks.size(), 3);
     for (int i = 0; i < 3; i++) {
         QCOMPARE(loaded.project.marks.at(i).name, saved.marks.at(i).name);

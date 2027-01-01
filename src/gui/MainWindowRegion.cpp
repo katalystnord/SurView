@@ -281,6 +281,32 @@ bool MainWindow::hasScale()
     return mmPerPixel(m_roi.knownLength) > 0.0 || currentMarkerScale().isValid();
 }
 
+double MainWindow::currentMmPerPixel()
+{
+    const MarkerScale markers = currentMarkerScale();
+    return markers.isValid() ? mmPerPixel(markers) : mmPerPixel(m_roi.knownLength);
+}
+
+void MainWindow::updateGoal()
+{
+    const QString note = measurementGoalNote(m_goal, m_subsetRadius->value(), inSpace() ? 0.0 : currentMmPerPixel());
+    m_goalNote->setText(note);
+    m_goalNote->setVisible(!note.isEmpty());
+}
+
+bool MainWindow::openGoalFrom(const QString &path)
+{
+    if (const QString problem = readMeasurementGoal(path, m_goal); !problem.isEmpty()) {
+        QMessageBox::warning(this, tr("Open measurement goal"), problem);
+        log(problem);
+        return false;
+    }
+    m_subsetRadius->setValue(m_goal.subsetRadius);
+    updateGoal();
+    log(tr("%1 The subset radius is now %2 px.").arg(m_goalNote->text()).arg(m_subsetRadius->value()));
+    return true;
+}
+
 void MainWindow::onMarkerSideTyped(double millimeters)
 {
     m_markerSideMm = millimeters;
@@ -316,6 +342,7 @@ void MainWindow::updateScale()
                          : markers.isValid()    ? scaleNote(markers)
                          : m_markerSideMm > 0.0 ? noMarkerScaleNote(referenceMarkers())
                                                 : scaleNote(known));
+    updateGoal();
     m_landmarkNote->setText(landmarksNote(int(m_landmarks.size())));
     const double scale = markers.isValid() ? mmPerPixel(markers) : mmPerPixel(known);
     m_scaleSection->setSummary(

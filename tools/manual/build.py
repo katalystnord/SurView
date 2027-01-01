@@ -1618,6 +1618,19 @@ part3_body = """
     harder questions about.
   </p>
 
+  <h2>A map for an article</h2>
+  <p>
+    <em>File &gt; Picture for an Article</em> draws the map on screen again, as wide as it will be printed, with
+    letters of a stated size, and shows it before it is saved. A PNG carries its dots per inch; in a PDF
+    the letters stay letters. Frame, map, colors and scale are those of the main window, so a series
+    of pictures on one scale is made by choosing <strong>Over All Frames</strong> there and going from
+    frame to frame.
+  </p>
+  <p>
+    The map hides the photograph under it unless you say otherwise: where the photograph shows through, the
+    colors are no longer those of the bar. Nothing is filled in where no point was measured.
+  </p>
+
   <h2>Strain as a relief</h2>
   <p>
     On a map of colors a steep rise and a gentle one can look alike.
@@ -2433,6 +2446,23 @@ part5_body = """
     spray or airbrush application of a fine random speckle, and printing
     a computer-generated, non-periodic pattern onto a decal or stencil
     and transferring or applying it to the specimen.
+  </p>
+  <h2 id="measurement-goal">Planning a pattern for what has to be seen</h2>
+  <p>
+    PatternFab can start from the other end. Under <em>Make &gt; Plan a Measurement</em> you say how
+    small a movement has to be seen, how large the specimen is and how many pixels it fills. It draws
+    the speckles for that, and its file says which subset radius goes with them.
+  </p>
+  <p>
+    Open that file in SurView with <em>File &gt; Open Measurement Goal</em>. The subset radius is set,
+    and after every run the report says whether the goal was met. A movement counts as seen where it is
+    three times what the point may be off, by its <a href="part-3-how-much-to-trust-it.html#expected-error">expected
+    error</a>, and the goal is met where that holds at 95 of 100 points. A point that was not found sees
+    nothing. Where it is missed, the report says from what size movements are seen instead.
+  </p>
+  <p>
+    Mark a known length, or give the size of the code markers. Without a scale the report has to use
+    the one the pattern was planned for, and says so.
   </p>
   <h2>Checking a pattern before committing to a whole test</h2>
   <p>
@@ -3687,6 +3717,8 @@ appendix_body = """
       <tr><td>Compare frames, or a prediction, on one scale</td><td>The button beside the colors: <strong>Over All Frames</strong>, or <strong>Set the Range</strong>. What lies beyond a set range has a color of its own, named under the selector</td></tr>
       <tr><td>Go through the frames</td><td>View menu or toolbar: <strong>First</strong>, <strong>Previous</strong>, <strong>Play</strong>, <strong>Next</strong>, <strong>Last</strong></td></tr>
       <tr><td>Save the picture with its map and scale</td><td>File menu or toolbar: <strong>Save Picture</strong></td></tr>
+      <tr><td>Make a map ready for an article, with its width, letters and resolution chosen and a preview</td><td>File menu: <strong>Picture for an Article</strong></td></tr>
+      <tr><td>Take the subset radius from a pattern planned in PatternFab, and be told whether its goal was met</td><td>File menu: <strong>Open Measurement Goal</strong></td></tr>
       <tr><td>See which way each point moved</td><td><strong>Arrows</strong>, beside "Color by"; the line under it gives their drawing scale</td></tr>
       <tr><td>See which measured points carry a caution, and how many</td><td>Field bar over the image: <strong>Cautions</strong></td></tr>
       <tr><td>Run the measurement</td><td>Analysis menu or toolbar: <strong>Run Correlation</strong> (F5)</td></tr>

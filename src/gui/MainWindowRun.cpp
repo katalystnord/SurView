@@ -3,6 +3,7 @@
 #include "MainWindowRows.h"
 #include "ComparisonWindow.h"
 #include "FlipWindow.h"
+#include "FigureWindow.h"
 #include "ReliefWindow.h"
 #include "SurfaceWindow.h"
 #include "ImageViewport.h"
@@ -528,6 +529,9 @@ void MainWindow::logFrameResult(int frame, QString name, const CorrelationResult
     for (const QString &line : visitReport(result) + maskingReport(result) + changedPatternReport(result) + changedLightReport(result) + crackReport(result))
         log(QStringLiteral("  ") + line);
 
+    for (const QString &line : measurementGoalReport(m_goal, result, m_plannedFrames.value(0).settings.subsetRadius, currentMmPerPixel()))
+        log(QStringLiteral("  ") + line);
+
     for (const QString &line : twoCameraReport(result))
         log(QStringLiteral("  ") + line);
 
@@ -804,6 +808,33 @@ void MainWindow::showRelief()
     m_relief->activateWindow();
 }
 
+void MainWindow::showFigure()
+{
+    if (!m_figure) {
+        m_figure = new FigureWindow(this);
+        connect(m_figure, &FigureWindow::returnedTo, this, &MainWindow::updateFigure);
+        connect(m_figure, &FigureWindow::said, this, [this](const QString &what) { log(what, Tone::Done); });
+    }
+    m_figure->show();
+    updateFigure();
+    m_figure->raise();
+    m_figure->activateWindow();
+}
+
+void MainWindow::updateFigure()
+{
+    if (!m_figure || !m_figure->isVisible())
+        return;
+    FigureContent content;
+    QString name;
+    if (m_hasResult && m_displayedFrame >= 0 && m_displayedFrame < m_frames.size()) {
+        content = m_viewport->figure();
+        content.mmPerPixel = inSpace() ? 0.0 : currentMmPerPixel();
+        name = tr("frame %1").arg(m_displayedFrame + 1);
+    }
+    m_figure->show(content, name);
+}
+
 void MainWindow::updateRelief()
 {
     if (!m_relief || !m_relief->isVisible())
@@ -819,6 +850,7 @@ void MainWindow::updateRelief()
 void MainWindow::updateSurface()
 {
     updateFlip();
+    updateFigure();
     updateRelief();
     if (!m_surface || !m_surface->isVisible())
         return;

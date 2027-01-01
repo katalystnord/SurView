@@ -5,6 +5,7 @@
 #include "core/FrameTime.h"
 #include "core/Landmark.h"
 #include "core/Marks.h"
+#include "core/MeasurementGoal.h"
 #include "core/ReferenceUpdate.h"
 #include "core/Roi.h"
 #include "core/Series.h"
@@ -81,6 +82,9 @@ struct Project
     // The printed size of the code markers on the specimen, mm, where that is
     // what gives the scale (core/MarkerScale.h). 0 is not given. As above.
     double markerSideMm = 0.0;
+
+    // What the pattern on the specimen was drawn to let a camera see. As above.
+    MeasurementGoal goal;
 
     // The virtual extensometers placed on the reference image. Part of the
     // session, not of a run: placing one takes careful clicking, and a session

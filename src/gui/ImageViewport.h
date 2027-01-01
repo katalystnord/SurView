@@ -2,6 +2,7 @@
 
 #include "gui/ColorMap.h"
 #include "gui/FieldColours.h"
+#include "gui/Figure.h"
 #include "core/Cautions.h"
 #include "core/Correlation.h"
 #include "core/FieldLayout.h"
@@ -98,6 +99,9 @@ public:
     // The values of a channel over every frame measured, which the window knows.
     using AllFramesRange = std::function<bool(FieldChannel, double &, double &)>;
     void setAllFramesRange(AllFramesRange range);
+
+    // The map and the photograph under it, to be drawn for an article (gui/Figure.h). Empty without a map.
+    FigureContent figure() const;
 
     // The picture as it is drawn, without the controls that lie over it.
     QImage picture();
@@ -435,6 +439,7 @@ private:
     // but reaching into an actor for data is how a renderer's internals end up
     // being an API.
     vtkSmartPointer<vtkImageData> m_imagePixels;
+    mutable QImage m_imageAsShown;      // the same for figure(), made when first asked for
     bool m_hasField = false;
     ImageRecord m_record;
 

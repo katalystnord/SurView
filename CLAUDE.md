@@ -225,6 +225,16 @@ the report remarks on. Banked errors add over re-anchors.
 - ⚑ **Two cameras' errors are not separate either**: a worn pattern pulls both the same way. `matchPulls()`
   keeps the blocks, so what is shared cancels; adding variances was three times too large.
 
+### Measured to a goal (2027-01-01)
+
+`core/MeasurementGoal.h` reads what a pattern was planned to let a camera see, out of PatternFab's file
+(its `docs/specs/measurement-goal-v1.md`), sets the subset radius, and says after a run whether it was met.
+
+- ⚑ **Judged by the expected error, never the noise floor**, which takes some of a fine pattern for noise and reads
+  half as much again as the true scatter: a goal that was met would be called missed.
+- ⚑ **Of all points asked**, not of those found: where nothing was found, nothing is seen.
+- With no scale marked the planned one is used, and the report says so.
+
 ### Cracks found by themselves (2026-12-28)
 
 `core/CrackSearch.h`, after every run on photographs, on frames measured against the original reference. Said
@@ -306,6 +316,9 @@ copy; ⚑ a color changed in one is changed in all, or a measured field and a pr
 - **The toolbars show icons alone**; every tool is also in a menu by name, and a test holds that. The icons are
   ParaView's where it has one (`resources/icons`, PNG made by `tools/make-tool-icons.sh`).
 - **The status bar says the one next step** (`core/NextStep.h`), and the project list marks what is done or missing.
+- **A picture for an article** (`gui/Figure.h`) is painted anew by Qt, never the screen enlarged. ⚑ Laid out in the
+  device's own dots: under a scaled painter Qt rounds the widths of small letters and they run together. ⚑ Smoothing
+  weighs measured points only, so it fills nothing in.
 - Layout: project and settings in one column at the left, log or plot and the point under the picture. ⚑ A row
   of controls that grows with a file's name or a map's widens the whole window: give a combo box a least length.
 

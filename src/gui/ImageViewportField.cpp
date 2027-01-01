@@ -372,6 +372,54 @@ void ImageViewport::drawField()
     m_renderWindow->Render();
 }
 
+FigureContent ImageViewport::figure() const
+{
+    FigureContent content;
+    if (!m_hasField || !m_hasImage || !m_imagePixels)
+        return content;
+    if (m_imageAsShown.isNull()) {
+        int extent[6];
+        m_imagePixels->GetExtent(extent);
+        const int channels = m_imagePixels->GetNumberOfScalarComponents();
+        m_imageAsShown = QImage(extent[1] + 1, extent[3] + 1, QImage::Format_RGB32);
+        const double span = std::max(m_record.displayMax - m_record.displayMin, 1e-12);
+        for (int y = 0; y <= extent[3]; y++) {
+            auto *line = reinterpret_cast<QRgb *>(m_imageAsShown.scanLine(y));
+            for (int x = 0; x <= extent[1]; x++) {
+                const auto shade = [&](int channel) {
+                    const double value = m_imagePixels->GetScalarComponentAsDouble(x, y, extent[4], channel);
+                    return std::clamp(int(std::lround(255.0 * (value - m_record.displayMin) / span)), 0, 255);
+                };
+                line[x] = channels >= 3 ? qRgb(shade(0), shade(1), shade(2)) : qRgb(shade(0), shade(0), shade(0));
+            }
+        }
+    }
+    content.photograph = m_imageAsShown;
+    content.columns = m_fieldResult.gridColumns;
+    content.rows = m_fieldResult.gridRows;
+    content.values = layoutField(m_fieldResult, m_fieldChannel);
+    content.originX = m_fieldResult.originX;
+    content.originY = m_fieldResult.originY;
+    content.step = m_fieldResult.step;
+
+    const auto color = [](const double *rgb) { return qRgb(int(std::lround(rgb[0] * 255)), int(std::lround(rgb[1] * 255)), int(std::lround(rgb[2] * 255))); };
+    for (vtkIdType i = 0; i < m_fieldColours->GetNumberOfTableValues(); i++)
+        content.colors << color(m_fieldColours->GetTableValue(i));
+    content.lowest = m_fieldColours->GetRange()[0];
+    content.highest = m_fieldColours->GetRange()[1];
+    content.twoStates = fieldChannelIsFlag(m_fieldChannel);
+    if (!content.twoStates && m_fieldColours->GetUseAboveRangeColor())
+        content.above = color(m_fieldColours->GetAboveRangeColor());
+    if (!content.twoStates && m_fieldColours->GetUseBelowRangeColor())
+        content.below = color(m_fieldColours->GetBelowRangeColor());
+    content.quantity = fieldChannelName(m_fieldChannel);
+    content.unit = fieldChannelIsDimensionless(m_fieldChannel) ? QString() : fieldChannelUnit(m_fieldChannel);
+    // Its edges lie between pixels; the middle of the first one is at 0 here and at a half there.
+    if (const QRectF shown = visibleImageRect(); !shown.isNull())
+        content.zoomed = shown.translated(0.5, 0.5);
+    return content;
+}
+
 const ColorMap &ImageViewport::shownColorMap() const
 {
     return colorMapOf(fieldChannelName(m_fieldChannel), fieldChannelIsMeasurement(m_fieldChannel));

@@ -494,6 +494,13 @@ QString saveProject(const QString &path, const Project &project)
         root[QStringLiteral("landmarks")] = landmarks;
     if (project.markerSideMm > 0.0)
         root[QStringLiteral("markerSideMm")] = project.markerSideMm;
+    if (project.goal.isSet())
+        root[QStringLiteral("measurementGoal")] = QJsonObject{
+            {QStringLiteral("smallestMovementMm"), project.goal.smallestMovementMm},
+            {QStringLiteral("subsetRadius"), project.goal.subsetRadius},
+            {QStringLiteral("promisedNoisePx"), project.goal.promisedNoisePx},
+            {QStringLiteral("plannedPxPerMm"), project.goal.plannedPxPerMm},
+            {QStringLiteral("name"), project.goal.name}};
 
     QJsonArray marks;
     for (const Mark &mark : project.marks) {
@@ -749,6 +756,10 @@ ProjectLoad loadProject(const QString &path)
 
     out.project.landmarks = landmarksFromJson(root[QStringLiteral("landmarks")].toArray());
     out.project.markerSideMm = std::max(0.0, root[QStringLiteral("markerSideMm")].toDouble());
+    const QJsonObject goal = root[QStringLiteral("measurementGoal")].toObject();
+    out.project.goal = {goal[QStringLiteral("smallestMovementMm")].toDouble(), goal[QStringLiteral("subsetRadius")].toInt(),
+                        goal[QStringLiteral("promisedNoisePx")].toDouble(), goal[QStringLiteral("plannedPxPerMm")].toDouble(),
+                        goal[QStringLiteral("name")].toString()};
     for (const QJsonValue &value : root[QStringLiteral("marks")].toArray()) {
         const QJsonObject entry = value.toObject();
         Mark mark;
