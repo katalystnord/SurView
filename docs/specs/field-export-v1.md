@@ -426,6 +426,8 @@ calibrated.
 Where instead the cameras' turn was told from the speckle, `cameras_turned_strain_uncertain` stands in
 place of `still_ground_places`: one standard deviation of strain, the same for all points. `cameras_now`
 is then such that the points as a whole neither moved nor turned, since that part is not known.
+Where a length that did not change told how far apart the cameras stand as well, `cameras_apart` (since 2027-01-01)
+is how many times as far as on the reference. Without it they were taken to stand as far apart as calibrated.
 
 `graphics_card` names the card the cubes were matched on, where one was used (since 2026-12-29); the
 answers are the processor's but for rounding.
@@ -436,7 +438,9 @@ left out for it.
 
 Where cracks were looked for (since 2026-12-30), `crack_count` says how many surfaces the movement jumps across, `cracks`
 is the sentence of the report, and the point array `crack_jump` says how far one side moved from the other, in voxels
-along x: 0 at a measured point that lies at none, not-a-number where nothing was measured.
+along x: 0 at a measured point that lies at none, not-a-number where nothing was measured. The point array
+`own_side_of_crack` (since 2027-01-01) is 1 where a point's cube reached a crack and only what lies on the
+point's own side was used, and 0 elsewhere.
 
 Where still ground was marked, the scanner's own change is not in the movements and strains,
 and the file says what it was: `scanner_drift` (the sentence of the report), `scanner_scale`

@@ -268,6 +268,23 @@ footer a:hover { color: var(--accent-strong); }
     a computer-generated, non-periodic pattern onto a decal or stencil
     and transferring or applying it to the specimen.
   </p>
+  <h2 id="measurement-goal">Planning a pattern for what has to be seen</h2>
+  <p>
+    PatternFab can start from the other end. Under <em>Make &gt; Plan a Measurement</em> you say how
+    small a movement has to be seen, how large the specimen is and how many pixels it fills. It draws
+    the speckles for that, and its file says which subset radius goes with them.
+  </p>
+  <p>
+    Open that file in SurView with <em>File &gt; Open Measurement Goal</em>. The subset radius is set,
+    and after every run the report says whether the goal was met. A movement counts as seen where it is
+    three times what the point may be off, by its <a href="part-3-how-much-to-trust-it.html#expected-error">expected
+    error</a>, and the goal is met where that holds at 95 of 100 points. A point that was not found sees
+    nothing. Where it is missed, the report says from what size movements are seen instead.
+  </p>
+  <p>
+    Mark a known length, or give the size of the code markers. Without a scale the report has to use
+    the one the pattern was planned for, and says so.
+  </p>
   <h2>Checking a pattern before committing to a whole test</h2>
   <p>
     The cheapest check is the one done before any load is applied at
@@ -734,7 +751,13 @@ footer a:hover { color: var(--accent-strong); }
   <ul>
     <li>It holds only if they still stand as far apart as when they were
     calibrated, as two cameras on one stiff bar do. 1 per cent farther reads as
-    1 per cent of stretch, and nothing shows it.</li>
+    1 per cent of stretch, and nothing shows it. If that may have changed, choose
+    <strong>Mark Known Length</strong> and click the two ends of something that did not
+    stretch and that both cameras see every time: a scale bar, or a part of the grip. Its
+    size in millimeters is not needed. In simulated photographs with cameras 1.5 per cent
+    farther apart, strain was 0.0147 off without it and 0.00002 with it. It also makes the
+    strain surer, so it is worth marking in any case. An end that is not found again stops
+    the run, which says which one.</li>
     <li>What the specimen did as a whole cannot be told from what the cameras did,
     so the movement is given without it.</li>
     <li>The strain is less sure, the same amount everywhere, and the report says by
@@ -926,7 +949,10 @@ footer a:hover { color: var(--accent-strong); }
     <li>It looks for <strong>cracks</strong>: surfaces that the movement jumps across. If there are any, the report says
     how far they opened and where, and the map <strong>Jump across a crack</strong> shows them. It can also be the
     boundary between two things. In simulated scans, cracks open by a quarter of a voxel and more were found, and
-    strain that only rises steeply was not taken for one. Points whose cube reaches a crack are off.</li>
+    strain that only rises steeply was not taken for one. Points whose cube reaches a crack are then
+    measured again by what lies on their own side of it, and no strain is fitted across it. In a simulated scan with a
+    crack open by one voxel, the points beside it were 0.1 voxels off before, and 0.007 after. Untick <strong>Measure
+    each side of a crack by itself</strong> to measure across it.</li>
     <li>If most of the specimen is still not found, it may be turned further than that.
     A few cubes are then looked for turned every way, up to 35 degrees, and the rest
     is followed from there. A cube found like this is believed only if the points
@@ -1407,7 +1433,7 @@ footer a:hover { color: var(--accent-strong); }
     <a href="https://github.com/katalystnord/SurView/blob/main/ROADMAP.md">Roadmap</a>
     <a href="https://github.com/katalystnord/SurView">GitHub</a>
   </div>
-  <p>The SurView DIC Manual, version 0.9.0 (2026-12-30).<br>
+  <p>The SurView DIC Manual, version 0.9.0 (2026-12-31).<br>
   A Katalyst Nord project. Free and open source, LGPL-2.1-or-later.</p>
 </footer>
 

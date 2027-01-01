@@ -30,7 +30,7 @@ OUT = os.environ.get("MANUAL_OUT", os.path.join(REPO, "docs", "manual")).rstrip(
 # documents one state of one application, and two independent version numbers
 # would only invite the question of which one a reader is holding.
 VERSION = "0.9.0"
-VERSION_DATE = "2026-12-30"
+VERSION_DATE = "2026-12-31"
 
 STYLE = """
 :root {
@@ -328,6 +328,15 @@ index_body = """
     <a class="pdf-link" href="surview-dic-manual.pdf">Download as PDF</a>
   </p>
 
+  <div class="callout">
+    <p class="callout-label">Newer than version 0.9.0</p>
+    <p>
+      These are described here and come with the next release: a map made ready for an article, a
+      measurement goal planned in PatternFab, each side of a crack in a scan measured by itself, and a
+      known length for two cameras that were knocked.
+    </p>
+  </div>
+
   <div class="callout warn">
     <p class="callout-label">Scope: movement on a surface</p>
     <p>
@@ -556,6 +565,15 @@ part1_body = """
     inclusions, grain contrast - takes the place of an applied speckle
     pattern, since nothing can be painted onto an interior.
   </p>
+
+  <div class="callout">
+    <p class="callout-label">Newer than version 0.9.0</p>
+    <p>
+      These are described here and come with the next release: a map made ready for an article, a
+      measurement goal planned in PatternFab, each side of a crack in a scan measured by itself, and a
+      known length for two cameras that were knocked.
+    </p>
+  </div>
 
   <div class="callout warn">
     <p class="callout-label">Which one this manual covers</p>
